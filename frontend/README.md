@@ -1,4 +1,4 @@
-# 交薪通智能费控前端
+# 费控管理前端
 
 React 18、Dva 2、Ant Design 4、Webpack 5。页面由 React 组件渲染，生产和开发环境都通过同源 `/api` 调用后端。
 
