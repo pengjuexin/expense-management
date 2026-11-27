@@ -1,0 +1,41 @@
+package com.crown.expense.security;
+
+import com.crown.expense.common.ApiException;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+
+import java.security.Principal;
+
+@Component
+public class ActorProvider {
+    private final boolean allowDevelopmentHeaders;
+    private final String defaultOrganizationId;
+
+    public ActorProvider(@Value("${app.auth.allow-development-headers:false}") boolean allowDevelopmentHeaders,
+                         @Value("${app.auth.default-organization-id:1}") String defaultOrganizationId) {
+        this.allowDevelopmentHeaders = allowDevelopmentHeaders;
+        this.defaultOrganizationId = defaultOrganizationId;
+    }
+
+    public Actor current(HttpServletRequest request) {
+        Principal principal = request.getUserPrincipal();
+        if (principal != null) {
+            if (principal instanceof ActorIdentity identity) {
+                return new Actor(identity.getName(), identity.displayName(), identity.organizationId());
+            }
+            String id = principal.getName();
+            return new Actor(id, id, defaultOrganizationId);
+        }
+        if (allowDevelopmentHeaders) {
+            String id = request.getHeader("X-User-Id");
+            if (id == null || id.isBlank()) id = "demo.applicant";
+            String name = request.getHeader("X-User-Name");
+            if (name == null || name.isBlank()) name = id;
+            String organization = request.getHeader("X-Org-Id");
+            return new Actor(id, name, organization == null || organization.isBlank() ? defaultOrganizationId : organization);
+        }
+        throw new ApiException(HttpStatus.UNAUTHORIZED, "登录已过期，请重新登录");
+    }
+}

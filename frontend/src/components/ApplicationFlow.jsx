@@ -1,0 +1,1037 @@
+import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useState } from 'react';
+import { Alert, Button, Form, Input, InputNumber, message, Modal, Select, Spin, Upload } from 'antd';
+import moment from 'moment';
+import { api, reportRequestError } from '../services/api';
+import { documentFamilies, findConfigNode, flattenConfigForms } from '../services/configSeed';
+import { formatCnyAmount } from '../formatters';
+import DateField from './DateField';
+
+const { TextArea } = Input;
+
+const TYPE_NAMES = {
+  PREAPPROVAL: '事前审批单', ADVANCE: '预付款单', LOAN: '借支单', REIMBURSEMENT: '报销单',
+};
+
+function toMomentDate(value) {
+  if (!value) return null;
+  const date = moment(value);
+  return date.isValid() ? date : null;
+}
+
+function hydrateDateFields(values, fields) {
+  const result = { ...(values || {}) };
+  (fields || []).filter((field) => field.type === 'date').forEach((field) => {
+    if (Object.prototype.hasOwnProperty.call(result, field.key)) result[field.key] = toMomentDate(result[field.key]);
+  });
+  return result;
+}
+
+function serializeDateFields(values, fields) {
+  const result = { ...(values || {}) };
+  (fields || []).filter((field) => field.type === 'date').forEach((field) => {
+    const value = result[field.key];
+    if (moment.isMoment(value)) result[field.key] = value.format('YYYY-MM-DD');
+  });
+  return result;
+}
+
+const emptyInvoiceRow = () => ({ feeType: '', invoiceNo: '', taxRate: '', amount: '', taxAmount: '', netAmount: '', quantity: 1, memo: '' });
+const emptyPaymentRow = () => ({ payeeUnit: '', bankAccount: '', amount: '' });
+const numericValue = (value) => Number(String(value ?? '').replace(/,/g, '').replace(/%/g, '')) || 0;
+
+function calculateInvoiceTax(row) {
+  const amount = numericValue(row.amount);
+  const rate = numericValue(row.taxRate);
+  if (!amount || !rate) return row;
+  const taxAmount = Math.round((amount * rate / (100 + rate)) * 100) / 100;
+  return { ...row, taxAmount, netAmount: Math.round((amount - taxAmount) * 100) / 100 };
+}
+
+function normalizeInvoiceRows(rows) {
+  const normalized = (Array.isArray(rows) ? rows : []).map((row) => {
+    const normalizedRow = calculateInvoiceTax({
+      ...emptyInvoiceRow(), ...row,
+      feeType: row.projectName ?? row.feeType ?? '',
+      taxRate: row.taxRate ?? row.rate ?? '',
+      amount: row.amount ?? row.grossAmount ?? '',
+      taxAmount: row.taxAmount ?? '',
+      netAmount: row.netAmount ?? '',
+      quantity: row.quantity ?? row.count ?? 1,
+    });
+    delete normalizedRow.projectName;
+    return normalizedRow;
+  });
+  return normalized;
+}
+
+function normalizePaymentRows(formData = {}) {
+  const rows = formData.paymentDetails || formData.paymentRows;
+  if (Array.isArray(rows) && rows.length) return rows.map((row) => ({ ...emptyPaymentRow(), ...row }));
+  return [{
+    payeeUnit: formData.payeeUnit || formData.payeeName || '',
+    bankAccount: formData.bankAccount || '',
+    amount: formData.paymentAmount ?? formData.amount ?? '',
+  }];
+}
+
+function formatAmountInput(value) {
+  if (value === '' || value === null || value === undefined) return '';
+  const amount = numericValue(value);
+  return Number.isFinite(amount) ? amount.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+}
+
+function formatCurrencyAmountInput(value) {
+  const formatted = formatAmountInput(value);
+  return formatted ? '¥' + formatted : '';
+}
+
+function parseAmountInput(value) {
+  return String(value || '').replace(/[¥,]/g, '');
+}
+
+function roundedAmount(value) {
+  return Math.round((numericValue(value) + Number.EPSILON) * 100) / 100;
+}
+
+function renderControl(field, disabled, dynamicOptions = {}) {
+  const common = { disabled, placeholder: field.placeholder || ('请输入' + field.label), maxLength: 500 };
+  if (field.type === 'amount') {
+    return <InputNumber {...common} min={0} precision={2} style={{ width: '100%' }}
+      formatter={disabled ? formatCurrencyAmountInput : undefined} parser={disabled ? parseAmountInput : undefined} />;
+  }
+  if (field.type === 'number') {
+    return <InputNumber {...common} min={0} precision={2} style={{ width: '100%' }} />;
+  }
+  if (field.type === 'textarea') return <TextArea {...common} rows={3} maxLength={1000} />;
+  if (field.type === 'select') {
+    const options = field.dataSource === 'dictionary'
+      ? dynamicOptions[field.dictionary] || []
+      : (field.options || []).map((item) => ({ value: item.value ?? item, label: item.label || item }));
+    return <Select {...common} allowClear showSearch optionFilterProp="label" options={options} />;
+  }
+  if (field.type === 'date') return <DateField disabled={disabled} placeholder={field.placeholder || ('请选择' + field.label)} style={{ width: '100%' }} />;
+  if (field.type === 'file') return <Input {...common} type="file" />;
+  return <Input {...common} />;
+}
+
+function DynamicTableField({ value, onChange, columns: fieldColumns, disabled }) {
+  const columns = fieldColumns?.length ? fieldColumns : ['明细名称', '数量', '金额', '说明'];
+  const rows = Array.isArray(value) ? value : [];
+  const update = (rowIndex, key, nextValue) => onChange?.(rows.map((row, index) => index === rowIndex ? { ...row, [key]: nextValue } : row));
+  return <div className="dynamic-form-table-wrap"><table className="dynamic-form-table"><thead><tr>{columns.map((column) => <th key={column}>{column}</th>)}<th>操作</th></tr></thead>
+    <tbody>{rows.map((row, rowIndex) => <tr key={row.id || rowIndex}>{columns.map((column) => <td key={column}><Input size="small" value={row[column] || ''} disabled={disabled} onChange={(event) => update(rowIndex, column, event.target.value)} /></td>)}
+      <td><button type="button" className="table-action" disabled={disabled} onClick={() => onChange?.(rows.filter((_, index) => index !== rowIndex))}>删除</button></td></tr>)}</tbody></table>
+    {!disabled && <button type="button" className="inline-add" onClick={() => onChange?.([...rows, Object.fromEntries(columns.map((column) => [column, '']))])}>＋ 添加一行</button>}
+  </div>;
+}
+
+function FileNameField({ value, onChange, disabled, placeholder }) {
+  const name = typeof value === 'object' ? value.name : value;
+  const fileList = value ? [{ uid: String(value.attachmentId || name), name: name || '附件', status: 'done' }] : [];
+  return <Upload accept=".pdf,.ofd,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx" disabled={disabled} fileList={fileList}
+    customRequest={({ file, onSuccess, onError }) => api.uploadAttachment(file).then((attachment) => {
+      onChange?.(attachment); onSuccess?.(attachment);
+    }).catch((error) => { reportRequestError(error, '附件上传失败'); onError?.(error); })}
+    onRemove={() => { onChange?.(''); return true; }}>
+    <Button disabled={disabled}>{name || placeholder || '选择附件'}</Button>
+  </Upload>;
+}
+
+function normalizeTypeName(row) {
+  return row?.documentTypeName || TYPE_NAMES[row?.documentType] || row?.documentType || '费用申请';
+}
+
+function preapprovalAmount(document) {
+  const data = document?.formData || {};
+  return numericValue(document?.budgetAmount) || numericValue(document?.totalAmount) ||
+    numericValue(data.budgetAmount) || numericValue(data.amount) || numericValue(data.totalAmount);
+}
+
+async function loadPreapprovalOptions() {
+  const [sources, documents] = await Promise.all([
+    api.listEffectivePreapprovals(),
+    api.listDocuments({ type: 'PREAPPROVAL' }).catch(() => []),
+  ]);
+  return (sources || []).map((source) => {
+    const document = (documents || []).find((item) => item.documentNo === source.documentNo);
+    return {
+      ...source,
+      value: source.documentNo,
+      label: source.documentNo + ' · ' + source.summary + ' · ' + source.accountSetCode,
+      documentId: source.documentId || document?.documentId,
+      budgetAmount: preapprovalAmount(source) || preapprovalAmount(document),
+      status: source.status || document?.status,
+    };
+  });
+}
+
+async function preserveSelectedPreapproval(options, documentNo) {
+  if (!documentNo || options.some((item) => item.value === documentNo || item.documentNo === documentNo)) return options;
+  const documents = await api.listDocuments({ type: 'PREAPPROVAL' }).catch(() => []);
+  const document = (documents || []).find((item) => item.documentNo === documentNo);
+  if (!document) return options;
+  return [...options, {
+    value: document.documentNo,
+    documentNo: document.documentNo,
+    label: document.documentNo + ' · ' + document.summary + ' · ' + document.accountSetCode,
+    documentId: document.documentId,
+    budgetAmount: preapprovalAmount(document),
+    status: document.status,
+  }];
+}
+
+async function resolvePreapprovalBudget(documentNo, options = [], refresh = false) {
+  const option = options.find((item) => item.value === documentNo || item.documentNo === documentNo);
+  let documentId = option?.documentId;
+  let budgetAmount = numericValue(option?.budgetAmount) || preapprovalAmount(option);
+  let document = null;
+  let formData = null;
+  if (refresh || !documentId || !budgetAmount) {
+    const documents = await api.listDocuments({ type: 'PREAPPROVAL' }).catch(() => []);
+    document = (documents || []).find((item) => item.documentNo === documentNo) || null;
+    documentId = documentId || document?.documentId;
+    budgetAmount = preapprovalAmount(document) || budgetAmount;
+  }
+  if (documentId && (refresh || !budgetAmount || !document)) {
+    const detail = await api.getDocument('PREAPPROVAL', documentId);
+    document = detail?.document || document;
+    formData = detail?.formData || null;
+    budgetAmount = preapprovalAmount({ ...detail?.document, formData: detail?.formData }) || budgetAmount;
+  }
+  return { documentId, budgetAmount, document, formData: formData || document?.formData || {}, status: document?.status || option?.status };
+}
+
+function linkedFieldValue(field, value) {
+  if (value === null || value === undefined || value === '') return '—';
+  if (field.type === 'amount') return formatCnyAmount(value);
+  if (field.type === 'date' && moment(value).isValid()) return moment(value).format('YYYY-MM-DD');
+  if (Array.isArray(value)) {
+    if (field.type === 'table') return value.length + ' 项';
+    return value.map((item) => typeof item === 'object' ? item.label || item.name || '已填写' : item).join('、');
+  }
+  if (typeof value === 'object') return value.label || value.name || value.fileName || '已填写';
+  return String(value);
+}
+
+function withPreapprovalOptions(config, options, force = false) {
+  if (!config?.schema?.fields?.some((field) => field.key === 'sourcePreapprovalId') && !force) return config;
+  const hasSource = config?.schema?.fields?.some((field) => field.key === 'sourcePreapprovalId');
+  const fields = hasSource ? config.schema.fields : [{ key: 'sourcePreapprovalId', label: '关联事前审批单', type: 'select', required: true }, ...(config?.schema?.fields || [])];
+  return {
+    ...config,
+    schema: {
+      ...config.schema,
+      fields: fields.map((field) => field.key === 'sourcePreapprovalId'
+        ? { ...field, type: 'select', options, required: force ? true : field.required } : field),
+    },
+  };
+}
+
+function listCategoryForms(catalog, family, prefix = [], parentEnabled = true) {
+  const root = (catalog || []).find((item) => item.id === family || item.family === family);
+  if (!root) return [];
+  const visit = (node, path, enabled) => {
+    const active = enabled && node.enabled !== false;
+    if (!active) return [];
+    if (node.kind === 'form') return [{
+      id: node.id, formId: node.formId || node.id, key: family, label: node.name,
+      family, businessTypeId: node.id, path: path.join(' / '),
+      other: node.other || {}, accountMappings: node.accountMappings || [],
+    }];
+    return (node.children || []).flatMap((child) => visit(child, [...path, node.name], active));
+  };
+  return visit(root, prefix, parentEnabled);
+}
+
+function categoryOptions(catalog) {
+  return documentFamilies.map((family) => ({
+    ...family, key: family.value, label: family.label,
+    types: listCategoryForms(catalog, family.value),
+  })).filter((item) => item.types.length);
+}
+
+const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPageChange, preapprovalOnly = false }, ref) {
+  const [form] = Form.useForm();
+  const [root, setRoot] = useState(null);
+  const [selection, setSelection] = useState(null);
+  const [categoryOpen, setCategoryOpen] = useState(false);
+  const [typeOpen, setTypeOpen] = useState(false);
+  const [pageOpen, setPageOpen] = useState(false);
+  const [typeIndex, setTypeIndex] = useState(0);
+  const [config, setConfig] = useState(null);
+  const [catalog, setCatalog] = useState([]);
+  const [accountSets, setAccountSets] = useState([]);
+  const [departments, setDepartments] = useState([]);
+  const [roleOptions, setRoleOptions] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [readOnly, setReadOnly] = useState(false);
+  const [changeMode, setChangeMode] = useState(false);
+  const [changeReason, setChangeReason] = useState('');
+  const [editDocument, setEditDocument] = useState(null);
+  const [accountSetCode, setAccountSetCode] = useState('');
+  const [department, setDepartment] = useState('');
+  const [feeRows, setFeeRows] = useState([]);
+  const [paymentRows, setPaymentRows] = useState([emptyPaymentRow()]);
+  const [invoiceDiffReason, setInvoiceDiffReason] = useState('');
+  const [applicationAmount, setApplicationAmount] = useState(0);
+  const [selectedPreapprovalId, setSelectedPreapprovalId] = useState('');
+  const [linkedPreapprovalInfo, setLinkedPreapprovalInfo] = useState(null);
+  const [linkedPreapprovalLoading, setLinkedPreapprovalLoading] = useState(false);
+  const [budgetSupplementOpen, setBudgetSupplementOpen] = useState(false);
+  const [budgetSupplementAmount, setBudgetSupplementAmount] = useState(0);
+  const [budgetSupplementReason, setBudgetSupplementReason] = useState('');
+  const [budgetSupplementBusy, setBudgetSupplementBusy] = useState(false);
+  const [budgetSupplementPending, setBudgetSupplementPending] = useState(false);
+
+  const activeFields = useMemo(() => config?.schema?.fields || [], [config]);
+
+  const resetFlow = () => {
+    setCategoryOpen(false);
+    setTypeOpen(false);
+    setPageOpen(false);
+    setRoot(null);
+    setSelection(null);
+    setConfig(null);
+    setEditDocument(null);
+    setReadOnly(false);
+    setChangeMode(false);
+    setChangeReason('');
+    setFeeRows([]);
+    setPaymentRows([emptyPaymentRow()]);
+    setInvoiceDiffReason('');
+    setApplicationAmount(0);
+    setSelectedPreapprovalId('');
+    setLinkedPreapprovalInfo(null);
+    setLinkedPreapprovalLoading(false);
+    setBudgetSupplementOpen(false);
+    setBudgetSupplementAmount(0);
+    setBudgetSupplementReason('');
+    setBudgetSupplementBusy(false);
+    setBudgetSupplementPending(false);
+    form.resetFields();
+    onPageChange?.(false);
+  };
+
+  const loadSetup = async () => {
+    const [tree, books, departmentsList, roleList] = await Promise.all([
+      api.getPublishedConfigCatalog().catch(() => api.getConfigCatalog()),
+      api.listAccountSets().catch(() => []),
+      api.listDepartments().catch(() => []),
+      api.listRoles().catch(() => []),
+    ]);
+    setCatalog(tree || []); setAccountSets(books || []); setDepartments(departmentsList || []); setRoleOptions(roleList || []);
+    return { tree: tree || [], books: books || [], departments: departmentsList || [], roles: roleList || [] };
+  };
+
+  const open = async () => {
+    resetFlow();
+    let setup;
+    try { setup = await loadSetup(); }
+    catch (error) { reportRequestError(error, '读取单据配置失败'); return; }
+    const categories = categoryOptions(setup.tree);
+    if (preapprovalOnly) {
+      const only = categories.find((item) => item.key === 'PREAPPROVAL');
+      if (!only) { message.info('当前没有可发起的事前审批表单'); return; }
+      setRoot(only);
+      setTypeIndex(0);
+      setTypeOpen(true);
+    } else {
+      setCategoryOpen(true);
+    }
+  };
+
+  const openDocument = async (row, viewOnly = false, forChange = false) => {
+    resetFlow();
+    setReadOnly(viewOnly);
+    setChangeMode(forChange);
+    setChangeReason('');
+    setLoading(true);
+    setPageOpen(true);
+    onPageChange?.(true);
+    try {
+      const setup = await loadSetup();
+      const detail = await api.getDocument(row.documentType, row.documentId);
+      const doc = detail.document;
+      const match = findConfigNode(setup.tree, doc.businessTypeId || doc.formId)?.node ||
+        flattenConfigForms(setup.tree).find((item) => item.name === (detail.formData?.businessTypeName || doc.documentTypeName));
+      const formId = doc.formId || match?.formId || row.documentType;
+      const formConfig = await api.getFormVersion(formId, doc.formVersionId);
+      const data = detail.formData || {};
+      const other = match?.other || {};
+      const needsPreapproval = row.documentType !== 'PREAPPROVAL' && other.requirePreapproval === true;
+      let preOptions = [];
+      if (formConfig.schema?.fields?.some((field) => field.key === 'sourcePreapprovalId') || needsPreapproval) {
+        try {
+          preOptions = await loadPreapprovalOptions();
+          preOptions = await preserveSelectedPreapproval(preOptions, data.sourcePreapprovalId);
+        } catch (_) { preOptions = []; }
+      }
+      const label = detail.formData?.businessTypeName || normalizeTypeName(row);
+      setSelection({ key: row.documentType, label, formId, businessTypeId: doc.businessTypeId || match?.id, other, accountMappings: match?.accountMappings || [] });
+      setRoot(categoryOptions(setup.tree).find((item) => item.key === row.documentType) || null);
+      const resolvedFormConfig = withPreapprovalOptions(formConfig, preOptions, needsPreapproval);
+      setConfig(resolvedFormConfig);
+      setEditDocument({ ...detail.document, documentId: row.documentId, documentType: row.documentType });
+      setAccountSetCode(detail.document.accountSetCode || '');
+      setDepartment(data.department || setup.departments[0]?.name || '');
+      setSelectedPreapprovalId(data.sourcePreapprovalId || '');
+      setBudgetSupplementPending(preOptions.some((option) => option.value === data.sourcePreapprovalId && option.status === 'CHANGE_PENDING'));
+      const loadedInvoiceRows = normalizeInvoiceRows(data.expenseItems || data.invoiceItems);
+      const loadedPaymentRows = normalizePaymentRows(data);
+      if (['REIMBURSEMENT', 'ADVANCE', 'LOAN'].includes(row.documentType) && other.needInvoice === true && loadedPaymentRows.length === 1) {
+        loadedPaymentRows[0].amount = loadedInvoiceRows.reduce((sum, item) => sum + numericValue(item.amount), 0);
+      }
+      setFeeRows(loadedInvoiceRows);
+      setPaymentRows(loadedPaymentRows);
+      setInvoiceDiffReason(data.invoiceDifferenceReason || '');
+      const amountField = formConfig.schema?.fields?.find((field) => ['amount', 'totalAmount'].includes(field.key));
+      setApplicationAmount(numericValue(data[amountField?.key]));
+      form.setFieldsValue(hydrateDateFields(data, resolvedFormConfig.schema?.fields));
+    } catch (error) {
+      reportRequestError(error, '读取单据失败');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const openChangeDocument = (row) => {
+    if (row.documentType !== 'PREAPPROVAL' || !['EFFECTIVE', 'CHANGED', 'APPROVED'].includes(row.status)) {
+      message.warning('只有已生效的事前审批单可以发起变更');
+      return;
+    }
+    return openDocument(row, false, true);
+  };
+
+  useImperativeHandle(ref, () => ({ open, openDocument, openChangeDocument }), [preapprovalOnly]);
+
+  const chooseRoot = (item) => {
+    setRoot(item);
+    setTypeIndex(0);
+    setCategoryOpen(false);
+    setTypeOpen(true);
+  };
+
+  const loadForm = async (item, existing = null) => {
+    setSelection(item);
+    setEditDocument(existing);
+    setPageOpen(true);
+    onPageChange?.(true);
+    setLoading(true);
+    try {
+      const formId = existing?.formId || item.formId || item.key;
+      let formConfig = existing
+        ? await api.getFormVersion(formId, existing.formVersionId)
+        : await api.getForm(formId);
+      const needsPreapproval = item.key !== 'PREAPPROVAL' && item.other?.requirePreapproval === true;
+      if (formConfig.schema?.fields?.some((field) => field.key === 'sourcePreapprovalId') || needsPreapproval) {
+        try {
+          const options = await loadPreapprovalOptions();
+          formConfig = withPreapprovalOptions(formConfig, options, needsPreapproval);
+        } catch (_) {
+          formConfig = withPreapprovalOptions(formConfig, [], needsPreapproval);
+        }
+      }
+      setConfig(formConfig);
+      setAccountSetCode(existing?.accountSetCode || accountSets.find((account) => account.enabled !== false)?.code || (process.env.NODE_ENV === 'development' ? 'SET-01' : ''));
+      const currentData = existing?.formData || {};
+      setDepartment(currentData.department || departments[0]?.name || '');
+      setSelectedPreapprovalId(currentData.sourcePreapprovalId || '');
+      form.setFieldsValue(hydrateDateFields(currentData, formConfig.schema?.fields));
+      const loadedInvoiceRows = normalizeInvoiceRows(currentData.expenseItems || currentData.invoiceItems);
+      const loadedPaymentRows = normalizePaymentRows(currentData);
+      if (['REIMBURSEMENT', 'ADVANCE', 'LOAN'].includes(item.key) && item.other?.needInvoice === true && loadedPaymentRows.length === 1) {
+        loadedPaymentRows[0].amount = loadedInvoiceRows.reduce((sum, row) => sum + numericValue(row.amount), 0);
+      }
+      setFeeRows(loadedInvoiceRows);
+      setPaymentRows(loadedPaymentRows);
+      setInvoiceDiffReason(currentData.invoiceDifferenceReason || '');
+      const amountField = formConfig.schema?.fields?.find((field) => ['amount', 'totalAmount'].includes(field.key));
+      setApplicationAmount(numericValue(currentData[amountField?.key]));
+      setPageOpen(true);
+      onPageChange?.(true);
+    } catch (error) {
+      reportRequestError(error, '读取表单失败');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const confirmType = () => {
+    if (!root || !root.types[typeIndex]) return;
+    const item = root.types[typeIndex];
+    setTypeOpen(false);
+    setReadOnly(false);
+    setEditDocument(null);
+    form.resetFields();
+    setDepartment(departments[0]?.name || '');
+    setFeeRows([]);
+    setPaymentRows([emptyPaymentRow()]);
+    setInvoiceDiffReason('');
+    setApplicationAmount(0);
+    setSelectedPreapprovalId('');
+    setBudgetSupplementPending(false);
+    loadForm({ ...item, key: root.key, label: item.label });
+  };
+
+  const save = async (submitForApproval) => {
+    if (changeMode && !changeReason.trim()) {
+      message.error('请填写变更说明');
+      return;
+    }
+    if (!accountSetCode.trim()) {
+      message.error('请填写账套编码');
+      return;
+    }
+    const populatedInvoiceRows = feeRows.filter((row) => row.invoiceNo || row.feeType || row.amount !== '' || row.attachmentId);
+    const invoiceTotal = populatedInvoiceRows.reduce((sum, row) => sum + numericValue(row.amount), 0);
+    if (submitForApproval && invoiceCheckEnabled) {
+      if (!populatedInvoiceRows.length) { message.error('请添加发票校验明细'); return; }
+      if (populatedInvoiceRows.some((row) => !String(row.invoiceNo || '').trim())) { message.error('请补全发票号码'); return; }
+      if (populatedInvoiceRows.some((row) => numericValue(row.amount) <= 0)) { message.error('请填写发票含税金额'); return; }
+      if (selection?.accountMappings?.length && populatedInvoiceRows.some((row) => !String(row.feeType || '').trim())) { message.error('请填写项目名称'); return; }
+      const invoiceNumbers = populatedInvoiceRows.map((row) => String(row.invoiceNo).trim().toLocaleUpperCase());
+      if (new Set(invoiceNumbers).size !== invoiceNumbers.length) { message.error('发票号码重复，请检查发票明细'); return; }
+    }
+    if (submitForApproval && showPaymentSection) {
+      if (!paymentRows.length || paymentRows.some((row) => !String(row.payeeUnit || '').trim() || !String(row.bankAccount || '').trim())) {
+        message.error('请补全收款单位和银行账号'); return;
+      }
+      const paymentTotal = paymentRows.reduce((sum, row) => sum + numericValue(row.amount), 0);
+      if (Math.abs(paymentTotal - effectiveApplicationAmount) > 0.01) { message.error('付款金额合计需等于申请金额'); return; }
+    }
+    setSubmitting(true);
+    try {
+      if (submitForApproval && invoiceCheckEnabled) {
+        const verification = await api.verifyInvoices({
+          documentId: editDocument?.documentId,
+          invoices: populatedInvoiceRows.map((row) => ({ invoiceNo: String(row.invoiceNo).trim(), amount: numericValue(row.amount), attachmentId: row.attachmentId || '' })),
+        });
+        const invalidInvoice = verification?.results?.find((item) => item.valid === false);
+        if (verification?.valid === false || invalidInvoice) {
+          message.error(invalidInvoice?.message || verification?.message || '发票验真未通过');
+          return;
+        }
+      }
+      if (submitForApproval && selection?.other?.requirePreapproval === true) {
+        const sourcePreapprovalId = form.getFieldValue('sourcePreapprovalId');
+        const budgetControlEnabled = selection?.other?.projectBudgetControl === true;
+        if (sourcePreapprovalId) {
+          let budget;
+          try {
+            budget = await resolvePreapprovalBudget(sourcePreapprovalId, sourceField?.options || [], true);
+          } catch (error) {
+            if (budgetControlEnabled) {
+              reportRequestError(error, '无法读取关联立项额度，请稍后重试');
+              return;
+            }
+          }
+          if (budgetControlEnabled && budget?.status === 'CHANGE_PENDING') {
+            setBudgetSupplementPending(true);
+            message.error('关联立项的补充审批处理中，请待审批通过后再提交本单');
+            return;
+          }
+          if (budget?.status && budget.status !== 'CHANGE_PENDING') setBudgetSupplementPending(false);
+          const amountField = activeFields.find((field) => ['amount', 'totalAmount'].includes(field.key));
+          const rawAmount = amountField ? form.getFieldValue(amountField.key) : undefined;
+          const actualAmount = invoiceCheckEnabled ? invoiceTotal : rawAmount === undefined ? applicationAmount : numericValue(rawAmount);
+          const budgetAmount = numericValue(budget?.budgetAmount);
+          if (budgetControlEnabled && !budgetAmount) {
+            message.error('未读取到关联事前审批的立项金额，无法完成预算校验');
+            return;
+          }
+          if (budgetAmount > 0 && actualAmount - budgetAmount > 0.01) {
+            if (budgetControlEnabled) {
+              setBudgetSupplementAmount(Number((actualAmount - budgetAmount).toFixed(2)));
+              setBudgetSupplementReason('');
+              setBudgetSupplementOpen(true);
+              return;
+            }
+            message.warning('申请金额超出立项额度（未启用立项预算控制，仅提醒，可继续提交）');
+          }
+        }
+      }
+      const values = serializeDateFields(form.getFieldsValue(true), activeFields);
+      if (['REIMBURSEMENT', 'ADVANCE', 'LOAN'].includes(selection?.key) && !invoiceCheckEnabled) {
+        delete values.expenseItems;
+        delete values.invoiceItems;
+        delete values.invoiceDifferenceReason;
+      }
+      if (isReimbursement && !showPaymentSection) {
+        delete values.paymentDetails;
+        delete values.paymentRows;
+        delete values.paymentAmount;
+        delete values.payeeName;
+        delete values.payeeUnit;
+        delete values.bankAccount;
+      }
+      const firstPayment = paymentRows[0] || emptyPaymentRow();
+      const formData = {
+        ...values,
+        department,
+        businessTypeName: selection?.label,
+        ...(showPaymentSection ? {
+          paymentDetails: paymentRows.map((row) => ({ ...row, amount: numericValue(row.amount) })),
+          payeeName: firstPayment.payeeUnit,
+          payeeUnit: firstPayment.payeeUnit,
+          bankAccount: firstPayment.bankAccount,
+          paymentAmount: numericValue(firstPayment.amount),
+        } : {}),
+        ...(invoiceCheckEnabled ? {
+          expenseItems: populatedInvoiceRows,
+          invoiceDifferenceReason: invoiceDiffReason.trim(),
+        } : {}),
+      };
+      if (schemaAmount && invoiceCheckEnabled) formData[schemaAmount.key] = invoiceTotal;
+      const summary = String(formData.summary || selection?.label || '').trim();
+      formData.summary = summary;
+      const payload = { summary, formData, accountSetCode: accountSetCode.trim(), formId: selection.formId || selection.key,
+        businessTypeId: selection.businessTypeId || '', formVersionId: config?.formVersionId || 1 };
+      const type = editDocument?.documentType || selection.key;
+      if (changeMode) {
+        await api.requestPreapprovalChange(type, editDocument.documentId, { ...payload, changeReason: changeReason.trim() });
+      } else {
+        const saved = editDocument
+          ? await api.updateDocument(type, editDocument.documentId, payload)
+          : await api.createDocument(type, payload);
+        if (submitForApproval) await api.submitDocument(type, saved.documentId);
+      }
+      message.success(changeMode ? '立项变更已提交审批' : submitForApproval ? '单据已提交审核' : '草稿已保存');
+      onComplete?.();
+      resetFlow();
+    } catch (error) {
+      reportRequestError(error, '保存失败');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const requestSubmit = async () => {
+    try {
+      await form.validateFields();
+      await save(true);
+    } catch (error) {
+      if (error?.errorFields) message.warning('请完善标有 * 的必填项');
+    }
+  };
+
+  const updateInvoiceRows = (nextRows) => {
+    setFeeRows(nextRows);
+    if (invoiceCheckEnabled) {
+      const invoiceAmount = nextRows.reduce((sum, row) => sum + numericValue(row.amount), 0);
+      setPaymentRows((rows) => rows.length === 1 ? [{ ...rows[0], amount: invoiceAmount }] : rows);
+    }
+  };
+
+  const editFeeRow = (index, key, value) => {
+    const nextRows = feeRows.map((row, rowIndex) => {
+      if (rowIndex !== index) return row;
+      const next = { ...row, [key]: value };
+      if (key === 'amount' || key === 'taxRate') {
+        const gross = numericValue(next.amount);
+        const rate = numericValue(next.taxRate);
+        const tax = rate > 0 ? roundedAmount(gross * rate / (100 + rate)) : 0;
+        next.taxAmount = gross ? tax : '';
+        next.netAmount = gross ? roundedAmount(gross - tax) : '';
+      } else if (key === 'taxAmount') {
+        next.netAmount = next.amount === '' ? '' : roundedAmount(numericValue(next.amount) - numericValue(value));
+      }
+      return next;
+    });
+    updateInvoiceRows(nextRows);
+  };
+
+  const editPaymentRow = (index, key, value) => {
+    setPaymentRows((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, [key]: value } : row));
+  };
+  const addPaymentRow = () => setPaymentRows((rows) => {
+    if (rows.length === 1 && !rows[0].amount) {
+      return [{ ...rows[0], amount: applicationAmount }, emptyPaymentRow()];
+    }
+    return [...rows, emptyPaymentRow()];
+  });
+  const newInvoiceRow = () => emptyInvoiceRow();
+  const addRecognizedInvoices = (items, attachment) => {
+    const recognized = (Array.isArray(items) ? items : []).map((item) => ({
+      ...emptyInvoiceRow(), ...item,
+      feeType: item.projectName || item.feeType || '',
+      attachmentId: item.attachmentId || attachment?.attachmentId,
+      invoiceFileName: item.invoiceFileName || attachment?.name,
+    }));
+    updateInvoiceRows([
+      ...feeRows.filter((row) => row.invoiceNo || row.feeType || row.amount !== '' || row.attachmentId),
+      ...(recognized.length ? normalizeInvoiceRows(recognized) : [{ ...emptyInvoiceRow(), attachmentId: attachment?.attachmentId, invoiceFileName: attachment?.name }]),
+    ]);
+  };
+  const uploadAndRecognizeInvoice = ({ file, onSuccess, onError }) => api.uploadAttachment(file)
+    .then(async (attachment) => {
+      try {
+        const result = await api.recognizeInvoice(attachment.attachmentId);
+        const items = result?.items || result?.invoices || [];
+        addRecognizedInvoices(items, attachment);
+        if (items.length) message.success('发票已上传并完成 OCR 识读');
+        else message.warning('发票已上传，但未识别出发票字段，请手动补录');
+      } catch (error) {
+        addRecognizedInvoices([], attachment);
+        message.warning('发票已上传，OCR服务暂不可用，请手动补录发票信息');
+      }
+      onSuccess?.(attachment);
+    })
+    .catch((error) => { reportRequestError(error, '发票上传失败'); onError?.(error); });
+
+  const schemaAmount = activeFields.find((field) => ['amount', 'totalAmount'].includes(field.key));
+  const sourceField = activeFields.find((field) => field.key === 'sourcePreapprovalId');
+  useEffect(() => {
+    let cancelled = false;
+    const loadLinkedPreapprovalInfo = async () => {
+      if (!selectedPreapprovalId || !sourceField || selection?.key === 'PREAPPROVAL') {
+        setLinkedPreapprovalInfo(null);
+        setLinkedPreapprovalLoading(false);
+        return;
+      }
+      setLinkedPreapprovalInfo(null);
+      setLinkedPreapprovalLoading(true);
+      try {
+        const source = await resolvePreapprovalBudget(selectedPreapprovalId, sourceField.options || [], true);
+        if (!source.documentId || !source.document) throw new Error('未找到关联事前审批单');
+        const sourceForm = await api.getFormVersion(source.document.formId || source.document.businessTypeId || 'PREAPPROVAL', source.document.formVersionId || 1);
+        const markedFields = new Map((sourceForm?.schema?.fields || [])
+          .filter((field) => field.showWhenLinked === true)
+          .map((field) => [field.key, field]));
+        const usedKeys = new Set();
+        const groups = (sourceForm?.groups || []).map((group, index) => ({
+          id: group.id || 'linked-group-' + index,
+          name: group.name || '立项信息',
+          fields: (group.fields || []).filter((field) => markedFields.has(field.key)).map((field) => {
+            usedKeys.add(field.key);
+            return markedFields.get(field.key);
+          }),
+        })).filter((group) => group.fields.length);
+        const ungroupedFields = [...markedFields.values()].filter((field) => !usedKeys.has(field.key));
+        if (ungroupedFields.length) groups.push({ id: 'linked-basic-fields', name: '立项信息', fields: ungroupedFields });
+        if (!cancelled) setLinkedPreapprovalInfo({
+          documentNo: source.document.documentNo || selectedPreapprovalId,
+          groups,
+          formData: source.formData || {},
+        });
+      } catch (error) {
+        if (!cancelled) {
+          setLinkedPreapprovalInfo(null);
+          reportRequestError(error, '读取关联事前审批内容失败');
+        }
+      } finally {
+        if (!cancelled) setLinkedPreapprovalLoading(false);
+      }
+    };
+    loadLinkedPreapprovalInfo();
+    return () => { cancelled = true; };
+  }, [selectedPreapprovalId, sourceField, selection?.key]);
+  const summaryField = activeFields.find((field) => field.key === 'summary');
+  const isReimbursement = selection?.key === 'REIMBURSEMENT';
+  const invoiceCheckEnabled = ['REIMBURSEMENT', 'ADVANCE', 'LOAN'].includes(selection?.key) && selection?.other?.needInvoice === true;
+  const paymentDetailsEnabled = isReimbursement && selection?.other?.needDetail !== false;
+  const isAdvanceOrLoan = ['ADVANCE', 'LOAN'].includes(selection?.key);
+  const isPreapproval = selection?.key === 'PREAPPROVAL';
+  const showPaymentSection = isAdvanceOrLoan || (isReimbursement && paymentDetailsEnabled);
+  const amountInApplication = !!schemaAmount && (isAdvanceOrLoan || isReimbursement) && !invoiceCheckEnabled;
+  const amountInBasicInfo = !!schemaAmount && isPreapproval;
+  const invoiceTotal = feeRows.reduce((sum, row) => sum + numericValue(row.amount), 0);
+  const effectiveApplicationAmount = invoiceCheckEnabled ? invoiceTotal : applicationAmount;
+  const paymentTotal = paymentRows.reduce((sum, row) => sum + numericValue(row.amount), 0);
+  const budgetControlEnabled = selection?.other?.requirePreapproval === true && selection?.other?.projectBudgetControl === true;
+  const budgetOption = sourceField?.options?.find((option) => option.value === selectedPreapprovalId || option.documentNo === selectedPreapprovalId);
+  const budgetLimit = numericValue(budgetOption?.budgetAmount) || preapprovalAmount(budgetOption);
+  const budgetOverage = Math.max(0, effectiveApplicationAmount - budgetLimit);
+  const budgetExceeded = selection?.other?.requirePreapproval === true && budgetLimit > 0 && budgetOverage > 0.01;
+  const openBudgetSupplement = () => {
+    setBudgetSupplementAmount(Number(budgetOverage.toFixed(2)));
+    setBudgetSupplementReason('');
+    setBudgetSupplementOpen(true);
+  };
+  const submitBudgetSupplement = async () => {
+    const sourcePreapprovalId = form.getFieldValue('sourcePreapprovalId');
+    const addAmount = numericValue(budgetSupplementAmount);
+    if (!sourcePreapprovalId) { message.error('请先选择关联事前审批单'); return; }
+    if (addAmount <= 0) { message.error('请输入申请追加金额'); return; }
+    if (!budgetSupplementReason.trim()) { message.error('请填写补充事由'); return; }
+    setBudgetSupplementBusy(true);
+    try {
+      const source = await resolvePreapprovalBudget(sourcePreapprovalId, sourceField?.options || [], true);
+      if (source.status === 'CHANGE_PENDING') throw new Error('关联立项已有变更或补充审批正在处理，请审批完成后再试');
+      if (!source.documentId) throw new Error('未找到关联事前审批单，请刷新后重试');
+      const detail = await api.getDocument('PREAPPROVAL', source.documentId);
+      const original = detail?.document || {};
+      const formData = detail?.formData || {};
+      const currentLimit = numericValue(original.totalAmount) || preapprovalAmount({ ...original, formData });
+      if (currentLimit <= 0) throw new Error('未读取到关联事前审批的立项金额');
+      const updatedLimit = currentLimit + addAmount;
+      const preapprovalConfig = await api.getFormVersion(original.formId || 'PREAPPROVAL', original.formVersionId || 1).catch(() => null);
+      const amountField = (preapprovalConfig?.schema?.fields || []).find((field) => ['amount', 'totalAmount'].includes(field.key)) ||
+        (preapprovalConfig?.schema?.fields || []).find((field) => /(?:立项|预估|预算|申请).*金额/.test(field.label || ''));
+      const updatedFormData = { ...formData, amount: updatedLimit, totalAmount: updatedLimit,
+        ...(amountField?.key ? { [amountField.key]: updatedLimit } : {}) };
+      await api.requestPreapprovalChange('PREAPPROVAL', source.documentId, {
+        summary: original.summary || formData.summary || '立项预算补充',
+        formData: updatedFormData,
+        accountSetCode: original.accountSetCode || '',
+        formId: original.formId || 'PREAPPROVAL',
+        businessTypeId: original.businessTypeId || '',
+        formVersionId: original.formVersionId || 1,
+        changeReason: `立项预算补充申请：${budgetSupplementReason.trim()}；申请追加 ${formatCnyAmount(addAmount)}，额度由 ${formatCnyAmount(currentLimit)} 调整至 ${formatCnyAmount(updatedLimit)}`,
+      });
+      setBudgetSupplementPending(true);
+      setBudgetSupplementOpen(false);
+      message.success('立项补充审批已发起；审批通过、额度生效后，请重新提交本单');
+    } catch (error) {
+      reportRequestError(error, '发起立项补充审批失败');
+    } finally {
+      setBudgetSupplementBusy(false);
+    }
+  };
+  const groupSource = config?.groups?.length ? config.groups : [{ id: 'main', name: '申请内容', fields: activeFields }];
+  const mainGroups = groupSource.map((group, index) => ({
+    ...group, id: group.id || 'group-' + index,
+    fields: (group.fields || []).filter((field) => !['summary', 'sourcePreapprovalId', 'amount', 'totalAmount'].includes(field.key)),
+  })).filter((group) => group.fields.length);
+  const applicationAmountField = amountInApplication ? { ...schemaAmount, label: '金额' } : null;
+  const departmentOptions = departments.map((item) => ({ value: item.name, label: item.name }));
+  const accountOptions = accountSets.filter((item) => item.enabled !== false).map((item) => ({ value: item.code, label: item.name }));
+  const dictionaryOptions = { '所属部门': departmentOptions, '账套类别': accountOptions,
+    '角色': roleOptions.map((item) => ({ value: item.name, label: item.name })) };
+  const renderField = (field) => (
+    <div className={'report-field' + (['textarea', 'table'].includes(field.type) ? ' report-field-wide' : '')} key={field.key}
+      style={field.type === 'textarea' || field.type === 'table' ? { flexBasis: '100%' } : { flexBasis: Math.max(1, Math.min(24, Number(field.width) || 12)) / 24 * 100 + '%' }}>
+      <label className={field.required ? 'required' : ''}>{field.label}</label>
+      {field.type === 'table'
+        ? <Form.Item name={field.key} noStyle rules={field.required ? [{ type: 'array', min: 1, required: true, message: '请添加' + field.label }] : []}>
+          <DynamicTableField columns={field.columns} disabled={readOnly} />
+        </Form.Item>
+        : field.type === 'file'
+        ? <Form.Item name={field.key} noStyle rules={field.required ? [{ required: true, message: '请上传' + field.label }] : []}>
+          <FileNameField disabled={readOnly} placeholder={field.placeholder} />
+        </Form.Item>
+        : <Form.Item name={field.key} noStyle rules={field.required ? [{ required: true, message: '请填写' + field.label }] : []}>
+          {renderControl(field, readOnly, dictionaryOptions)}
+        </Form.Item>}
+    </div>
+  );
+
+  return <>
+    {categoryOpen && <div className="proto-mask" onMouseDown={(event) => event.target === event.currentTarget && setCategoryOpen(false)}>
+      <section className="proto-modal proto-modal-blue" role="dialog" aria-modal="true" aria-label="选择申请类别">
+        <header className="proto-modal-title">选择您想要创建的申请<button aria-label="关闭" onClick={() => setCategoryOpen(false)}>×</button></header>
+        <div className="category-grid">
+          {categoryOptions(catalog).map((item) => <button className="category-card" key={item.key} onClick={() => chooseRoot(item)}>
+            <span className="category-icon" style={{ background: item.color }}>{item.icon}</span>
+            <span>{item.label}</span>
+          </button>)}
+        </div>
+        <button className="add-booking" onClick={() => { setCategoryOpen(false); message.info('请先选择具体的报销或申请类型'); }}>＋ 添加一笔记账　›</button>
+      </section>
+    </div>}
+
+    {typeOpen && root && <div className="proto-mask" onMouseDown={(event) => event.target === event.currentTarget && setTypeOpen(false)}>
+      <section className="proto-modal proto-modal-type" role="dialog" aria-modal="true" aria-label="选择类型">
+        <header className="proto-modal-head">选择类型<button aria-label="关闭" onClick={() => setTypeOpen(false)}>×</button></header>
+        <div className="proto-modal-body">
+          <div className="type-tree">
+            <div className="type-tree-folder"><span>▾</span>{root.label}</div>
+            {root.types.map((item, index) => <button key={item.label}
+              className={'type-tree-item' + (typeIndex === index ? ' selected' : '') + ' indented'}
+              onClick={() => setTypeIndex(index)}>
+              <span className="type-tree-icon">▫</span>{item.label}
+            </button>)}
+          </div>
+        </div>
+        <footer className="proto-modal-foot"><button className="proto-button" onClick={() => setTypeOpen(false)}>取消</button>
+          <button className="proto-button primary" onClick={confirmType}>确定</button></footer>
+      </section>
+    </div>}
+
+      {pageOpen && <section className="report-page">
+      <header className="report-header"><button className="report-back" onClick={resetFlow} aria-label="返回">←</button>
+        <span>{selection?.label || '申请单'}{changeMode ? ' · 立项变更' : ''}</span>
+        {readOnly && <span className="report-readonly">只读查看</span>}
+        {changeMode && <span className="report-readonly">审批通过后生效</span>}
+      </header>
+      {loading ? <div className="report-loading"><Spin /> 正在读取表单配置…</div> : <Form form={form} className="report-form" layout="vertical"
+        onValuesChange={(changedValues) => {
+          if (Object.prototype.hasOwnProperty.call(changedValues, 'sourcePreapprovalId')) {
+            setSelectedPreapprovalId(changedValues.sourcePreapprovalId || '');
+            setBudgetSupplementPending(false);
+          }
+          if (!schemaAmount || !Object.prototype.hasOwnProperty.call(changedValues, schemaAmount.key)) return;
+          const nextAmount = changedValues[schemaAmount.key];
+          setApplicationAmount(numericValue(nextAmount));
+          setPaymentRows((rows) => {
+            if (rows.length === 1 && (!paymentDetailsEnabled || !rows[0].amount || Math.abs(numericValue(rows[0].amount) - applicationAmount) < 0.01)) {
+              return rows.map((row, index) => index === 0 ? { ...row, amount: nextAmount ?? '' } : row);
+            }
+            return rows;
+          });
+        }}>
+        {changeMode && <>
+          <div className="form-section-title">立项基础信息</div>
+          <div className="report-row report-row-two">
+            <div className="report-field"><label>单据编号</label><Input value={editDocument?.documentNo || ''} disabled /></div>
+            <div className="report-field"><label>当前状态</label><Input value={editDocument?.status === 'CHANGED' ? '已变更' : '已生效'} disabled /></div>
+            <div className="report-field"><label>当前金额</label><Input value={formatCnyAmount(editDocument?.totalAmount)} disabled /></div>
+          </div>
+        </>}
+        <div className="form-section-title">{changeMode ? '变更后立项信息（原立项内容 · 可修改）' : '基础信息'}</div>
+        <div className="report-row">
+          <div className="report-field report-field-wide"><label className={summaryField?.required === false ? '' : 'required'}>{summaryField?.label || '摘要'}</label>
+            <Form.Item name="summary" noStyle rules={summaryField?.required === false ? [] : [{ required: true, message: '请填写' + (summaryField?.label || '摘要') }]}>
+              <Input disabled={readOnly} placeholder={summaryField?.placeholder || '请简要说明本次事由'} maxLength={200} />
+            </Form.Item>
+          </div>
+        </div>
+        {amountInBasicInfo && <div className="report-row report-row-two">
+          {renderField({ ...schemaAmount, label: '申请金额' })}
+        </div>}
+        <div className="report-row report-row-two">
+          <div className="report-field"><label className="required">账套类别</label>
+            <Select value={accountSetCode || undefined} disabled={readOnly} allowClear showSearch
+              placeholder="请选择账套类别"
+              options={accountOptions}
+              onChange={setAccountSetCode} />
+          </div>
+          <div className="report-field"><label className="required">所属部门</label>
+            <Select value={department || undefined} disabled={readOnly} showSearch optionFilterProp="label" options={departmentOptions}
+              onChange={setDepartment} />
+          </div>
+        </div>
+
+        {sourceField && <>
+          <div className="form-section-title">关联事前审批</div>
+          <div className="report-row"><div className="report-field report-field-wide">
+            <label className={sourceField.required ? 'required' : ''}>{sourceField.label}</label>
+            <Form.Item name={sourceField.key} noStyle rules={sourceField.required ? [{ required: true, message: '请选择' + sourceField.label }] : []}>
+              {renderControl(sourceField, readOnly, dictionaryOptions)}
+            </Form.Item>
+          </div></div>
+          {selectedPreapprovalId && <div className="linked-preapproval-info">
+            <div className="linked-preapproval-heading"><b>关联立项信息</b>
+              {linkedPreapprovalInfo?.documentNo && <span>来源单号：{linkedPreapprovalInfo.documentNo}</span>}
+            </div>
+            {linkedPreapprovalLoading ? <div className="linked-preapproval-state"><Spin size="small" /> 正在读取关联立项内容…</div>
+              : linkedPreapprovalInfo?.groups?.length ? linkedPreapprovalInfo.groups.map((group) => <div className="linked-preapproval-group" key={group.id}>
+                  {linkedPreapprovalInfo.groups.length > 1 && <div className="linked-preapproval-group-title">{group.name}</div>}
+                  <div className="linked-preapproval-grid">{group.fields.map((field) => <div className="linked-preapproval-field" key={field.key}>
+                    <span>{field.label}</span><b>{linkedFieldValue(field, linkedPreapprovalInfo.formData?.[field.key])}</b>
+                  </div>)}</div>
+                </div>)
+                  : linkedPreapprovalInfo && <div className="linked-preapproval-state">该事前审批表单尚未配置“关联立项时展示”字段。</div>}
+          </div>}
+          {budgetSupplementPending && <Alert showIcon type="info" style={{ marginBottom: 16 }}
+            message="立项补充审批处理中，通过后额度生效，请重新提交本单" />}
+          {budgetExceeded && <Alert showIcon style={{ marginBottom: 16 }} type={budgetControlEnabled ? 'error' : 'warning'}
+            message={budgetControlEnabled
+              ? `本次申请 ${formatCnyAmount(effectiveApplicationAmount)} 超出立项额度 ${formatCnyAmount(budgetLimit)}，当前超出 ${formatCnyAmount(budgetOverage)}；提交将被拦截。`
+              : `本次申请 ${formatCnyAmount(effectiveApplicationAmount)} 超出立项额度 ${formatCnyAmount(budgetLimit)}；未启用立项预算控制，仅提醒，不影响提交。`}
+            action={budgetControlEnabled && !budgetSupplementPending && !readOnly
+              ? <Button size="small" type="primary" onClick={openBudgetSupplement}>立项补充</Button> : null} />}
+        </>}
+
+        {mainGroups.map((group) => <React.Fragment key={group.id}>
+          <div className="form-section-title">{group.name || '申请内容'}</div>
+          <div className="report-row report-row-two">{group.fields.map(renderField)}</div>
+        </React.Fragment>)}
+
+        {applicationAmountField && <>
+          <div className="form-section-title">申请金额</div>
+          <div className="report-row report-row-two">{renderField(applicationAmountField)}</div>
+        </>}
+
+        {invoiceCheckEnabled && <>
+          <div className="form-section-title invoice-section-title"><b>发票校验</b>
+            <span>上传发票由 OCR 识读生成明细；手动填写直接在表格中新增一行。发票需通过验真且不可重复报销</span>
+          </div>
+          <div className="invoice-verification-content">
+            {!readOnly && <div className="invoice-toolbar">
+              <Upload accept=".pdf,.ofd,.jpg,.jpeg,.png" showUploadList={false} customRequest={uploadAndRecognizeInvoice}>
+                <Button>⬆ 上传发票</Button>
+              </Upload>
+      <Button onClick={() => updateInvoiceRows([...feeRows, newInvoiceRow()])}>＋ 手动填写</Button>
+            </div>}
+            <div className="report-table-wrap invoice-table-wrap">
+              <table className="report-detail-table invoice-detail-table"><thead><tr>
+                <th>项目名称</th><th>发票号</th><th>税率</th><th>金额(含税)</th><th>税额</th><th>不含税金额</th><th>操作</th>
+              </tr></thead><tbody>{feeRows.map((row, index) => <tr key={index}>
+                <td><Input value={row.feeType} disabled={readOnly} placeholder="请输入项目名称" onChange={(event) => editFeeRow(index, 'feeType', event.target.value)} /></td>
+                <td><Input value={row.invoiceNo} disabled={readOnly} placeholder="请输入发票号" onChange={(event) => editFeeRow(index, 'invoiceNo', event.target.value)} /></td>
+                <td><Input value={row.taxRate} disabled={readOnly} placeholder="如 6%" onChange={(event) => editFeeRow(index, 'taxRate', event.target.value)} /></td>
+                <td><InputNumber min={0} precision={2} value={row.amount === '' ? null : numericValue(row.amount)} disabled={readOnly} placeholder="0.00"
+                  formatter={readOnly ? formatCurrencyAmountInput : formatAmountInput} parser={parseAmountInput} onChange={(value) => editFeeRow(index, 'amount', value ?? '')} /></td>
+                <td><InputNumber min={0} precision={2} value={row.taxAmount === '' ? null : numericValue(row.taxAmount)} disabled={readOnly} placeholder="0.00"
+                  formatter={readOnly ? formatCurrencyAmountInput : formatAmountInput} parser={parseAmountInput} onChange={(value) => editFeeRow(index, 'taxAmount', value ?? '')} /></td>
+                <td><InputNumber min={0} precision={2} value={row.netAmount === '' ? null : numericValue(row.netAmount)} disabled={readOnly} placeholder="0.00"
+                  formatter={readOnly ? formatCurrencyAmountInput : formatAmountInput} parser={parseAmountInput} onChange={(value) => editFeeRow(index, 'netAmount', value ?? '')} /></td>
+                <td><button type="button" className="table-action" disabled={readOnly} onClick={() => updateInvoiceRows(feeRows.filter((_, i) => i !== index))}>删除</button></td>
+              </tr>)}{!feeRows.length && <tr><td className="invoice-empty" colSpan={7}>暂无发票明细，请上传发票或点击“手动填写”新增一行</td></tr>}</tbody></table>
+              <div className="amount-summary invoice-total">明细合计： <b>{formatCnyAmount(invoiceTotal)}</b></div>
+            </div>
+          </div>
+        </>}
+
+        {showPaymentSection && <>
+          <div className="form-section-title payment-section-title"><b>{paymentDetailsEnabled ? '付款明细' : '收款信息'}</b>
+            <span>{paymentDetailsEnabled ? '可添加多笔付款，付款金额合计需等于申请金额' : '收款账户的付款金额跟随申请金额；可添加多个收款账户'}</span>
+          </div>
+          <div className="payment-table-wrap">
+            <table className="report-detail-table payment-detail-table"><thead><tr>
+              <th><span className="required-mark">*</span> 收款单位</th><th><span className="required-mark">*</span> 银行账号</th><th>付款金额</th><th>操作</th>
+            </tr></thead><tbody>{paymentRows.map((row, index) => <tr key={index}>
+              <td><Input value={row.payeeUnit} disabled={readOnly} placeholder="请输入收款单位" onChange={(event) => editPaymentRow(index, 'payeeUnit', event.target.value)} /></td>
+              <td><Input value={row.bankAccount} disabled={readOnly} placeholder="请输入银行账号" onChange={(event) => editPaymentRow(index, 'bankAccount', event.target.value)} /></td>
+              <td><InputNumber min={0} precision={2} value={row.amount === '' ? null : numericValue(row.amount)}
+                disabled={readOnly || (!paymentDetailsEnabled && paymentRows.length === 1)} placeholder="0.00"
+                formatter={readOnly ? formatCurrencyAmountInput : formatAmountInput} parser={parseAmountInput}
+                onChange={(value) => editPaymentRow(index, 'amount', value ?? '')} /></td>
+              <td><button type="button" className="table-action" disabled={readOnly || paymentRows.length === 1} onClick={() => setPaymentRows((rows) => rows.filter((_, rowIndex) => rowIndex !== index))}>删除</button></td>
+            </tr>)}</tbody></table>
+            {!readOnly && <button type="button" className="inline-add" onClick={addPaymentRow}>＋ 添加收款卡（多张）</button>}
+            {(paymentDetailsEnabled || paymentRows.length > 1) && <div className="amount-summary payment-total">付款金额合计： <b>{formatCnyAmount(paymentTotal)}</b></div>}
+          </div>
+        </>}
+
+        {changeMode && <>
+          <div className="form-section-title">变更说明</div>
+          <div className="report-row"><div className="report-field report-field-wide">
+            <label className="required">变更说明</label>
+            <TextArea rows={3} maxLength={1000} value={changeReason}
+              placeholder="请填写本次立项变更的原因与内容"
+              onChange={(event) => setChangeReason(event.target.value)} />
+          </div></div>
+        </>}
+      </Form>}
+      {!readOnly && <footer className="report-footer">
+        {changeMode ? <>
+          <button className="proto-button" disabled={loading || submitting} onClick={resetFlow}>取消</button>
+          <button className="proto-button primary" disabled={loading || submitting} onClick={requestSubmit}>{submitting ? '提交中…' : '提交变更审批'}</button>
+        </> : <>
+          <button className="proto-button" disabled={loading || submitting} onClick={() => save(false)}>{submitting ? '保存中…' : '存为草稿'}</button>
+          <button className="proto-button primary" disabled={loading || submitting} onClick={requestSubmit}>{submitting ? '提交中…' : '提交审核'}</button>
+        </>}
+      </footer>}
+    </section>}
+    <Modal title="立项补充审批" visible={budgetSupplementOpen} width={480} onCancel={() => setBudgetSupplementOpen(false)}
+      onOk={submitBudgetSupplement} okText="发起补充审批" cancelText="取消" confirmLoading={budgetSupplementBusy} destroyOnClose>
+      <Alert showIcon type="warning" style={{ marginBottom: 16 }}
+        message={`本次申请 ${formatCnyAmount(effectiveApplicationAmount)}，当前立项额度 ${formatCnyAmount(budgetLimit)}，超出 ${formatCnyAmount(budgetOverage)}。补充审批通过后额度追加到原立项。`} />
+      <div className="report-field report-field-wide" style={{ marginBottom: 16 }}>
+        <label className="required">申请追加金额</label>
+        <InputNumber min={0.01} precision={2} value={budgetSupplementAmount} style={{ width: '100%' }}
+          formatter={formatAmountInput} parser={parseAmountInput} onChange={(value) => setBudgetSupplementAmount(value ?? '')} />
+      </div>
+      <div className="report-field report-field-wide">
+        <label className="required">补充事由</label>
+        <Input.TextArea rows={3} maxLength={500} value={budgetSupplementReason}
+          placeholder="请说明申请追加立项额度的原因"
+          onChange={(event) => setBudgetSupplementReason(event.target.value)} />
+      </div>
+    </Modal>
+  </>;
+});
+
+export default ApplicationFlow;

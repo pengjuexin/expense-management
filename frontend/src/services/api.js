@@ -1,0 +1,127 @@
+import { message } from 'antd';
+
+const API_BASE = window.FEIKONG_API_BASE || '/api';
+
+export function reportRequestError(error, fallback = '请求失败') {
+  if (error?.requestErrorNotified) return;
+  if (error && typeof error === 'object') error.requestErrorNotified = true;
+  message.error(error?.message || fallback);
+}
+
+export async function request(path, options = {}) {
+  try {
+    const headers = new Headers(options.headers);
+    if (typeof options.body === 'string') headers.set('Content-Type', 'application/json');
+    if (process.env.NODE_ENV === 'development' && window.location.hostname === 'localhost') {
+      headers.set('X-User-Id', sessionStorage.getItem('devActor') || 'demo.applicant');
+      headers.set('X-Org-Id', '1');
+    }
+    const response = await fetch(API_BASE + path, { ...options, headers, credentials: 'same-origin' });
+    const body = response.status === 204 ? null : response.headers.get('content-type')?.includes('application/json')
+      ? await response.json() : null;
+    if (!response.ok || body?.success === false || (!body && response.status !== 204)) {
+      const error = new Error(body?.message || (response.status === 404 || response.status === 501
+        ? '当前环境尚未开放此接口' : response.status === 401 ? '登录已过期，请重新登录' : '请求失败（' + response.status + '）'));
+      error.status = response.status;
+      error.isRequestError = true;
+      throw error;
+    }
+    return body?.data;
+  } catch (error) {
+    if (error?.name !== 'AbortError') reportRequestError(error);
+    throw error;
+  }
+}
+
+export const api = {
+  listDocuments: (params = {}) => {
+    const query = new URLSearchParams();
+    Object.keys(params).forEach((key) => params[key] && query.set(key, params[key]));
+    return request('/documents?' + query.toString());
+  },
+  listProjectLedger: () => request('/project-ledger'),
+  listLeases: () => request('/leases'),
+  getLease: (id) => request('/leases/' + encodeURIComponent(id)),
+  createLeaseRenewal: (id, payload) => request('/leases/' + encodeURIComponent(id) + '/renewals', {
+    method: 'POST', body: JSON.stringify(payload),
+  }),
+  createLeaseInvoiceProcess: (id, payload) => request('/leases/' + encodeURIComponent(id) + '/invoice-processes', {
+    method: 'POST', body: JSON.stringify(payload),
+  }),
+  listFinanceVouchers: () => request('/finance/vouchers'),
+  pushFinanceVoucher: (id) => request('/finance/vouchers/' + encodeURIComponent(id) + '/actions', {
+    method: 'POST', body: JSON.stringify({ action: 'push' }),
+  }),
+  getConfigCatalog: () => request('/config/catalog'),
+  getAccountSubjects: () => request('/config/defaults/subjects'),
+  getPublishedConfigCatalog: () => request('/config/catalog/active'),
+  listConfigTemplates: () => request('/config/templates'),
+  saveConfigTemplates: (templates) => request('/config/templates', { method: 'PUT', body: JSON.stringify(templates) }),
+  uploadAttachment: async (file) => {
+    const data = new FormData(); data.append('file', file);
+    return request('/attachments', { method: 'POST', body: data });
+  },
+  recognizeInvoice: (attachmentId) => request('/finance/invoices/recognize', {
+    method: 'POST', body: JSON.stringify({ attachmentId }),
+  }),
+  verifyInvoices: (data) => request('/finance/invoices/verify', {
+    method: 'POST', body: JSON.stringify(data),
+  }),
+  saveConfigCatalog: (catalog) => request('/config/catalog', { method: 'PUT', body: JSON.stringify(catalog) }),
+  activateConfigCatalog: () => request('/admin/config/catalog/publish', { method: 'POST', body: JSON.stringify({}) }),
+  listStaff: () => request('/settings/staff'),
+  syncStaff: () => request('/settings/staff/sync', { method: 'POST' }),
+  saveStaff: (data, id) => request(id ? '/settings/staff/' + encodeURIComponent(id) : '/settings/staff', { method: id ? 'PUT' : 'POST', body: JSON.stringify(data) }),
+  deleteStaff: (id) => request('/settings/staff/' + encodeURIComponent(id), { method: 'DELETE' }),
+  importStaff: (rows) => request('/settings/staff', { method: 'POST', body: JSON.stringify({ rows }) }),
+  listRoles: () => request('/settings/roles'),
+  createRole: (data) => request('/settings/roles', { method: 'POST', body: JSON.stringify(data) }),
+  updateRole: (id, data) => request('/settings/roles/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify(data) }),
+  deleteRole: (id) => request('/settings/roles/' + encodeURIComponent(id), { method: 'DELETE' }),
+  listRoleMembers: (id) => request('/settings/roles/' + encodeURIComponent(id) + '/members'),
+  assignRoleMembers: (id, data) => request('/settings/roles/' + encodeURIComponent(id) + '/members', { method: 'POST', body: JSON.stringify(data) }),
+  updateRoleMember: (roleId, memberId, data) => request('/settings/roles/' + encodeURIComponent(roleId) + '/members/' + encodeURIComponent(memberId), { method: 'PUT', body: JSON.stringify(data) }),
+  removeRoleMember: (roleId, memberId) => request('/settings/roles/' + encodeURIComponent(roleId) + '/members/' + encodeURIComponent(memberId), { method: 'DELETE' }),
+  removeRoleMembers: (roleId, memberIds) => request('/settings/roles/' + encodeURIComponent(roleId) + '/members/bulk-delete', { method: 'POST', body: JSON.stringify({ memberIds }) }),
+  listAccountSets: () => request('/settings/accounts'),
+  createAccountSet: (data) => request('/settings/accounts', { method: 'POST', body: JSON.stringify(data) }),
+  updateAccountSet: (id, data) => request('/settings/accounts/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify(data) }),
+  deleteAccountSet: (id) => request('/settings/accounts/' + encodeURIComponent(id), { method: 'DELETE' }),
+  addAccountDepartment: (accountId, parentId, data) => request('/settings/accounts/' + encodeURIComponent(accountId) + '/departments' + (parentId ? '/' + encodeURIComponent(parentId) + '/children' : ''), { method: 'POST', body: JSON.stringify(data) }),
+  updateAccountDepartment: (accountId, departmentId, data) => request('/settings/accounts/' + encodeURIComponent(accountId) + '/departments/' + encodeURIComponent(departmentId), { method: 'PUT', body: JSON.stringify(data) }),
+  deleteAccountDepartment: (accountId, departmentId) => request('/settings/accounts/' + encodeURIComponent(accountId) + '/departments/' + encodeURIComponent(departmentId), { method: 'DELETE' }),
+  listOrganizationTree: () => request('/settings/organization-tree'),
+  syncOrganizationTree: () => request('/settings/organization-tree/sync', { method: 'POST' }),
+  listSuppliers: () => request('/settings/suppliers'),
+  saveSupplier: (id, data) => request(id ? '/settings/suppliers/' + encodeURIComponent(id) : '/settings/suppliers', { method: id ? 'PUT' : 'POST', body: JSON.stringify(data) }),
+  deleteSupplier: (id) => request('/settings/suppliers/' + encodeURIComponent(id), { method: 'DELETE' }),
+  listManagedProjects: () => request('/settings/projects'),
+  saveManagedProject: (id, data) => request(id ? '/settings/projects/' + encodeURIComponent(id) : '/settings/projects', { method: id ? 'PUT' : 'POST', body: JSON.stringify(data) }),
+  deleteManagedProject: (id) => request('/settings/projects/' + encodeURIComponent(id), { method: 'DELETE' }),
+  listDepartments: () => request('/directory/departments'),
+  getFlow: (type) => request('/config/flows/' + encodeURIComponent(type) + '/active'),
+  getOwnFlow: (type) => request('/config/flows/' + encodeURIComponent(type) + '/own'),
+  listEffectivePreapprovals: () => request('/documents/preapproval-options'),
+  getForm: (type) => request('/config/forms/' + type + '/active'),
+  getOwnForm: (type) => request('/config/forms/' + encodeURIComponent(type) + '/own'),
+  getFormVersion: (type, versionId) => request('/config/forms/' + type + '/versions/' + versionId),
+  createDocument: (type, payload) =>
+    request('/documents/' + type, { method: 'POST', body: JSON.stringify(payload) }),
+  getDocument: (type, id) => request('/documents/' + type + '/' + id),
+  updateDocument: (type, id, payload) =>
+    request('/documents/' + type + '/' + id, { method: 'PUT', body: JSON.stringify(payload) }),
+  deleteDocument: (type, id) =>
+    request('/documents/' + type + '/' + id, { method: 'DELETE' }),
+  submitDocument: (type, id) =>
+    request('/documents/' + type + '/' + id + '/submit', { method: 'POST' }),
+  requestPreapprovalChange: (type, id, payload) =>
+    request('/documents/' + type + '/' + id + '/changes', { method: 'POST', body: JSON.stringify(payload) }),
+  listTodos: () => request('/approvals/todo'),
+  listApprovalRecords: (tab) => request('/approvals/' + ({ todo: 'todo', done: 'done', history: 'history' }[tab] || 'todo')),
+  actApproval: (type, id, payload) =>
+    request('/approvals/' + type + '/' + id + '/actions', { method: 'POST', body: JSON.stringify(payload) }),
+  getVoucherPreview: (type, id) => {
+    const query = new URLSearchParams({ documentType: type, documentId: id });
+    return request('/finance/vouchers/preview?' + query.toString());
+  },
+};

@@ -1,0 +1,51 @@
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+  servlet:
+    context-path: /
+
+spring:
+  application:
+    name: feikong-api
+  datasource:
+    url: ${DB_URL:jdbc:mysql://127.0.0.1:3306/my_app?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:root}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:20}
+      minimum-idle: ${DB_POOL_MIN:2}
+      connection-timeout: 30000
+      validation-timeout: 5000
+  jackson:
+    time-zone: Asia/Shanghai
+    default-property-inclusion: non_null
+  sql:
+    init:
+      mode: never
+  servlet:
+    multipart:
+      max-file-size: ${ATTACHMENT_MAX_BYTES:20MB}
+      max-request-size: ${ATTACHMENT_MAX_REQUEST_SIZE:25MB}
+
+app:
+  api-prefix: /api
+  storage:
+    local-directory: ${ATTACHMENT_DIR:./data/attachments}
+    max-file-size: ${ATTACHMENT_MAX_BYTES:20971520}
+  auth:
+    allow-development-headers: false
+    default-organization-id: ${DEFAULT_ORG_ID:1}
+
+logging:
+  level:
+    com.crown.expense: INFO
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+app:
+  auth:
+    allow-development-headers: true
