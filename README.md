@@ -32,7 +32,7 @@ sql/seed-config-defaults.sql
 sql/seed-local.sql
 ```
 
-标准组织、表单和流程默认值由 `seed-config-defaults.sql` 写入数据库；人员、角色、租房和单据演示数据由 `seed-local.sql` 写入数据库。已初始化过标准数据的数据库需要更新文件夹表单默认组件时，再执行 `sql/upgrade-folder-form-default.sql`。
+标准组织、表单和流程默认值由 `seed-config-defaults.sql` 写入数据库；人员、角色、租房和单据演示数据由 `seed-local.sql` 写入数据库。
 
 ## 本地启动
 
