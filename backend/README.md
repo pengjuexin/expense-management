@@ -1,4 +1,4 @@
-# 费控报销后端
+# 费控管理后端
 
 按当前 React 前端 `src/services/api.js` 提供接口，目标数据库为 OceanBase MySQL 模式。项目使用 Java 17、Gradle、Spring Boot 3.5 和 Spring JDBC；没有引入 JumpBase/BBIP 私有依赖，身份认证和外部集成通过适配点接入。
 
