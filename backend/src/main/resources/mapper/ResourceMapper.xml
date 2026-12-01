@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- 数据访问映射：定义数据访问接口及其 SQL 映射。 -->
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.crown.expense.dao.resource.ResourceMapper">
+  <select id="selectByType" resultType="string">
+    SELECT payload_json FROM feikong_resource
+    WHERE resource_type = #{type} AND organization_id = #{organizationId}
+    ORDER BY sort_order, resource_id
+  </select>
+  <select id="selectByParent" resultType="string">
+    SELECT payload_json FROM feikong_resource
+    WHERE resource_type = #{type} AND parent_id = #{parentId} AND organization_id = #{organizationId}
+    ORDER BY sort_order, resource_id
+  </select>
+  <select id="selectOne" resultType="string">
+    SELECT payload_json FROM feikong_resource
+    WHERE resource_type = #{type} AND resource_id = #{id} AND organization_id = #{organizationId}
+  </select>
+  <insert id="upsert">
+    INSERT INTO feikong_resource(resource_type, resource_id, organization_id, parent_id, sort_order, payload_json, created_by, updated_by)
+    VALUES(#{type}, #{id}, #{organizationId}, #{parentId}, #{sortOrder}, CAST(#{payload} AS JSON), #{actorId}, #{actorId})
+    ON DUPLICATE KEY UPDATE parent_id=VALUES(parent_id), sort_order=VALUES(sort_order),
+      payload_json=VALUES(payload_json), updated_by=VALUES(updated_by)
+  </insert>
+  <delete id="delete">
+    DELETE FROM feikong_resource
+    WHERE resource_type = #{type} AND resource_id = #{id} AND organization_id = #{organizationId}
+  </delete>
+</mapper>

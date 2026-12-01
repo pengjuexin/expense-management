@@ -1,3 +1,4 @@
+/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
 import React, { useEffect, useState } from 'react';
 import { Button, Card, Input, Modal, Select, Space, Table, Tag, Typography } from 'antd';
 import { DownloadOutlined, DownOutlined, UpOutlined } from '@ant-design/icons';
@@ -8,38 +9,46 @@ import { downloadExcel } from '../services/spreadsheets';
 const EMPTY_FILTERS = { projectName: '', department: '', applicant: '', status: '' };
 const { Option } = Select;
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：value、fallback。 */
 function amountOf(value, fallback = 0) {
   if (value === null || value === undefined || value === '') return fallback;
   const amount = Number(value);
   return Number.isFinite(amount) ? amount : fallback;
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function projectAmount(row) {
   return amountOf(row.applicationAmount ?? row.budget ?? row.totalAmount);
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function reimbursedAmount(row) {
   return amountOf(row.reimbursedAmount ?? row.paid);
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function remainingAmount(row) {
   return amountOf(row.availableAmount ?? row.available, projectAmount(row) - reimbursedAmount(row));
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function projectStatus(row) {
   return row.status || row.statusName || (remainingAmount(row) > 0 ? '进行中' : '已完成');
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：{ row }。 */
 function ProjectStatusTag({ row }) {
   const status = projectStatus(row);
   const color = ['已完成', '已结项', '已结束', '已到期', '已结清'].includes(status) ? 'default' : 'blue';
   return <Tag color={color} className="lease-status-tag">{status}</Tag>;
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function preapprovalNumber(row) {
   return row.preapprovalNo || row.documentNo || '—';
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function preapprovalTitle(row) {
   return row.preapprovalTitle || row.relatedDocumentName || '事前审批';
 }
@@ -61,6 +70,7 @@ export default function ProjectLedger() {
   const departments = [...new Set(rows.map((row) => row.department || row.departmentName).filter(Boolean))];
   const applicants = [...new Set(rows.map((row) => row.applicantName || row.applicant).filter(Boolean))];
   const statuses = [...new Set(rows.map(projectStatus).filter(Boolean))];
+  /** 实现此模块的界面或数据处理逻辑；关键参数：value、keyword。 */
   const includesText = (value, keyword) => String(value || '').toLowerCase().includes(keyword.trim().toLowerCase());
   const matches = rows.filter((row) =>
     (!filters.projectName || includesText(row.projectName || row.summary, filters.projectName))

@@ -1,3 +1,4 @@
+/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert, Button, Card, Descriptions, Input, InputNumber, Modal, Select, Space, Table, Tag, Typography, message,
@@ -19,11 +20,13 @@ const RANGE_OPTIONS = [
   { value: '90', label: '90天内到期' },
 ];
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：value。 */
 function numberOf(value) {
   const result = Number(String(value ?? '').replace(/,/g, ''));
   return Number.isFinite(result) ? result : 0;
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：startDate、endDate。 */
 function termMonths(startDate, endDate) {
   if (!startDate || !endDate) return 0;
   const start = moment(startDate, 'YYYY-MM-DD', true);
@@ -32,17 +35,20 @@ function termMonths(startDate, endDate) {
   return Math.max(1, (end.year() - start.year()) * 12 + end.month() - start.month() + 1);
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：months。 */
 function termText(months) {
   if (!months) return '—';
   return months % 12 === 0 ? months / 12 + '年' : months + '个月';
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function daysRemaining(row) {
   if (Number.isFinite(Number(row.daysRemaining))) return Number(row.daysRemaining);
   const end = moment(row.endDate, 'YYYY-MM-DD', true).startOf('day');
   return end.isValid() ? end.diff(moment().startOf('day'), 'days') : 0;
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function statusOf(row) {
   if (row.contractStatus === '已结清') return '已结清';
   const days = daysRemaining(row);
@@ -52,10 +58,12 @@ function statusOf(row) {
   return '执行中';
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：status。 */
 function groupStatus(status) {
   return ['执行中', '7天内到期', '30天内到期'].includes(status) ? '执行中' : status;
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：{ row }。 */
 function StatusTag({ row }) {
   const status = statusOf(row);
   const color = status === '已结清' || status === '已到期' ? 'default'
@@ -63,19 +71,23 @@ function StatusTag({ row }) {
   return <Tag color={color} className="lease-status-tag">{status}</Tag>;
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：{ value }。 */
 function InvoiceTag({ value }) {
   const color = value === '是' ? 'green' : value === '部分回票' ? 'blue' : 'orange';
   return <Tag color={color} className="lease-invoice-tag">{value || '否'}</Tag>;
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function dateRange(row) {
   return (row.startDate || '—') + ' ~ ' + (row.endDate || '—');
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function leaseTotal(row) {
   return numberOf(row.monthlyRent) * termMonths(row.startDate, row.endDate);
 }
 
+/** 实现此模块的界面或数据处理逻辑；无输入参数。 */
 function historyColumns() {
   return [
     { title: '合同编号', dataIndex: 'contractNo', width: 135 },
@@ -90,6 +102,7 @@ function historyColumns() {
   ];
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：value。 */
 function renewalMonths(value) {
   if (value === '半年') return 6;
   if (value === '一年') return 12;
@@ -101,11 +114,13 @@ function renewalMonths(value) {
   return months ? Number(months[1]) : 12;
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：startDate、term。 */
 function renewalEndDate(startDate, term) {
   if (!startDate) return '';
   return moment(startDate).add(renewalMonths(term), 'months').subtract(1, 'day').format('YYYY-MM-DD');
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function defaultRenewalPayload(row) {
   const contractYears = '一年';
   const renewalStartDate = moment(row.endDate, 'YYYY-MM-DD', true).add(1, 'day');
@@ -133,6 +148,7 @@ function defaultRenewalPayload(row) {
   } };
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function renewalInitialValues(row) {
   return {
     address: row.address,
@@ -157,6 +173,7 @@ function renewalInitialValues(row) {
   };
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：{ field、value、onChange、disabled。 */
 function RenewalControl({ field, value, onChange, disabled = false }) {
   const placeholder = '请选择' + field.label;
   if (field.key === 'contractYears') {
@@ -178,6 +195,7 @@ function RenewalControl({ field, value, onChange, disabled = false }) {
   return <Input value={value} onChange={(event) => onChange(event.target.value)} disabled={disabled} maxLength={500} placeholder={'请输入' + field.label} style={{ width: '100%' }} />;
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：{ row }。 */
 function LeaseDetail({ row }) {
   if (!row) return null;
   const months = termMonths(row.startDate, row.endDate);
@@ -209,6 +227,7 @@ function LeaseDetail({ row }) {
     ['发票所属月份', row.invoicePeriod], ['开票单位', row.invoiceUnit], ['应开发票张数', (row.expectedInvoiceCount || 0) + ' 张'],
     ['是否回票', <InvoiceTag value={row.invoiceReturnStatus} />], ['开票方式', row.invoiceMethod], ['税率', row.taxRate], ['开票方', row.invoiceIssuer],
   ];
+  /** 转换或呈现数据；关键参数：items。 */
   const renderDescriptions = (items) => <Descriptions bordered size="small" column={2} className="lease-detail-descriptions">
     {items.map(([label, value]) => <Descriptions.Item label={label} key={label}>{value || '—'}</Descriptions.Item>)}
   </Descriptions>;
@@ -285,6 +304,7 @@ export default function Leases() {
   const [batchRenewalBusy, setBatchRenewalBusy] = useState(false);
   const [renewalValues, setRenewalValues] = useState({});
 
+  /** 读取或请求数据；无输入参数。 */
   const load = async () => {
     setLoading(true);
     try {
@@ -303,6 +323,7 @@ export default function Leases() {
 
   useEffect(() => {
     let mounted = true;
+    /** 读取或请求数据；无输入参数。 */
     const loadAndShowReminders = async () => {
       const loadedRows = await load();
       const hasReminders = loadedRows.some((row) => {
@@ -332,6 +353,7 @@ export default function Leases() {
     return true;
   });
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
   const openRenewal = (row) => {
     if (row.contractStatus === '已结清') {
       message.info('该合同已结清，无需续租：' + row.storeName);
@@ -342,6 +364,7 @@ export default function Leases() {
     setRenewRow(row);
   };
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
   const startInvoiceProcess = (row) => {
     if (row.invoiceReturnStatus === '是') {
       message.info('该租房记录已完成回票：' + row.storeName + '（' + row.contractNo + '）');
@@ -357,6 +380,7 @@ export default function Leases() {
     setInvoiceRow(row);
   };
 
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const finishRenewal = async () => {
     if (!renewRow) return;
     const values = renewalValues;
@@ -394,6 +418,7 @@ export default function Leases() {
     }
   };
 
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const finishInvoiceProcess = async () => {
     if (!invoiceRow || !selectedPrepaymentNo) return;
     setInvoiceBusy(true);
@@ -412,6 +437,7 @@ export default function Leases() {
 
   const reminders = rows.filter((row) => row.contractStatus !== '已结清' && daysRemaining(row) >= 0 && daysRemaining(row) <= 30)
     .sort((left, right) => daysRemaining(left) - daysRemaining(right));
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const generateRenewalTodos = async () => {
     if (!reminders.length) {
       setReminderOpen(false);

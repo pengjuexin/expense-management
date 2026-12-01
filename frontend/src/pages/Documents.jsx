@@ -1,3 +1,4 @@
+/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
 import React, { useEffect, useRef, useState } from 'react';
 import { connect } from 'dva';
 import { Button, Card, Input, message, Modal, Select, Space, Table, Tag, Typography } from 'antd';
@@ -18,10 +19,12 @@ const STATUS_COLOR = {
 const EMPTY_DOCUMENT_FILTERS = { documentNo: '', businessType: '', summary: '', status: '' };
 const { Option } = Select;
 
+/** 转换或呈现数据；关键参数：value。 */
 function formatAccountingDate(value) {
   return value ? String(value).replace('T', ' ').slice(0, 10) : '—';
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：{ dispatch、list、loading、preapprovalOnly。 */
 function Documents({ dispatch, list, loading, preapprovalOnly = false }) {
   const flowRef = useRef(null);
   const [showReport, setShowReport] = useState(false);
@@ -29,6 +32,7 @@ function Documents({ dispatch, list, loading, preapprovalOnly = false }) {
   const [filters, setFilters] = useState(EMPTY_DOCUMENT_FILTERS);
   const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
+  /** 读取或请求数据；无输入参数。 */
   const load = () => dispatch({ type: 'documents/loadDocuments', payload: preapprovalOnly ? { type: 'PREAPPROVAL' } : {} });
   useEffect(() => {
     load();
@@ -37,6 +41,7 @@ function Documents({ dispatch, list, loading, preapprovalOnly = false }) {
     setShowMoreFilters(false);
   }, [dispatch, preapprovalOnly]);
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
   const deleteDraft = (row) => {
     if (row.status !== 'DRAFT') return;
     const rowId = row.documentType + '-' + row.documentId;
@@ -85,10 +90,12 @@ function Documents({ dispatch, list, loading, preapprovalOnly = false }) {
     </Space> },
   ];
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
   const businessTypeOf = (row) => row.documentTypeName || row.businessTypeName || TYPE_NAME[row.documentType] || row.documentType || '—';
   const availableRows = list.filter((row) => !preapprovalOnly || row.documentType === 'PREAPPROVAL');
   const businessTypes = [...new Set(availableRows.map(businessTypeOf).filter((value) => value && value !== '—'))];
   const statusOptions = [...new Map(availableRows.filter((row) => row.status).map((row) => [row.status, STATUS_NAME[row.status] || row.status]))];
+  /** 实现此模块的界面或数据处理逻辑；关键参数：value、keywordValue。 */
   const includesText = (value, keywordValue) => String(value || '').toLowerCase().includes(keywordValue.trim().toLowerCase());
   const dataSource = availableRows.filter((row) =>
     (!filters.documentNo || includesText(row.documentNo, filters.documentNo))

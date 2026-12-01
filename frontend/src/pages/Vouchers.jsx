@@ -1,3 +1,4 @@
+/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Descriptions, Empty, Input, Modal, Select, Space, Spin, Table, Tag, Typography, message } from 'antd';
 import { DownOutlined, UpOutlined } from '@ant-design/icons';
@@ -7,19 +8,23 @@ import { formatCnyAmount } from '../formatters';
 const { Option } = Select;
 const EMPTY_FILTERS = { type: '', summary: '', department: '', status: '' };
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：value。 */
 function amountOf(value) {
   const parsed = Number(String(value ?? '').replace(/,/g, ''));
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function voucherType(row) {
   return row.documentTypeName || row.voucherType || row.bizType || row.approvalType || '—';
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function departmentOf(row) {
   return row.department || row.departmentName || row.dept || '—';
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function statusOf(row) {
   const value = row.pushStatus || row.state || row.status || '';
   if (['PUSHED', 'SUCCESS', 'COMPLETED'].includes(value)) return '已推送';
@@ -28,10 +33,12 @@ function statusOf(row) {
   return value || '已生成';
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function linesOf(row) {
   return row.lines || row.entries || row.details || [];
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function totalsOf(row) {
   const lines = linesOf(row);
   const debit = lines.reduce((sum, line) => sum + amountOf(line.debitAmount ?? line.debit), 0);
@@ -42,11 +49,13 @@ function totalsOf(row) {
   };
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：{ value }。 */
 function StatusTag({ value }) {
   const color = value === '已推送' ? 'green' : value === '推送失败' ? 'red' : 'orange';
   return <Tag color={color} className="voucher-status-tag">{value}</Tag>;
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：{ row }。 */
 export function VoucherDetail({ row }) {
   const lines = linesOf(row);
   const totals = totalsOf(row);
@@ -103,6 +112,7 @@ export function VoucherDetail({ row }) {
   </div>;
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：{ row }。 */
 export function VoucherEntriesPreview({ row }) {
   const lines = linesOf(row);
   const columns = [
@@ -134,6 +144,7 @@ export default function Vouchers() {
   const [busyId, setBusyId] = useState('');
   const detailRequestId = useRef(0);
 
+  /** 读取或请求数据；无输入参数。 */
   const load = async () => {
     setLoading(true);
     try {
@@ -159,6 +170,7 @@ export default function Vouchers() {
     return true;
   });
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
   const openVoucher = async (row) => {
     setDetailRow(row);
     setDetailData(row);
@@ -178,6 +190,7 @@ export default function Vouchers() {
     }
   };
 
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const closeVoucher = () => {
     detailRequestId.current += 1;
     setDetailRow(null);
@@ -185,6 +198,7 @@ export default function Vouchers() {
     setDetailLoading(false);
   };
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
   const pushVoucher = async (row) => {
     const id = row.id ?? row.documentNo;
     setBusyId(String(id));

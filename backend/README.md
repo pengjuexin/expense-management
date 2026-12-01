@@ -1,6 +1,53 @@
 # 费控管理后端
 
-按当前 React 前端 `src/services/api.js` 提供接口，目标数据库为 OceanBase MySQL 模式。项目使用 Java 17、Gradle、Spring Boot 3.5 和 Spring JDBC；没有引入 JumpBase/BBIP 私有依赖，身份认证和外部集成通过适配点接入。
+## 后端请求链路与分层约定
+
+```text
+前端 HTTP 请求
+  → HTTP Channel（Spring MVC 路由、请求追踪拦截器）
+  → Action（Controller：解析 HTTP 参数、调用用例、封装响应）
+  → Process（跨服务业务流程、事务边界与步骤编排）
+  → Service（单一业务域规则）
+  → DAO / MyBatis Mapper（持久化接口）
+  → src/main/resources/mapper/*Mapper.xml（全部 SQL）
+  → MySQL / OceanBase
+```
+
+外部 HTTP、消息及文件服务通过独立 Gateway/Adapter 接入，不在 Controller 或 SQL Mapper 中直接调用。请求追踪拦截器在 HTTP 入口生成 `X-Request-Id` 并写入 MDC；身份由 `ActorProvider` 从已认证 Principal 或本地开发身份解析。代码目录按层拆开，业务域作为层目录下的子目录：
+
+```text
+src/main/java/com/crown/expense/
+├── action/       # HTTP Action：各业务 Controller
+├── process/      # 用例流程、跨 Service 编排和事务边界
+├── service/      # 业务规则与领域操作
+├── dao/          # MyBatis Mapper 接口（DAO）
+├── integration/  # U9 等外部系统 Gateway/Adapter
+├── web/          # HTTP Channel 配置与拦截器
+├── security/     # Actor 身份解析
+└── common/       # 通用响应、异常与 JSON 工具
+
+src/main/resources/mapper/  # 与 dao/*/*Mapper.java 对应的 SQL XML
+```
+
+依赖方向为 Action → Process → Service → DAO。`dao` 目录下的 `*Mapper.java` 接口就是 DAO 层，`resources/mapper/*Mapper.xml` 是对应的 SQL 映射文件；两者共同组成 MyBatis 持久化层。Mapper 接口不承载业务规则，XML 不承载流程编排。新增或迁移 SQL 必须写入对应 Mapper XML，Java 中不得拼接或内嵌 SQL。
+
+例如，提交单据的实际调用链为：
+
+```text
+POST /api/documents/{type}/{id}/submit
+  → RequestTraceInterceptor
+  → DocumentController.submit（Action）
+  → DocumentProcess.submit（事务流程）
+      → DocumentService.submit → DocumentMapper → DocumentMapper.xml
+      → FinanceService.claimInvoices → FinanceMapper → FinanceMapper.xml
+      → ApprovalProcess.start → ApprovalMapper → ApprovalMapper.xml
+```
+
+其他 HTTP 路由由对应的 Controller 进入同业务域 Process，再调用 Service；Service 通过 Mapper 访问数据库。`ResourceController` 的部门树/角色成员等多记录操作和 `LeaseController` 的续租/发票处理也由 Process 负责编排。
+
+迁移期间按业务域逐步移动，HTTP 路径、请求/响应结构、事务语义和组织隔离行为保持兼容；每个域完成后执行编译和现有接口行为核对。
+
+按当前 React 前端 `src/services/api.js` 提供接口，目标数据库为 OceanBase MySQL 模式。项目使用 Java 17、Gradle、Spring Boot 3.5 和 MyBatis；没有引入 JumpBase/BBIP 私有依赖，身份认证和外部集成通过适配点接入。
 
 ## 本地运行
 

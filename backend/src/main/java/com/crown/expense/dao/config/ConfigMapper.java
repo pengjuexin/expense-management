@@ -1,0 +1,29 @@
+/**
+ * 数据访问映射：定义数据访问接口及其 SQL 映射。
+ */
+package com.crown.expense.dao.config;
+
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import java.util.List;
+
+@Mapper
+public interface ConfigMapper {
+    List<String> selectCatalog(@Param("active") boolean active);
+    int saveCatalog(@Param("json") String json, @Param("actorId") String actorId);
+    int activateCatalog(@Param("defaultJson") String defaultJson, @Param("actorId") String actorId);
+    Long catalogRevision();
+    Integer nextVersion(@Param("kind") String kind, @Param("key") String key);
+    int insertVersion(@Param("kind") String kind, @Param("key") String key, @Param("version") int version, @Param("json") String json, @Param("actorId") String actorId);
+    Long lastInsertId();
+    int updateVersionJson(@Param("json") String json, @Param("versionId") Long versionId);
+    List<String> latestVersion(@Param("kind") String kind, @Param("key") String key);
+    List<String> version(@Param("kind") String kind, @Param("versionId") Long versionId);
+    Integer templateStateExists();
+    List<String> savedTemplates();
+    List<String> defaultTemplates();
+    int markTemplatesSaved(@Param("actorId") String actorId);
+    int deleteTemplates();
+    int insertTemplate(@Param("id") String id, @Param("json") String json, @Param("actorId") String actorId);
+    List<String> standardDefault(@Param("kind") String kind, @Param("key") String key);
+}

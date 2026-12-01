@@ -1,3 +1,4 @@
+/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
 import React, { useEffect, useRef, useState } from 'react';
 import { connect } from 'dva';
 import { Empty, message, Modal, Table } from 'antd';
@@ -11,12 +12,14 @@ const TYPE_NAME = {
 
 const money = formatCnyAmount;
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：value。 */
 function dateParts(value) {
   if (!value) return ['—', ''];
   const raw = String(value).replace('T', ' ');
   return [raw.slice(0, 10), raw.slice(11, 16)];
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：{ dispatch、list、todos、loading、history }。 */
 function Home({ dispatch, list, todos, loading, history }) {
   const flowRef = useRef(null);
   const [showReport, setShowReport] = useState(false);
@@ -24,6 +27,7 @@ function Home({ dispatch, list, todos, loading, history }) {
   const [todoPage, setTodoPage] = useState(1);
   const [deletingId, setDeletingId] = useState(null);
   const pageSize = 10;
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const refresh = () => {
     dispatch({ type: 'documents/loadDocuments' });
     dispatch({ type: 'documents/loadTodos' });
@@ -39,6 +43,7 @@ function Home({ dispatch, list, todos, loading, history }) {
     if (todoPage > lastPage) setTodoPage(lastPage);
   }, [todos.length, todoPage]);
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
   const deleteDraft = (row) => {
     const rowKey = row.documentType + '-' + row.documentId;
     Modal.confirm({

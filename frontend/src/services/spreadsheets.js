@@ -1,6 +1,9 @@
+/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
+/** 实现此模块的界面或数据处理逻辑；关键参数：value。 */
 const escapeXml = (value) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 const encoder = new TextEncoder();
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：bytes。 */
 function crc32(bytes) {
   let crc = 0xffffffff;
   for (const byte of bytes) {
@@ -9,14 +12,18 @@ function crc32(bytes) {
   }
   return (crc ^ 0xffffffff) >>> 0;
 }
+/** 实现此模块的界面或数据处理逻辑；关键参数：view、offset、value。 */
 function write16(view, offset, value) { view.setUint16(offset, value, true); }
+/** 实现此模块的界面或数据处理逻辑；关键参数：view、offset、value。 */
 function write32(view, offset, value) { view.setUint32(offset, value >>> 0, true); }
+/** 实现此模块的界面或数据处理逻辑；关键参数：chunks。 */
 function joinBytes(chunks) {
   const length = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
   const result = new Uint8Array(length); let offset = 0;
   chunks.forEach((chunk) => { result.set(chunk, offset); offset += chunk.length; });
   return result;
 }
+/** 实现此模块的界面或数据处理逻辑；关键参数：entries。 */
 function zipStore(entries) {
   const localChunks = []; const centralChunks = []; let localOffset = 0;
   entries.forEach(([filename, text]) => {
@@ -43,12 +50,14 @@ function zipStore(entries) {
   write32(endView, 12, centralDirectory.length); write32(endView, 16, localOffset); write16(endView, 20, 0);
   return joinBytes([joinBytes(localChunks), centralDirectory, end]);
 }
+/** 实现此模块的界面或数据处理逻辑；关键参数：index。 */
 function columnName(index) {
   let number = index + 1; let name = '';
   while (number > 0) { const digit = (number - 1) % 26; name = String.fromCharCode(65 + digit) + name; number = Math.floor((number - 1) / 26); }
   return name;
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：filename、rows。 */
 export function downloadExcel(filename, rows) {
   const sheetRows = rows.map((row, rowIndex) => '<row r="' + (rowIndex + 1) + '">' + row.map((value, columnIndex) => {
     const cell = columnName(columnIndex) + (rowIndex + 1);
@@ -67,6 +76,7 @@ export function downloadExcel(filename, rows) {
   link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：text。 */
 function parseDelimited(text) {
   const rows = []; let row = []; let value = ''; let quoted = false;
   const source = String(text).replace(/^\ufeff/, '');
@@ -84,6 +94,7 @@ function parseDelimited(text) {
   return rows;
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：buffer、filename。 */
 async function unzipEntry(buffer, filename) {
   const view = new DataView(buffer);
   const min = Math.max(0, view.byteLength - 65557);
@@ -119,11 +130,13 @@ async function unzipEntry(buffer, filename) {
   return null;
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：reference。 */
 function columnIndex(reference) {
   const letters = String(reference || '').match(/^[A-Z]+/i)?.[0]?.toUpperCase() || 'A';
   return [...letters].reduce((value, char) => value * 26 + char.charCodeAt(0) - 64, 0) - 1;
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：file。 */
 async function readXlsx(file) {
   const buffer = await file.arrayBuffer();
   const [sheetBytes, sharedBytes] = await Promise.all([
@@ -147,6 +160,7 @@ async function readXlsx(file) {
   return rows.filter((row) => row.some((value) => String(value).trim()));
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：file。 */
 export async function readExcelRows(file) {
   const extension = file.name.split('.').pop().toLowerCase();
   if (extension === 'xlsx') return readXlsx(file);

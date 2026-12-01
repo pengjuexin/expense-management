@@ -1,3 +1,4 @@
+/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
 import React, { useEffect, useState } from 'react';
 import { Button, Card, Descriptions, Form, Input, Modal, Space, Table, Typography, message } from 'antd';
 import { reportRequestError, request } from '../services/api';
@@ -12,8 +13,11 @@ export const modules = {
   '/finance/vouchers': { api:'/finance/vouchers', columns:[...finance,['voucherNo','凭证编号'],['accountSetCode','账套']], actions:[['push','推送 U9'],['query','查询推送结果']] },
 };
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：value。 */
 const display = (value) => value == null ? '—' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 const getId = (row) => row.id ?? row.documentNo ?? row.code ?? row.contractNo;
+/** 实现此模块的界面或数据处理逻辑；关键参数：api、id。 */
 const endpoint = (api, id) => api + '/' + encodeURIComponent(id);
 
 export default function Operations({ config, title }) {
@@ -24,6 +28,7 @@ export default function Operations({ config, title }) {
   const [dialog, setDialog] = useState(null);
   const [busy, setBusy] = useState(false);
   const [form] = Form.useForm();
+  /** 读取或请求数据；无输入参数。 */
   const load = () => setRevision((value) => value + 1);
   useEffect(() => {
     const controller = new AbortController();
@@ -40,11 +45,13 @@ export default function Operations({ config, title }) {
     return () => controller.abort();
   }, [config.api, revision]);
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：mode、row、action。 */
   const start = (mode, row, action) => {
     form.resetFields();
     if (mode === 'edit') form.setFieldsValue(row);
     setDialog({ mode, row, action });
   };
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const commit = async () => {
     let values;
     try { values = dialog.mode === 'delete' ? {} : await form.validateFields(); }

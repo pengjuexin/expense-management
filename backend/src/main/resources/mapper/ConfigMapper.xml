@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- 数据访问映射：定义数据访问接口及其 SQL 映射。 -->
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.crown.expense.dao.config.ConfigMapper">
+  <select id="selectCatalog" resultType="string">
+    SELECT <choose><when test="active">active_json</when><otherwise>draft_json</otherwise></choose>
+    FROM feikong_config_catalog WHERE catalog_id=1
+  </select>
+  <insert id="saveCatalog">
+    INSERT INTO feikong_config_catalog(catalog_id,draft_json,active_json,revision,updated_by)
+    VALUES(1,CAST(#{json} AS JSON),CAST(#{json} AS JSON),1,#{actorId})
+    ON DUPLICATE KEY UPDATE draft_json=VALUES(draft_json),revision=revision+1,updated_by=VALUES(updated_by),updated_at=CURRENT_TIMESTAMP(3)
+  </insert>
+  <insert id="activateCatalog">
+    INSERT INTO feikong_config_catalog(catalog_id,draft_json,active_json,revision,updated_by)
+    VALUES(1,CAST(#{defaultJson} AS JSON),CAST(#{defaultJson} AS JSON),1,#{actorId})
+    ON DUPLICATE KEY UPDATE active_json=draft_json,revision=revision+1,updated_by=VALUES(updated_by),updated_at=CURRENT_TIMESTAMP(3)
+  </insert>
+  <select id="catalogRevision" resultType="long">SELECT revision FROM feikong_config_catalog WHERE catalog_id=1</select>
+  <select id="nextVersion" resultType="int">SELECT COALESCE(MAX(version_no),0)+1 FROM feikong_config_version WHERE config_kind=#{kind} AND config_key=#{key}</select>
+  <insert id="insertVersion">INSERT INTO feikong_config_version(config_kind,config_key,version_no,config_json,created_by) VALUES(#{kind},#{key},#{version},CAST(#{json} AS JSON),#{actorId})</insert>
+  <select id="lastInsertId" resultType="long">SELECT LAST_INSERT_ID()</select>
+  <update id="updateVersionJson">UPDATE feikong_config_version SET config_json=CAST(#{json} AS JSON) WHERE version_id=#{versionId}</update>
+  <select id="latestVersion" resultType="string">SELECT config_json FROM feikong_config_version WHERE config_kind=#{kind} AND config_key=#{key} ORDER BY version_no DESC LIMIT 1</select>
+  <select id="version" resultType="string">SELECT config_json FROM feikong_config_version WHERE config_kind=#{kind} AND version_id=#{versionId}</select>
+  <select id="templateStateExists" resultType="int">SELECT COUNT(*) FROM feikong_config_template_state WHERE state_id=1</select>
+  <select id="savedTemplates" resultType="string">SELECT template_json FROM feikong_config_template ORDER BY template_id</select>
+  <select id="defaultTemplates" resultType="string">SELECT config_json FROM feikong_config_default WHERE config_kind='template' ORDER BY sort_order,config_key</select>
+  <insert id="markTemplatesSaved">INSERT INTO feikong_config_template_state(state_id,updated_by) VALUES(1,#{actorId}) ON DUPLICATE KEY UPDATE updated_by=VALUES(updated_by),updated_at=CURRENT_TIMESTAMP(3)</insert>
+  <delete id="deleteTemplates">DELETE FROM feikong_config_template</delete>
+  <insert id="insertTemplate">INSERT INTO feikong_config_template(template_id,template_json,updated_by) VALUES(#{id},CAST(#{json} AS JSON),#{actorId})</insert>
+  <select id="standardDefault" resultType="string">SELECT config_json FROM feikong_config_default WHERE config_kind=#{kind} AND config_key=#{key}</select>
+</mapper>

@@ -1,3 +1,4 @@
+-- 初始化数据脚本：为本地开发环境写入基础数据。
 SET NAMES utf8mb4;
 -- Optional local demo/test data: staff, roles, leases, documents, approvals and vouchers. Requires the default seed first.
 START TRANSACTION;

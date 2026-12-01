@@ -1,13 +1,16 @@
+/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
 import { message } from 'antd';
 
 const API_BASE = window.FEIKONG_API_BASE || '/api';
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：error、fallback。 */
 export function reportRequestError(error, fallback = '请求失败') {
   if (error?.requestErrorNotified) return;
   if (error && typeof error === 'object') error.requestErrorNotified = true;
   message.error(error?.message || fallback);
 }
 
+/** 读取或请求数据；关键参数：path、options。 */
 export async function request(path, options = {}) {
   try {
     const headers = new Headers(options.headers);

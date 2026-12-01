@@ -1,9 +1,11 @@
+/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Button, Card, Empty, Input, Table, Typography, message } from 'antd';
 import { ApartmentOutlined, DownOutlined, DownloadOutlined, RightOutlined, SyncOutlined } from '@ant-design/icons';
 import { api, reportRequestError } from '../services/api';
 import { downloadExcel } from '../services/spreadsheets';
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：accounts。 */
 function buildOrganizationTree(accounts) {
   const departments = [];
   const roots = (accounts || []).map((account) => ({
@@ -17,6 +19,7 @@ function buildOrganizationTree(accounts) {
     children: (account.departments || []).map((department) => mapDepartment(department, account, 'account:' + account.id)),
   }));
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：department、account、parentKey、parentId。 */
   function mapDepartment(department, account, parentKey, parentId = null) {
     const node = {
       ...department,
@@ -35,15 +38,18 @@ function buildOrganizationTree(accounts) {
   }
 
   const byKey = new Map();
+  /** 实现此模块的界面或数据处理逻辑；关键参数：nodes。 */
   const index = (nodes) => nodes.forEach((node) => { byKey.set(node.key, node); index(node.children); });
   index(roots);
   return { roots, departments, byKey };
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：row、departmentsById。 */
 function departmentNameOf(row, departmentsById) {
   return row.department || row.departmentName || departmentsById.get(String(row.departmentId))?.name || '';
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function rowNameOf(row) {
   return row.name || row.staffName || '';
 }
@@ -57,6 +63,7 @@ export default function Staff() {
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
 
+  /** 读取或请求数据；无输入参数。 */
   const load = async () => {
     setLoading(true);
     try {
@@ -98,6 +105,7 @@ export default function Staff() {
 
   const selectedDepartmentIds = useMemo(() => {
     if (selected?.kind !== 'department') return new Set();
+    /** 实现此模块的界面或数据处理逻辑；关键参数：parentId。 */
     const descendants = (parentId) => departments
       .filter((item) => String(item.parentId || '') === String(parentId))
       .flatMap((item) => [String(item.id), ...descendants(item.id)]);
@@ -119,6 +127,7 @@ export default function Staff() {
     return scopedRows.filter((row) => !keyword || String(rowNameOf(row)).toLowerCase().includes(keyword));
   }, [scopedRows, nameQuery]);
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：node。 */
   const pickNode = (node) => {
     setSelectedKey(node.key);
     setExpanded((current) => {
@@ -132,12 +141,14 @@ export default function Staff() {
     });
   };
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：node。 */
   const toggleExpanded = (node) => setExpanded((current) => {
     const next = new Set(current);
     if (next.has(node.key)) next.delete(node.key); else next.add(node.key);
     return next;
   });
 
+  /** 转换或呈现数据；关键参数：nodes、depth。 */
   const renderTreeNodes = (nodes, depth = 0) => nodes.map((node) => {
     const hasChildren = node.children.length > 0;
     const isOpen = expanded.has(node.key);
@@ -165,6 +176,7 @@ export default function Staff() {
     { title: '状态', dataIndex: 'status', width: 90, render: (value) => value || '—' },
   ];
 
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const sync = async () => {
     setSyncing(true);
     try {

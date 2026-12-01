@@ -1,3 +1,4 @@
+/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
 import React, { useEffect, useRef, useState } from 'react';
 import { connect } from 'dva';
 import { Button, Card, Descriptions, Empty, Input, message, Modal, Select, Space, Spin, Table, Tag, Typography } from 'antd';
@@ -13,28 +14,34 @@ const TAB_PATHS = { todo: '/approvals', done: '/approvals/done', history: '/appr
 const TAB_TITLES = { todo: '我的待办', done: '我的已办', history: '审批历史' };
 const EMPTY_APPROVAL_FILTERS = { documentNo: '', businessType: '', summary: '', applicant: '', status: '' };
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function currentNodeArrivalTime(row) {
   return row.currentNodeAt || row.currentNodeEnteredAt || row.nodeEnteredAt || row.assignedAt || row.taskCreatedAt || row.createdAt;
 }
 
+/** 转换或呈现数据；关键参数：value。 */
 function formatSubmissionDate(value) {
   return value ? String(value).replace('T', ' ').slice(0, 16) : '—';
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function approvalBusinessType(row) {
   return row.documentTypeName || row.businessTypeName || TYPE_NAME[row.documentType] || row.documentType || '—';
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function isOverdue(row) {
   const timestamp = new Date(currentNodeArrivalTime(row)).getTime();
   return Number.isFinite(timestamp) && Date.now() - timestamp > 24 * 60 * 60 * 1000;
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：step。 */
 function approvalStepLabel(step) {
   if (typeof step === 'string') return step;
   return step?.label || step?.nodeName || step?.name || step?.nodeCode || '审批节点';
 }
 
+/** 转换或呈现数据；关键参数：value、field。 */
 function formatDetailValue(value, field) {
   if (value === null || value === undefined || value === '') return '—';
   if (field?.type === 'amount' || ['amount', 'totalAmount', 'budget', 'committed', 'paid', 'available'].includes(field?.key)) {
@@ -48,6 +55,7 @@ function formatDetailValue(value, field) {
   return String(value);
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function approvalStatus(row) {
   const raw = row.mainStatus || row.status || row.documentStatus || 'PENDING_APPROVAL';
   const labels = {
@@ -57,6 +65,7 @@ function approvalStatus(row) {
   return labels[raw] || raw;
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：status。 */
 function statusColor(status) {
   if (/通过|生效|完成/.test(status)) return 'success';
   if (/退回|拒绝|驳回/.test(status)) return 'error';
@@ -65,10 +74,12 @@ function statusColor(status) {
   return 'warning';
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：item。 */
 function isSubmissionHistory(item) {
   return /提交|重新提交|CREATE|SUBMIT/i.test([item?.actionName, item?.actionCode].filter(Boolean).join(' '));
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：item。 */
 function historyActionName(item) {
   const action = item?.actionName || item?.actionCode || '';
   if (/CREATE|SUBMIT/i.test(action)) return /重新/.test(action) ? '重新提交' : '提交申请';
@@ -77,6 +88,7 @@ function historyActionName(item) {
   return action || '处理';
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：value、configuredNodes。 */
 function configuredNodeName(value, configuredNodes = []) {
   if (!value) return '';
   const raw = typeof value === 'string' ? value : approvalStepLabel(value);
@@ -87,6 +99,7 @@ function configuredNodeName(value, configuredNodes = []) {
   return matched?.name || matched?.nodeName || raw;
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：flow、history、task、configuredNodes、includeCurrentStep。 */
 function buildFlowTrackingRows(flow, history, task, configuredNodes = [], includeCurrentStep = false) {
   const runtimeNodes = (flow || []).map((step) => approvalStepLabel(step));
   const startNode = configuredNodes.find((node) => node.type === 'start');
@@ -138,6 +151,7 @@ function buildFlowTrackingRows(flow, history, task, configuredNodes = [], includ
   return rows;
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：{ dispatch、location、history }。 */
 function Approvals({ dispatch, location, history }) {
   const activeTab = Object.keys(TAB_PATHS).find((key) => TAB_PATHS[key] === location?.pathname) || 'todo';
   const [records, setRecords] = useState([]);
@@ -190,6 +204,7 @@ function Approvals({ dispatch, location, history }) {
     setShowMoreFilters(false);
   }, [activeTab]);
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
   const openApproval = async (row) => {
     const requestId = ++detailRequestId.current;
     setActiveTask(row);
@@ -279,6 +294,7 @@ function Approvals({ dispatch, location, history }) {
     });
   }, [location?.key]);
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：row、actionCode、approvalOpinion、closeDetail、actionOptions。 */
   const processApproval = async (row, actionCode, approvalOpinion = '', closeDetail = false, actionOptions = {}) => {
     if (busy) return;
     if (actionCode === 'RETURN' && !approvalOpinion.trim()) {
@@ -314,6 +330,7 @@ function Approvals({ dispatch, location, history }) {
     }
   };
 
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const openVoucher = async () => {
     if (!activeTask || activeTask.documentType === 'PREAPPROVAL') return;
     const requestId = ++voucherRequestId.current;
@@ -345,12 +362,14 @@ function Approvals({ dispatch, location, history }) {
     }
   };
 
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const closeVoucher = () => {
     voucherRequestId.current += 1;
     setVoucherVisible(false);
     setVoucherLoading(false);
   };
 
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const runBatchApproval = async () => {
     const selected = records.filter((row) => selectedTaskIds.includes(row.taskId));
     if (!selected.length || busy) return;
@@ -378,6 +397,7 @@ function Approvals({ dispatch, location, history }) {
     else message.success('已通过 ' + completed + ' 张单据');
   };
 
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const batchApprove = () => {
     const selected = records.filter((row) => selectedTaskIds.includes(row.taskId));
     if (!selected.length) {
@@ -401,6 +421,7 @@ function Approvals({ dispatch, location, history }) {
   const isTodo = activeTab === 'todo';
   const businessTypes = [...new Set(records.map(approvalBusinessType).filter((value) => value && value !== '—'))];
   const statusOptions = [...new Set(records.map(approvalStatus).filter((value) => value && value !== '—'))];
+  /** 实现此模块的界面或数据处理逻辑；关键参数：value、keyword。 */
   const includesText = (value, keyword) => String(value || '').toLowerCase().includes(keyword.trim().toLowerCase());
   const filteredRecords = records.filter((row) =>
     (!filters.documentNo || includesText(row.documentNo, filters.documentNo))
@@ -462,6 +483,7 @@ function Approvals({ dispatch, location, history }) {
   const canTakeAction = activeTab === 'todo';
   const returnableNodes = approvalFlow.map((step, index) => ({ index, label: approvalStepLabel(step) }))
     .filter((step) => step.index > 0 && !/完成|结束/.test(step.label) && (currentStep < 0 || step.index >= currentStep));
+  /** 实现此模块的界面或数据处理逻辑；关键参数：action。 */
   const openActionDialog = (action) => {
     setApprovalAction(action);
     setOpinion('');
@@ -470,6 +492,7 @@ function Approvals({ dispatch, location, history }) {
   };
 
   const returnPath = location?.state?.returnPath;
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const returnToSource = () => {
     if (busy) return;
     detailRequestId.current += 1;

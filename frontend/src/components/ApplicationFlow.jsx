@@ -1,3 +1,4 @@
+/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
 import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useState } from 'react';
 import { Alert, Button, Form, Input, InputNumber, message, Modal, Select, Spin, Upload } from 'antd';
 import moment from 'moment';
@@ -12,12 +13,14 @@ const TYPE_NAMES = {
   PREAPPROVAL: '事前审批单', ADVANCE: '预付款单', LOAN: '借支单', REIMBURSEMENT: '报销单',
 };
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：value。 */
 function toMomentDate(value) {
   if (!value) return null;
   const date = moment(value);
   return date.isValid() ? date : null;
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：values、fields。 */
 function hydrateDateFields(values, fields) {
   const result = { ...(values || {}) };
   (fields || []).filter((field) => field.type === 'date').forEach((field) => {
@@ -26,6 +29,7 @@ function hydrateDateFields(values, fields) {
   return result;
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：values、fields。 */
 function serializeDateFields(values, fields) {
   const result = { ...(values || {}) };
   (fields || []).filter((field) => field.type === 'date').forEach((field) => {
@@ -35,10 +39,14 @@ function serializeDateFields(values, fields) {
   return result;
 }
 
+/** 实现此模块的界面或数据处理逻辑；无输入参数。 */
 const emptyInvoiceRow = () => ({ feeType: '', invoiceNo: '', taxRate: '', amount: '', taxAmount: '', netAmount: '', quantity: 1, memo: '' });
+/** 实现此模块的界面或数据处理逻辑；无输入参数。 */
 const emptyPaymentRow = () => ({ payeeUnit: '', bankAccount: '', amount: '' });
+/** 实现此模块的界面或数据处理逻辑；关键参数：value。 */
 const numericValue = (value) => Number(String(value ?? '').replace(/,/g, '').replace(/%/g, '')) || 0;
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function calculateInvoiceTax(row) {
   const amount = numericValue(row.amount);
   const rate = numericValue(row.taxRate);
@@ -47,6 +55,7 @@ function calculateInvoiceTax(row) {
   return { ...row, taxAmount, netAmount: Math.round((amount - taxAmount) * 100) / 100 };
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：rows。 */
 function normalizeInvoiceRows(rows) {
   const normalized = (Array.isArray(rows) ? rows : []).map((row) => {
     const normalizedRow = calculateInvoiceTax({
@@ -64,6 +73,7 @@ function normalizeInvoiceRows(rows) {
   return normalized;
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：formData。 */
 function normalizePaymentRows(formData = {}) {
   const rows = formData.paymentDetails || formData.paymentRows;
   if (Array.isArray(rows) && rows.length) return rows.map((row) => ({ ...emptyPaymentRow(), ...row }));
@@ -74,25 +84,30 @@ function normalizePaymentRows(formData = {}) {
   }];
 }
 
+/** 转换或呈现数据；关键参数：value。 */
 function formatAmountInput(value) {
   if (value === '' || value === null || value === undefined) return '';
   const amount = numericValue(value);
   return Number.isFinite(amount) ? amount.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
 }
 
+/** 转换或呈现数据；关键参数：value。 */
 function formatCurrencyAmountInput(value) {
   const formatted = formatAmountInput(value);
   return formatted ? '¥' + formatted : '';
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：value。 */
 function parseAmountInput(value) {
   return String(value || '').replace(/[¥,]/g, '');
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：value。 */
 function roundedAmount(value) {
   return Math.round((numericValue(value) + Number.EPSILON) * 100) / 100;
 }
 
+/** 转换或呈现数据；关键参数：field、disabled、dynamicOptions。 */
 function renderControl(field, disabled, dynamicOptions = {}) {
   const common = { disabled, placeholder: field.placeholder || ('请输入' + field.label), maxLength: 500 };
   if (field.type === 'amount') {
@@ -114,9 +129,11 @@ function renderControl(field, disabled, dynamicOptions = {}) {
   return <Input {...common} />;
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：{ value、onChange、columns: fieldColumns、disabled }。 */
 function DynamicTableField({ value, onChange, columns: fieldColumns, disabled }) {
   const columns = fieldColumns?.length ? fieldColumns : ['明细名称', '数量', '金额', '说明'];
   const rows = Array.isArray(value) ? value : [];
+  /** 实现此模块的界面或数据处理逻辑；关键参数：rowIndex、key、nextValue。 */
   const update = (rowIndex, key, nextValue) => onChange?.(rows.map((row, index) => index === rowIndex ? { ...row, [key]: nextValue } : row));
   return <div className="dynamic-form-table-wrap"><table className="dynamic-form-table"><thead><tr>{columns.map((column) => <th key={column}>{column}</th>)}<th>操作</th></tr></thead>
     <tbody>{rows.map((row, rowIndex) => <tr key={row.id || rowIndex}>{columns.map((column) => <td key={column}><Input size="small" value={row[column] || ''} disabled={disabled} onChange={(event) => update(rowIndex, column, event.target.value)} /></td>)}
@@ -125,6 +142,7 @@ function DynamicTableField({ value, onChange, columns: fieldColumns, disabled })
   </div>;
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：{ value、onChange、disabled、placeholder }。 */
 function FileNameField({ value, onChange, disabled, placeholder }) {
   const name = typeof value === 'object' ? value.name : value;
   const fileList = value ? [{ uid: String(value.attachmentId || name), name: name || '附件', status: 'done' }] : [];
@@ -137,16 +155,19 @@ function FileNameField({ value, onChange, disabled, placeholder }) {
   </Upload>;
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function normalizeTypeName(row) {
   return row?.documentTypeName || TYPE_NAMES[row?.documentType] || row?.documentType || '费用申请';
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：document。 */
 function preapprovalAmount(document) {
   const data = document?.formData || {};
   return numericValue(document?.budgetAmount) || numericValue(document?.totalAmount) ||
     numericValue(data.budgetAmount) || numericValue(data.amount) || numericValue(data.totalAmount);
 }
 
+/** 读取或请求数据；无输入参数。 */
 async function loadPreapprovalOptions() {
   const [sources, documents] = await Promise.all([
     api.listEffectivePreapprovals(),
@@ -165,6 +186,15 @@ async function loadPreapprovalOptions() {
   });
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：options、other。 */
+function filterPreapprovalOptions(options, other) {
+  const allowedFormIds = other?.preapprovalFormIds;
+  if (!other?.requirePreapproval && !Array.isArray(allowedFormIds)) return options;
+  const allowed = new Set(Array.isArray(allowedFormIds) ? allowedFormIds : []);
+  return options.filter((option) => allowed.has(option.formId || option.businessTypeId));
+}
+
+/** 实现此模块的界面或数据处理逻辑；关键参数：options、documentNo。 */
 async function preserveSelectedPreapproval(options, documentNo) {
   if (!documentNo || options.some((item) => item.value === documentNo || item.documentNo === documentNo)) return options;
   const documents = await api.listDocuments({ type: 'PREAPPROVAL' }).catch(() => []);
@@ -180,6 +210,7 @@ async function preserveSelectedPreapproval(options, documentNo) {
   }];
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：documentNo、options、refresh。 */
 async function resolvePreapprovalBudget(documentNo, options = [], refresh = false) {
   const option = options.find((item) => item.value === documentNo || item.documentNo === documentNo);
   let documentId = option?.documentId;
@@ -201,6 +232,7 @@ async function resolvePreapprovalBudget(documentNo, options = [], refresh = fals
   return { documentId, budgetAmount, document, formData: formData || document?.formData || {}, status: document?.status || option?.status };
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：field、value。 */
 function linkedFieldValue(field, value) {
   if (value === null || value === undefined || value === '') return '—';
   if (field.type === 'amount') return formatCnyAmount(value);
@@ -213,6 +245,7 @@ function linkedFieldValue(field, value) {
   return String(value);
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：config、options、force。 */
 function withPreapprovalOptions(config, options, force = false) {
   if (!config?.schema?.fields?.some((field) => field.key === 'sourcePreapprovalId') && !force) return config;
   const hasSource = config?.schema?.fields?.some((field) => field.key === 'sourcePreapprovalId');
@@ -222,14 +255,17 @@ function withPreapprovalOptions(config, options, force = false) {
     schema: {
       ...config.schema,
       fields: fields.map((field) => field.key === 'sourcePreapprovalId'
-        ? { ...field, type: 'select', options, required: force ? true : field.required } : field),
+        ? { ...field, type: 'select', options, required: force ? true : field.required,
+          placeholder: options.length ? field.placeholder : '请先在配置中心选择可关联的事前审批类型' } : field),
     },
   };
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：catalog、family、prefix、parentEnabled。 */
 function listCategoryForms(catalog, family, prefix = [], parentEnabled = true) {
   const root = (catalog || []).find((item) => item.id === family || item.family === family);
   if (!root) return [];
+  /** 实现此模块的界面或数据处理逻辑；关键参数：node、path、enabled。 */
   const visit = (node, path, enabled) => {
     const active = enabled && node.enabled !== false;
     if (!active) return [];
@@ -243,6 +279,7 @@ function listCategoryForms(catalog, family, prefix = [], parentEnabled = true) {
   return visit(root, prefix, parentEnabled);
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：catalog。 */
 function categoryOptions(catalog) {
   return documentFamilies.map((family) => ({
     ...family, key: family.value, label: family.label,
@@ -286,6 +323,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
 
   const activeFields = useMemo(() => config?.schema?.fields || [], [config]);
 
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const resetFlow = () => {
     setCategoryOpen(false);
     setTypeOpen(false);
@@ -313,6 +351,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     onPageChange?.(false);
   };
 
+  /** 读取或请求数据；无输入参数。 */
   const loadSetup = async () => {
     const [tree, books, departmentsList, roleList] = await Promise.all([
       api.getPublishedConfigCatalog().catch(() => api.getConfigCatalog()),
@@ -324,6 +363,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     return { tree: tree || [], books: books || [], departments: departmentsList || [], roles: roleList || [] };
   };
 
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const open = async () => {
     resetFlow();
     let setup;
@@ -341,6 +381,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     }
   };
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：row、viewOnly、forChange。 */
   const openDocument = async (row, viewOnly = false, forChange = false) => {
     resetFlow();
     setReadOnly(viewOnly);
@@ -363,7 +404,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       let preOptions = [];
       if (formConfig.schema?.fields?.some((field) => field.key === 'sourcePreapprovalId') || needsPreapproval) {
         try {
-          preOptions = await loadPreapprovalOptions();
+          preOptions = filterPreapprovalOptions(await loadPreapprovalOptions(), other);
           preOptions = await preserveSelectedPreapproval(preOptions, data.sourcePreapprovalId);
         } catch (_) { preOptions = []; }
       }
@@ -395,6 +436,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     }
   };
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
   const openChangeDocument = (row) => {
     if (row.documentType !== 'PREAPPROVAL' || !['EFFECTIVE', 'CHANGED', 'APPROVED'].includes(row.status)) {
       message.warning('只有已生效的事前审批单可以发起变更');
@@ -405,6 +447,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
 
   useImperativeHandle(ref, () => ({ open, openDocument, openChangeDocument }), [preapprovalOnly]);
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：item。 */
   const chooseRoot = (item) => {
     setRoot(item);
     setTypeIndex(0);
@@ -412,6 +455,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     setTypeOpen(true);
   };
 
+  /** 读取或请求数据；关键参数：item、existing。 */
   const loadForm = async (item, existing = null) => {
     setSelection(item);
     setEditDocument(existing);
@@ -426,7 +470,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       const needsPreapproval = item.key !== 'PREAPPROVAL' && item.other?.requirePreapproval === true;
       if (formConfig.schema?.fields?.some((field) => field.key === 'sourcePreapprovalId') || needsPreapproval) {
         try {
-          const options = await loadPreapprovalOptions();
+          const options = filterPreapprovalOptions(await loadPreapprovalOptions(), item.other);
           formConfig = withPreapprovalOptions(formConfig, options, needsPreapproval);
         } catch (_) {
           formConfig = withPreapprovalOptions(formConfig, [], needsPreapproval);
@@ -457,6 +501,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     }
   };
 
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const confirmType = () => {
     if (!root || !root.types[typeIndex]) return;
     const item = root.types[typeIndex];
@@ -474,6 +519,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     loadForm({ ...item, key: root.key, label: item.label });
   };
 
+  /** 提交或保存数据；关键参数：submitForApproval。 */
   const save = async (submitForApproval) => {
     if (changeMode && !changeReason.trim()) {
       message.error('请填写变更说明');
@@ -606,6 +652,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     }
   };
 
+  /** 读取或请求数据；无输入参数。 */
   const requestSubmit = async () => {
     try {
       await form.validateFields();
@@ -615,6 +662,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     }
   };
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：nextRows。 */
   const updateInvoiceRows = (nextRows) => {
     setFeeRows(nextRows);
     if (invoiceCheckEnabled) {
@@ -623,6 +671,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     }
   };
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：index、key、value。 */
   const editFeeRow = (index, key, value) => {
     const nextRows = feeRows.map((row, rowIndex) => {
       if (rowIndex !== index) return row;
@@ -641,16 +690,20 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     updateInvoiceRows(nextRows);
   };
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：index、key、value。 */
   const editPaymentRow = (index, key, value) => {
     setPaymentRows((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, [key]: value } : row));
   };
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const addPaymentRow = () => setPaymentRows((rows) => {
     if (rows.length === 1 && !rows[0].amount) {
       return [{ ...rows[0], amount: applicationAmount }, emptyPaymentRow()];
     }
     return [...rows, emptyPaymentRow()];
   });
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const newInvoiceRow = () => emptyInvoiceRow();
+  /** 实现此模块的界面或数据处理逻辑；关键参数：items、attachment。 */
   const addRecognizedInvoices = (items, attachment) => {
     const recognized = (Array.isArray(items) ? items : []).map((item) => ({
       ...emptyInvoiceRow(), ...item,
@@ -663,6 +716,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       ...(recognized.length ? normalizeInvoiceRows(recognized) : [{ ...emptyInvoiceRow(), attachmentId: attachment?.attachmentId, invoiceFileName: attachment?.name }]),
     ]);
   };
+  /** 实现此模块的界面或数据处理逻辑；关键参数：{ file、onSuccess、onError }。 */
   const uploadAndRecognizeInvoice = ({ file, onSuccess, onError }) => api.uploadAttachment(file)
     .then(async (attachment) => {
       try {
@@ -683,6 +737,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const sourceField = activeFields.find((field) => field.key === 'sourcePreapprovalId');
   useEffect(() => {
     let cancelled = false;
+    /** 读取或请求数据；无输入参数。 */
     const loadLinkedPreapprovalInfo = async () => {
       if (!selectedPreapprovalId || !sourceField || selection?.key === 'PREAPPROVAL') {
         setLinkedPreapprovalInfo(null);
@@ -743,11 +798,13 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const budgetLimit = numericValue(budgetOption?.budgetAmount) || preapprovalAmount(budgetOption);
   const budgetOverage = Math.max(0, effectiveApplicationAmount - budgetLimit);
   const budgetExceeded = selection?.other?.requirePreapproval === true && budgetLimit > 0 && budgetOverage > 0.01;
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const openBudgetSupplement = () => {
     setBudgetSupplementAmount(Number(budgetOverage.toFixed(2)));
     setBudgetSupplementReason('');
     setBudgetSupplementOpen(true);
   };
+  /** 提交或保存数据；无输入参数。 */
   const submitBudgetSupplement = async () => {
     const sourcePreapprovalId = form.getFieldValue('sourcePreapprovalId');
     const addAmount = numericValue(budgetSupplementAmount);
@@ -798,6 +855,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const accountOptions = accountSets.filter((item) => item.enabled !== false).map((item) => ({ value: item.code, label: item.name }));
   const dictionaryOptions = { '所属部门': departmentOptions, '账套类别': accountOptions,
     '角色': roleOptions.map((item) => ({ value: item.name, label: item.name })) };
+  /** 转换或呈现数据；关键参数：field。 */
   const renderField = (field) => (
     <div className={'report-field' + (['textarea', 'table'].includes(field.type) ? ' report-field-wide' : '')} key={field.key}
       style={field.type === 'textarea' || field.type === 'table' ? { flexBasis: '100%' } : { flexBasis: Math.max(1, Math.min(24, Number(field.width) || 12)) / 24 * 100 + '%' }}>

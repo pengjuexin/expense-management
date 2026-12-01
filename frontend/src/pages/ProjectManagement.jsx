@@ -1,3 +1,4 @@
+/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Button, Card, Empty, Form, Input, Modal, Select, Space, Table, Tag, Typography, message } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
@@ -7,6 +8,7 @@ import DateField from '../components/DateField';
 
 const PROJECT_STATUSES = ['启用', '停用'];
 const statusColor = { 启用: 'green', 停用: 'default' };
+/** 实现此模块的界面或数据处理逻辑；关键参数：value。 */
 const projectStatus = (value) => ['停用', '已暂停', '已完成'].includes(value) ? '停用' : '启用';
 
 export default function ProjectManagement() {
@@ -17,6 +19,7 @@ export default function ProjectManagement() {
   const [busy, setBusy] = useState(false);
   const [form] = Form.useForm();
 
+  /** 读取或请求数据；无输入参数。 */
   const load = async () => {
     setLoading(true);
     try {
@@ -30,6 +33,7 @@ export default function ProjectManagement() {
 
   useEffect(() => { load(); }, []);
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
   const openForm = (row) => {
     form.resetFields();
     form.setFieldsValue(row ? {
@@ -41,6 +45,7 @@ export default function ProjectManagement() {
     setDialog({ row });
   };
 
+  /** 提交或保存数据；无输入参数。 */
   const save = async () => {
     let values;
     try { values = await form.validateFields(); } catch { return; }
@@ -63,6 +68,7 @@ export default function ProjectManagement() {
     finally { setBusy(false); }
   };
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
   const toggleStatus = async (row) => {
     setBusy(true);
     try {
@@ -75,6 +81,7 @@ export default function ProjectManagement() {
     finally { setBusy(false); }
   };
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
   const deleteProject = (row) => Modal.confirm({
     title: '删除项目',
     content: '确定删除项目「' + row.name + '」吗？删除后无法恢复。',

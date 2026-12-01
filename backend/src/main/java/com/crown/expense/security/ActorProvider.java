@@ -1,3 +1,6 @@
+/**
+ * 项目源码模块：实现文件名所示的页面、组件或基础功能。
+ */
 package com.crown.expense.security;
 
 import com.crown.expense.common.ApiException;
@@ -19,6 +22,7 @@ public class ActorProvider {
         this.defaultOrganizationId = defaultOrganizationId;
     }
 
+    /** 执行业务处理；关键参数：request。 */
     public Actor current(HttpServletRequest request) {
         Principal principal = request.getUserPrincipal();
         if (principal != null) {

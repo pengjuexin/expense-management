@@ -1,8 +1,10 @@
+/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Button, Card, Input, Table, Tag, Typography, message } from 'antd';
 import { ApartmentOutlined, DownOutlined, RightOutlined, SyncOutlined } from '@ant-design/icons';
 import { api, reportRequestError } from '../services/api';
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：accounts。 */
 function buildOrganizationTree(accounts) {
   const byKey = new Map();
   const roots = (accounts || []).map((account) => ({
@@ -16,6 +18,7 @@ function buildOrganizationTree(accounts) {
     children: [],
   }));
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：department、account、parentKey。 */
   const mapDepartment = (department, account, parentKey) => {
     const node = {
       ...department,
@@ -35,11 +38,13 @@ function buildOrganizationTree(accounts) {
     const source = (accounts || []).find((item) => item.id === account.id);
     account.children = (source?.departments || []).map((department) => mapDepartment(department, account, account.key));
   });
+  /** 实现此模块的界面或数据处理逻辑；关键参数：nodes。 */
   const index = (nodes) => nodes.forEach((node) => { byKey.set(node.key, node); index(node.children); });
   index(roots);
   return { roots, byKey };
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：node、keyword。 */
 function containsMatch(node, keyword) {
   if (!keyword) return true;
   return [node.name, node.code].some((value) => String(value || '').toLowerCase().includes(keyword))
@@ -54,6 +59,7 @@ export default function Accounts() {
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
 
+  /** 读取或请求数据；无输入参数。 */
   const load = async () => {
     setLoading(true);
     try {
@@ -68,6 +74,7 @@ export default function Accounts() {
   };
   useEffect(() => { load(); }, []);
 
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const sync = async () => {
     setSyncing(true);
     try {
@@ -107,10 +114,12 @@ export default function Accounts() {
   }, [selected, byKey]);
 
   const totalOrganizationCount = useMemo(() => roots.reduce((sum, root) => {
+    /** 实现此模块的界面或数据处理逻辑；关键参数：node。 */
     const countNodes = (node) => 1 + node.children.reduce((total, child) => total + countNodes(child), 0);
     return sum + countNodes(root) - 1;
   }, 0), [roots]);
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：node。 */
   const pickNode = (node) => {
     setSelectedKey(node.key);
     setExpanded((current) => {
@@ -124,12 +133,14 @@ export default function Accounts() {
     });
   };
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：node。 */
   const toggleExpanded = (node) => setExpanded((current) => {
     const next = new Set(current);
     if (next.has(node.key)) next.delete(node.key); else next.add(node.key);
     return next;
   });
 
+  /** 转换或呈现数据；关键参数：nodes、depth。 */
   const renderTreeNodes = (nodes, depth = 0) => nodes.filter((node) => containsMatch(node, query.trim().toLowerCase())).map((node) => {
     const hasChildren = node.children.length > 0;
     const isOpen = !!query.trim() || expanded.has(node.key);

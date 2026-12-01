@@ -29,6 +29,13 @@ module.exports = {
   ],
   devServer: {
     port: 3000,
+    client: {
+      overlay: {
+        // Ant Design's responsive table can emit this harmless warning during
+        // its first layout pass. Keep other runtime errors visible.
+        runtimeErrors: (error) => error.message !== 'ResizeObserver loop completed with undelivered notifications.',
+      },
+    },
     historyApiFallback: true,
     static: { directory: path.resolve(__dirname, 'public') },
     proxy: [{ context: ['/api'], target: process.env.FEIKONG_BACKEND || 'http://localhost:8080', changeOrigin: true }],

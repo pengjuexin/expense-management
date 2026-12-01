@@ -1,3 +1,4 @@
+/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
 import React, { useEffect } from 'react';
 import { connect } from 'dva';
 import { Link, withRouter } from 'dva/router';
@@ -11,6 +12,7 @@ const ICONS = [
   <><path d="M3 5h10M3 8h10M3 11h10" /><circle cx="6" cy="5" r="1.2" /><circle cx="10" cy="8" r="1.2" /><circle cx="6" cy="11" r="1.2" /></>,
 ];
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：{ children、location、dispatch、todoCount }。 */
 function MainLayout({ children, location, dispatch, todoCount }) {
   useEffect(() => {
     if (location.pathname !== '/') dispatch({ type: 'documents/loadTodos' });

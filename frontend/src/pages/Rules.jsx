@@ -1,3 +1,4 @@
+/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Checkbox, Dropdown, Empty, Form, Input, InputNumber, Menu, Modal, Radio, Select, Space, Switch, Table, Tabs, Tag, Tree, Typography, message } from 'antd';
 import { ArrowDownOutlined, ArrowUpOutlined, BranchesOutlined, DeleteOutlined, DownOutlined, FileTextOutlined, FolderOpenOutlined, PaperClipOutlined, PlayCircleFilled, PlusOutlined, ProfileOutlined, SettingOutlined, TeamOutlined, UserOutlined } from '@ant-design/icons';
@@ -13,21 +14,41 @@ const componentTypes = [
 const dictionaries = ['费用类型', '所属部门', '账套类别', '角色'];
 const conditionFields = ['金额', '费用类型', '所属部门', '账套'];
 const operators = ['大于', '大于等于', '小于', '小于等于', '等于', '不等于', '包含'];
+/** 实现此模块的界面或数据处理逻辑；关键参数：family。 */
 const familyLabel = (family) => documentFamilies.find((item) => item.value === family)?.label || '单据';
+/** 实现此模块的界面或数据处理逻辑；关键参数：value。 */
 const slug = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 28) || 'item';
+/** 实现此模块的界面或数据处理逻辑；关键参数：name。 */
 const idFor = (name) => slug(name) + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+/** 实现此模块的界面或数据处理逻辑；关键参数：{ value、className。 */
 function MappingCell({ value, className = '' }) {
   const text = value == null || value === '' ? '—' : String(value);
   return <span title={text} className={'account-mapping-cell-ellipsis ' + className}>{text}</span>;
 }
+/** 实现此模块的界面或数据处理逻辑；关键参数：nodes、id、updater。 */
 const updateNode = (nodes, id, updater) => (nodes || []).map((node) => String(node.id) === String(id)
   ? updater({ ...node }) : { ...node, ...(node.children ? { children: updateNode(node.children, id, updater) } : {}) });
+/** 实现此模块的界面或数据处理逻辑；关键参数：nodes、id。 */
 const removeNode = (nodes, id) => (nodes || []).filter((node) => String(node.id) !== String(id))
   .map((node) => ({ ...node, ...(node.children ? { children: removeNode(node.children, id) } : {}) }));
+/** 实现此模块的界面或数据处理逻辑；关键参数：nodes、id、addition。 */
 const appendTo = (nodes, id, addition) => (nodes || []).map((node) => String(node.id) === String(id)
   ? { ...node, children: [...(node.children || []), addition] } : { ...node, ...(node.children ? { children: appendTo(node.children, id, addition) } : {}) });
+/** 实现此模块的界面或数据处理逻辑；关键参数：nodes、id。 */
 function findNodeById(nodes, id) { return findConfigNode(nodes, id); }
+/** 实现此模块的界面或数据处理逻辑；关键参数：nodes、family、parentEnabled。 */
+function enabledFormOptions(nodes, family, parentEnabled = true) {
+  return (nodes || []).flatMap((item) => {
+    const enabled = parentEnabled && item.enabled !== false;
+    if (!enabled) return [];
+    if (item.kind === 'form') return item.family === family
+      ? [{ value: item.formId || item.id, label: item.name }]
+      : [];
+    return enabledFormOptions(item.children, family, enabled);
+  });
+}
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：config、preapproval。 */
 function normalizeGroups(config, preapproval = false) {
   const source = config?.groups?.length ? config.groups : (preapproval ? [] : [{ id: 'group-main', name: '申请信息', fields: config?.schema?.fields || [] }]);
   return source.map((group, index) => ({ ...group, id: group.id || 'group-' + index,
@@ -45,6 +66,7 @@ function normalizeGroups(config, preapproval = false) {
     })),
   }));
 }
+/** 实现此模块的界面或数据处理逻辑；关键参数：config、family。 */
 function normalizeForm(config, family) {
   const groups = normalizeGroups(config, family === 'PREAPPROVAL');
   const groupedFields = groups.flatMap((group) => group.fields);
@@ -52,6 +74,7 @@ function normalizeForm(config, family) {
   const fields = [...(config.schema?.fields || []).filter((field) => !groupedKeys.has(field.key)), ...groupedFields];
   return { ...config, groups, schema: { ...(config.schema || {}), fields } };
 }
+/** 实现此模块的界面或数据处理逻辑；关键参数：flow。 */
 function normalizeFlow(flow) {
   const nodes = flow?.nodes || [];
   return { ...flow, nodes: nodes.map((node, index) => ({ ...node, id: node.id || 'flow-node-' + index })) };
@@ -87,6 +110,11 @@ export default function Rules() {
   const node = selectedRef?.node;
   const path = selectedRef?.ancestors?.map((item) => item.name).join(' / ') || '';
   const configFamily = node?.family || selectedRef?.ancestors?.[0]?.family || selectedRef?.ancestors?.[0]?.id;
+  const preapprovalFormOptions = enabledFormOptions(catalog, 'PREAPPROVAL');
+  const selectedPreapprovalFormIds = Array.isArray(node?.other?.preapprovalFormIds)
+    ? node.other.preapprovalFormIds
+    : [];
+  /** 提交或保存数据；关键参数：next。 */
   const saveCatalogImmediately = async (next) => {
     clearTimeout(saveTimer.current);
     await api.saveConfigCatalog(next);
@@ -120,20 +148,34 @@ export default function Rules() {
     return () => clearTimeout(saveTimer.current);
   }, [catalog, dirty]);
 
+  /** 提交或保存数据；关键参数：next。 */
   const saveCatalogChange = (next) => { catalogRevision.current += 1; setCatalog(next); setDirty(true); };
+  /** 实现此模块的界面或数据处理逻辑；关键参数：id、updater。 */
   const changeNode = (id, updater) => saveCatalogChange((current) => updateNode(current, id, updater));
+  /** 实现此模块的界面或数据处理逻辑；关键参数：field、value。 */
   const setField = (field, value) => changeNode(node.id, (current) => ({ ...current, [field]: value }));
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const currentContainer = () => {
     if (!selectedRef) return catalog[0]?.id;
     if (node.kind !== 'form') return node.id;
     return selectedRef.ancestors.at(-2)?.id || node.family;
   };
+  /** 实现此模块的界面或数据处理逻辑；关键参数：key、checked。 */
   const changeOtherOption = (key, checked) => changeNode(node.id, (current) => {
     const other = { ...(current.other || {}), [key]: checked };
+    if (key === 'requirePreapproval' && checked && !Array.isArray(other.preapprovalFormIds)) {
+      other.preapprovalFormIds = [];
+    }
     if (key === 'requirePreapproval' && !checked) other.projectBudgetControl = false;
     return { ...current, other };
   });
+  /** 实现此模块的界面或数据处理逻辑；关键参数：formIds。 */
+  const changePreapprovalFormIds = (formIds) => changeNode(node.id, (current) => ({
+    ...current,
+    other: { ...(current.other || {}), preapprovalFormIds: formIds },
+  }));
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：mode、target。 */
   const openNameDialog = (mode, target = node) => {
     nameForm.resetFields();
     if (mode === 'rename') nameForm.setFieldsValue({ name: target.name });
@@ -142,6 +184,7 @@ export default function Rules() {
     const targetPath = findNodeById(catalog, target?.id)?.ancestors || [];
     setDialog({ mode, node: target, containerId: target?.kind === 'form' ? targetPath.at(-2)?.id : target?.id });
   };
+  /** 提交或保存数据；无输入参数。 */
   const submitNodeDialog = async () => {
     let values; try { values = await nameForm.validateFields(); } catch { return; }
     const mode = dialog.mode;
@@ -164,6 +207,7 @@ export default function Rules() {
       saveCatalogChange(appendTo(catalog, dialog.containerId || currentContainer(), addition)); setSelectedId(newId); setTab('basic'); setDialog(null); return;
     }
   };
+  /** 提交或保存数据；关键参数：targetId、kind、value。 */
   const saveOwnedConfig = async (targetId, kind, value) => {
     const target = findNodeById(catalog, targetId)?.node;
     if (!target) throw new Error('配置项不存在');
@@ -189,6 +233,7 @@ export default function Rules() {
     }
   };
 
+  /** 处理用户操作；关键参数：kind、inherit。 */
   const handleInheritance = async (kind, inherit) => {
     const ownKey = kind === 'form' ? 'ownForm' : 'ownFlow';
     setSavingConfig(true);
@@ -201,14 +246,17 @@ export default function Rules() {
       } catch (failure) { reportRequestError(failure, '保存配置失败'); }
     finally { setSavingConfig(false); }
   };
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const openFormDesigner = async () => {
     const raw = await api.getOwnForm(node.formId || node.id);
     setDesignerData(normalizeForm(raw, configFamily)); setDesigner({ type: 'form', nodeId: node.id, family: configFamily, isFolder: node.kind === 'folder' });
   };
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const openFlowDesigner = async () => {
     const raw = await api.getOwnFlow(node.formId || node.id);
     setDesignerData(normalizeFlow(raw)); setDesigner({ type: 'flow', nodeId: node.id, family: configFamily });
   };
+  /** 提交或保存数据；关键参数：value。 */
   const saveDesigner = async (value) => {
     const type = designer.type;
     setSavingConfig(true);
@@ -224,6 +272,7 @@ export default function Rules() {
     } catch (failure) { reportRequestError(failure, '配置保存失败'); }
     finally { setSavingConfig(false); }
   };
+  /** 提交或保存数据；关键参数：group、formId。 */
   const saveAsTemplate = async (group, formId) => {
     const clean = templateName.trim(); if (!clean) { message.warning('请输入模板名称'); return; }
     const created = { id: idFor(clean), name: clean, formId, fields: group.fields.map(({ key, ...field }) => ({ ...field })) };
@@ -233,16 +282,19 @@ export default function Rules() {
     catch (failure) { reportRequestError(failure); }
     finally { setSavingTemplate(false); }
   };
+  /** 实现此模块的界面或数据处理逻辑；关键参数：template。 */
   const deleteTemplate = (template) => Modal.confirm({ title: '删除分组模板', content: '确认删除“' + template.name + '”模板吗？', okText: '删除', okButtonProps: { danger: true }, cancelText: '取消', onOk: async () => {
     const next = templates.filter((item) => item.id !== template.id);
     try { await api.saveConfigTemplates(next); setTemplates(next); message.success('模板已删除'); }
     catch (failure) { reportRequestError(failure, '模板删除失败'); }
   } });
+  /** 实现此模块的界面或数据处理逻辑；关键参数：items、text。 */
   const matchesTree = (items, text) => (items || []).flatMap((item) => {
     const children = matchesTree(item.children, text);
     return item.name.toLowerCase().includes(text.toLowerCase()) || children.length ? [{ ...item, children }] : [];
   });
   const visibleTree = useMemo(() => search.trim() ? matchesTree(catalog, search.trim()) : catalog, [catalog, search]);
+  /** 实现此模块的界面或数据处理逻辑；关键参数：items。 */
   const treeData = (items) => (items || []).map((item) => ({ key: item.id, title: <div className="config-tree-title">
     <span className="config-tree-name">{item.kind === 'form' ? <FileTextOutlined /> : <FolderOpenOutlined />}{item.name}</span>
     {item.enabled === false && <Tag className="config-tree-disabled">停用</Tag>}
@@ -280,12 +332,15 @@ export default function Rules() {
     ...(['ADVANCE', 'LOAN'].includes(configFamily) ? [] : [['needDetail', '启用付款明细']]),
     ['needInvoice', '发票校验'], ['requirePreapproval', '关联事前审批'], ['projectBudgetControl', '启用立项预算控制'],
   ];
+  /** 转换或呈现数据；无输入参数。 */
   const renderDesignerCards = () => {
     const ownerName = node?.kind === 'form' ? '此表单' : '此目录';
+    /** 实现此模块的界面或数据处理逻辑；关键参数：kind。 */
     const isInheritanceEnabled = (kind) => {
       const value = node?.[kind === 'form' ? 'ownForm' : 'ownFlow'];
       return value === false;
     };
+    /** 实现此模块的界面或数据处理逻辑；关键参数：kind。 */
     const ownershipText = (kind) => {
       const owns = node?.[kind === 'form' ? 'ownForm' : 'ownFlow'];
       if (owns) return kind === 'form' ? '使用' + ownerName + '的独立配置' : '使用' + ownerName + '的独立审批流';
@@ -355,10 +410,17 @@ export default function Rules() {
             </div></Tabs.TabPane>
             <Tabs.TabPane tab="其他配置" key="other"><div className="config-section">
               <div className="config-other-list">{otherOptions.map(([key, label]) => <div className="config-other-row" key={key}>
-                <div><b>{label}</b><span>{key === 'needDetail' ? '开启后显示可分配金额的多笔付款明细' : key === 'needInvoice' ? '控制单据中的发票校验、OCR识读及发票验真' : key === 'requirePreapproval' ? '必须关联已生效的事前审批单' : node.other?.requirePreapproval ? '超出关联立项额度时拦截提交，并要求先完成补充审批' : '请先开启“关联事前审批”'}</span></div>
+                <div><b>{label}</b><span>{key === 'needDetail' ? '开启后显示可分配金额的多笔付款明细' : key === 'needInvoice' ? '控制单据中的发票校验、OCR识读及发票验真' : key === 'requirePreapproval' ? '必须关联已生效的事前审批单，可进一步限定可关联的审批类型' : node.other?.requirePreapproval ? '超出关联立项额度时拦截提交，并要求先完成补充审批' : '请先开启“关联事前审批”'}</span></div>
                 <Switch checked={key === 'projectBudgetControl' ? !!node.other?.requirePreapproval && !!node.other?.[key] : !!node.other?.[key]}
                   disabled={key === 'projectBudgetControl' && !node.other?.requirePreapproval}
                   onChange={(checked) => changeOtherOption(key, checked)} />
+                {key === 'requirePreapproval' && node.other?.requirePreapproval && <div className="config-other-followup">
+                  <label>允许关联的事前审批类型</label>
+                  <Select mode="multiple" value={selectedPreapprovalFormIds} options={preapprovalFormOptions}
+                    placeholder="请选择可关联的事前审批类型" disabled={savingConfig}
+                    onChange={changePreapprovalFormIds} />
+                  <span>默认不选择任何类型；至少选择一种后，报销创建时才会显示对应的有效事前审批单。</span>
+                </div>}
               </div>)}</div>
             </div></Tabs.TabPane>
             </>}
@@ -403,6 +465,7 @@ export default function Rules() {
     </Modal>
   </>;
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：index。 */
   function openMappingDialog(index = null) {
     const mappings = node?.accountMappings || [];
     const mapping = index === null ? mappings[0] || {} : mappings[index] || {};
@@ -420,11 +483,13 @@ export default function Rules() {
     setMappingModalVisible(true);
   }
 
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   function closeMappingDialog() {
     setMappingModalVisible(false);
     setEditingMappingIndex(null);
   }
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：index。 */
   function removeMapping(index) {
     const mapping = node.accountMappings?.[index];
     Modal.confirm({
@@ -437,6 +502,7 @@ export default function Rules() {
     });
   }
 
+  /** 处理用户操作；关键参数：code。 */
   function onMappingSubjectChange(code) {
     const subject = accountSubjects.find((item) => item.code === code);
     mappingForm.setFieldsValue({
@@ -446,6 +512,7 @@ export default function Rules() {
     setSubjectQuery(code || '');
   }
 
+  /** 提交或保存数据；无输入参数。 */
   async function saveMapping() {
     let values;
     try { values = await mappingForm.validateFields(); } catch { return; }
@@ -470,6 +537,7 @@ export default function Rules() {
   }
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：{ visible、value、family、isFolder、formId、templates、saving、onSave、onCancel、onSaveTemplate、onDeleteTemplate }。 */
 function FormDesigner({ visible, value, family, isFolder = false, formId, templates, saving, onSave, onCancel, onSaveTemplate, onDeleteTemplate }) {
   const preapproval = family === 'PREAPPROVAL' && !isFolder;
   const [groups, setGroups] = useState(() => normalizeGroups(value, preapproval));
@@ -487,24 +555,32 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
   });
   const activeGroup = groups[selectedGroup];
   const field = activeGroup?.fields.find((item) => item.key === selectedField);
+  /** 实现此模块的界面或数据处理逻辑；关键参数：key、nextValue。 */
   const updateField = (key, nextValue) => setGroups((current) => current.map((group, index) => index !== selectedGroup ? group : ({
     ...group, fields: group.fields.map((item) => item.key === selectedField ? { ...item, [key]: nextValue } : item),
   })));
+  /** 实现此模块的界面或数据处理逻辑；关键参数：type。 */
   const appendField = (type) => {
     if (!activeGroup) return;
     const next = { key: 'field_' + Date.now().toString(36), label: componentTypes.find((item) => item[0] === type)?.[1] || '新字段', type, required: false, width: 12, placeholder: '', options: [], dataSource: 'static', dictionary: '费用类型' };
     setGroups((current) => current.map((group, index) => index === selectedGroup ? { ...group, fields: [...group.fields, next] } : group)); setSelectedField(next.key);
   };
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const addGroup = () => { const name = addGroupName.trim(); if (!name) return; setGroups((current) => [...current, { id: idFor(name), name, fields: [] }]); setSelectedGroup(groups.length); setSelectedField(null); setGroupDialog(false); setAddGroupName(''); };
+  /** 实现此模块的界面或数据处理逻辑；关键参数：index、name。 */
   const renameGroup = (index, name) => setGroups((current) => current.map((group, i) => i === index ? { ...group, name } : group));
+  /** 实现此模块的界面或数据处理逻辑；关键参数：index、delta。 */
   const moveGroup = (index, delta) => {
     const target = index + delta;
     if (target < 0 || target >= groups.length) return;
     setGroups((current) => { const next = [...current]; [next[index], next[target]] = [next[target], next[index]]; return next; });
     setSelectedGroup(target);
   };
+  /** 实现此模块的界面或数据处理逻辑；关键参数：index。 */
   const removeGroup = (index) => { if (groups.length === 1) { message.warning('至少保留一个分组'); return; } setGroups((current) => current.filter((_, i) => i !== index)); setSelectedGroup(Math.max(0, index - 1)); setSelectedField(null); };
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const removeField = () => { setGroups((current) => current.map((group, index) => index === selectedGroup ? { ...group, fields: group.fields.filter((item) => item.key !== selectedField) } : group)); setSelectedField(null); };
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const commit = () => {
     const fields = groups.flatMap((group) => group.fields);
     const keys = fields.map((item) => item.key);
@@ -513,7 +589,9 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
     const mergedFields = new Map([...(value.schema?.fields || []), ...fields].map((item) => [item.key, item]));
     onSave(normalizeForm({ ...value, groups, schema: { ...(value.schema || {}), fields: [...mergedFields.values()] } }, family));
   };
+  /** 实现此模块的界面或数据处理逻辑；关键参数：key、value。 */
   const setPreviewValue = (key, value) => setPreviewValues((current) => ({ ...current, [key]: value }));
+  /** 实现此模块的界面或数据处理逻辑；关键参数：item、interactive。 */
   const previewControl = (item, interactive) => {
     if (!interactive) {
       if (item.type === 'number' || item.type === 'amount') return <InputNumber disabled size="small" placeholder={item.placeholder || '请输入'} style={{ width: '100%' }} />;
@@ -537,6 +615,7 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
     if (item.type === 'table') {
       const columns = item.columns?.length ? item.columns : ['明细名称', '数量', '金额'];
       const rows = Array.isArray(value) ? value : [Object.fromEntries(columns.map((column) => [column, '']))];
+      /** 实现此模块的界面或数据处理逻辑；关键参数：rowIndex、column、nextValue。 */
       const updateCell = (rowIndex, column, nextValue) => setPreviewValue(item.key, rows.map((row, index) => index === rowIndex ? { ...row, [column]: nextValue } : row));
       return <div className="designer-preview-table-wrap"><table className="designer-preview-table"><thead><tr>{columns.map((column) => <th key={column}>{column}</th>)}<th>操作</th></tr></thead>
         <tbody>{rows.map((row, rowIndex) => <tr key={row.id || rowIndex}>{columns.map((column) => <td key={column}><Input size="small" value={row[column] ?? ''} onChange={(event) => updateCell(rowIndex, column, event.target.value)} /></td>)}
@@ -545,11 +624,13 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
     }
     return <Input size="small" value={value ?? ''} onChange={(event) => setPreviewValue(item.key, event.target.value)} placeholder={placeholder} />;
   };
+  /** 实现此模块的界面或数据处理逻辑；关键参数：template。 */
   const addTemplate = (template) => {
     const stamp = Date.now().toString(36);
     const group = { id: idFor(template.name), name: template.name, fields: template.fields.map((item, index) => ({ ...item, key: (item.key || 'field_' + index) + '_' + stamp })) };
     setGroups((current) => [...current, group]); setSelectedGroup(groups.length); setSelectedField(null);
   };
+  /** 转换或呈现数据；关键参数：group、index、preview。 */
   const renderGroupCard = (group, index, preview = false) => <div key={group.id} className={'form-group-card' + (!preview && selectedGroup === index ? ' active' : '')} onClick={preview ? undefined : () => { setSelectedGroup(index); setSelectedField(null); }}>
     <div className="form-group-heading"><Input value={group.name} disabled={preview} onClick={(event) => event.stopPropagation()} onChange={(event) => renameGroup(index, event.target.value)} />
       {!preview && <Space size={0} className="form-group-toolbar">
@@ -618,6 +699,7 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
   </>;
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：{ visible、value、documentName、roles、saving、onSave、onCancel }。 */
 function FlowDesigner({ visible, value, documentName, roles, saving, onSave, onCancel }) {
   const initialFlow = normalizeFlow(value);
   const [flow, setFlow] = useState(initialFlow);
@@ -633,7 +715,9 @@ function FlowDesigner({ visible, value, documentName, roles, saving, onSave, onC
   const selectedNode = nodes[selectedIndex];
   const roleOptions = (roles || []).filter((role) => role.enabled !== false).map((role) => ({ value: role.name, label: role.name + ' · ' + (role.members?.length || 0) + ' 人' }));
   const typeNames = { approver: '审批人节点', sign: '会签节点', condition: '条件节点' };
+  /** 实现此模块的界面或数据处理逻辑；关键参数：id、patch。 */
   const update = (id, patch) => setFlow((current) => ({ ...current, nodes: current.nodes.map((node) => node.id === id ? { ...node, ...patch } : node) }));
+  /** 实现此模块的界面或数据处理逻辑；关键参数：type、insertAt。 */
   const addNode = (type, insertAt) => {
     const names = { approver: '审批人', sign: '会签', condition: '条件' };
     const node = { id: idFor(type), name: names[type], type,
@@ -644,6 +728,7 @@ function FlowDesigner({ visible, value, documentName, roles, saving, onSave, onC
     setFlow((current) => ({ ...current, nodes: [...current.nodes.slice(0, insertAt), node, ...current.nodes.slice(insertAt)] }));
     setSelectedId(node.id);
   };
+  /** 实现此模块的界面或数据处理逻辑；关键参数：node、type。 */
   const changeType = (node, type) => {
     const patch = { type, name: { approver: '审批人', sign: '会签', condition: '条件' }[type] };
     if (type === 'approver') patch.role = node.role || roles[0]?.name || '';
@@ -655,22 +740,26 @@ function FlowDesigner({ visible, value, documentName, roles, saving, onSave, onC
     }
     update(node.id, patch);
   };
+  /** 实现此模块的界面或数据处理逻辑；关键参数：index、delta。 */
   const moveNode = (index, delta) => setFlow((current) => {
     const result = [...current.nodes]; const target = index + delta;
     if (target <= 0 || target >= result.length - 1) return current;
     [result[index], result[target]] = [result[target], result[index]];
     return { ...current, nodes: result };
   });
+  /** 实现此模块的界面或数据处理逻辑；关键参数：id。 */
   const removeNode = (id) => {
     const next = nodes.filter((item) => item.id !== id);
     setFlow((current) => ({ ...current, nodes: current.nodes.filter((item) => item.id !== id) }));
     setSelectedId(next[Math.max(1, selectedIndex - 1)]?.id || next[0]?.id);
   };
+  /** 实现此模块的界面或数据处理逻辑；关键参数：node。 */
   const openConditions = (node) => {
     setConditionDraft((node.conditions || []).map((item) => ({ ...item })));
     setConditionLogic(node.logic || 'AND');
     setConditionDialog(node.id);
   };
+  /** 提交或保存数据；无输入参数。 */
   const saveConditions = () => {
     if (!conditionDraft.length || conditionDraft.some((item) => item.value === '' || item.value === undefined)) {
       message.warning('请完善至少一条条件及其条件值'); return;
@@ -678,13 +767,16 @@ function FlowDesigner({ visible, value, documentName, roles, saving, onSave, onC
     update(conditionDialog, { conditions: conditionDraft, logic: conditionLogic });
     setConditionDialog(null);
   };
+  /** 实现此模块的界面或数据处理逻辑；关键参数：node。 */
   const openSign = (node) => { setSignDraft([...(node.roles || [])]); setSignRule(node.rule || 'all'); setSignDialog(node.id); };
+  /** 提交或保存数据；无输入参数。 */
   const saveSign = () => {
     const distinctRoles = [...new Set(signDraft.filter(Boolean))];
     if (distinctRoles.length < 2) { message.warning('会签至少需要选择两个不同的角色'); return; }
     update(signDialog, { roles: distinctRoles, rule: signRule });
     setSignDialog(null);
   };
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const commit = () => {
     const invalidSign = nodes.find((item) => item.type === 'sign' && new Set(item.roles || []).size < 2);
     if (invalidSign) { message.error('会签“' + invalidSign.name + '”至少需要设置两个不同角色'); return; }
@@ -693,9 +785,12 @@ function FlowDesigner({ visible, value, documentName, roles, saving, onSave, onC
     if (invalidCondition) { message.error('请完善条件分支的判断条件和满足/不满足时的审批角色'); return; }
     onSave(flow);
   };
+  /** 实现此模块的界面或数据处理逻辑；关键参数：node。 */
   const nodeIcon = (node) => node.type === 'start' ? <PlayCircleFilled /> : node.type === 'end' ? <span className="flow-end-mark">■</span>
     : node.type === 'sign' ? <TeamOutlined /> : node.type === 'condition' ? <BranchesOutlined /> : <UserOutlined />;
+  /** 实现此模块的界面或数据处理逻辑；关键参数：node。 */
   const nodeCaption = (node) => node.type === 'start' ? '开始' : node.type === 'end' ? '结束' : node.name;
+  /** 实现此模块的界面或数据处理逻辑；关键参数：node。 */
   const conditionSummary = (node) => (node.conditions || []).map((item) => [item.field, item.operator, item.value].filter(Boolean).join(' ')).join(node.logic === 'OR' ? ' 或 ' : ' 且 ') || '未设置条件';
   const nodeTypeOptions = ['approver', 'sign', 'condition'].map((type) => ({ value: type, label: typeNames[type] }));
   const modalTitle = <div className="designer-modal-heading flow-modal-heading">

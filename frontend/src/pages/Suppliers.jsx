@@ -1,13 +1,16 @@
+/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
 import React, { useEffect, useState } from 'react';
 import { Button, Card, Empty, Form, Input, Modal, Select, Space, Table, Tag, Typography, message } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { api, reportRequestError } from '../services/api';
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：value。 */
 function maskPhone(value) {
   const phone = String(value || '').replace(/\s/g, '');
   return phone.length < 7 ? String(value || '—') : phone.slice(0, 3) + '****' + phone.slice(-4);
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：value。 */
 function maskAccount(value) {
   const account = String(value || '').replace(/\s/g, '');
   return account.length < 8 ? String(value || '—') : account.slice(0, 4) + ' **** **** ' + account.slice(-4);
@@ -20,6 +23,7 @@ export default function Suppliers() {
   const [busy, setBusy] = useState(false);
   const [form] = Form.useForm();
 
+  /** 读取或请求数据；无输入参数。 */
   const load = async () => {
     setLoading(true);
     try { setRows(await api.listSuppliers() || []); }
@@ -29,12 +33,14 @@ export default function Suppliers() {
 
   useEffect(() => { load(); }, []);
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
   const openForm = (row) => {
     form.resetFields();
     form.setFieldsValue(row || { status: '启用' });
     setDialog({ row });
   };
 
+  /** 提交或保存数据；无输入参数。 */
   const save = async () => {
     let values;
     try { values = await form.validateFields(); } catch { return; }
@@ -52,6 +58,7 @@ export default function Suppliers() {
     finally { setBusy(false); }
   };
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
   const toggleStatus = async (row) => {
     setBusy(true);
     try {
@@ -64,6 +71,7 @@ export default function Suppliers() {
     finally { setBusy(false); }
   };
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
   const deleteSupplier = (row) => Modal.confirm({
     title: '删除供应商',
     content: '确定删除供应商「' + row.name + '」吗？删除后无法恢复。',

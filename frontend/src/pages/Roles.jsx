@@ -1,8 +1,10 @@
+/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Button, Card, Checkbox, Dropdown, Empty, Form, Input, Menu, Modal, Radio, Space, Switch, Table, Tag, Tree, Typography, message } from 'antd';
 import { MoreOutlined, PlusOutlined, TeamOutlined } from '@ant-design/icons';
 import { api, reportRequestError } from '../services/api';
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：rows、keyword。 */
 function toTree(rows, keyword = '') {
   const groups = new Map();
   const byId = new Map();
@@ -20,10 +22,13 @@ function toTree(rows, keyword = '') {
   return [...groups.values()].filter((group) => group.children.length);
 }
 
+/** 实现此模块的界面或数据处理逻辑；关键参数：{ value、onChange、treeData }。 */
 function ScopeEditor({ value, onChange, treeData }) {
   const [search, setSearch] = useState('');
   const scope = value || { type: 'department', departments: [] };
+  /** 实现此模块的界面或数据处理逻辑；关键参数：patch。 */
   const set = (patch) => onChange({ ...scope, ...patch });
+  /** 实现此模块的界面或数据处理逻辑；关键参数：items。 */
   const filterTree = (items) => (items || []).map((item) => ({ ...item, children: filterTree(item.children) }))
     .filter((item) => !search.trim() || String(item.title).toLowerCase().includes(search.trim().toLowerCase()) || item.children?.length);
   return <>
@@ -59,6 +64,7 @@ export default function Roles() {
   const treeData = useMemo(() => toTree(departments), [departments]);
   const active = roles.find((role) => role.id === activeId);
 
+  /** 读取或请求数据；关键参数：preferredId。 */
   const load = async (preferredId) => {
     setLoading(true);
     try {
@@ -78,14 +84,17 @@ export default function Roles() {
   };
   useEffect(() => { load(); }, []);
 
+  /** 实现此模块的界面或数据处理逻辑；关键参数：role。 */
   const selectRole = (role) => {
     setActiveId(role.id); setMembers(role.members || []); setSelected([]); setQuery('');
   };
+  /** 实现此模块的界面或数据处理逻辑；关键参数：mode、role。 */
   const openRole = (mode, role) => {
     form.resetFields();
     form.setFieldsValue(role ? { ...role, enabled: role.enabled !== false } : { enabled: true });
     setDialog({ mode, role });
   };
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const commitRole = async () => {
     if (dialog.mode === 'delete') {
       setBusy(true);
@@ -100,6 +109,7 @@ export default function Roles() {
       message.success(dialog.role ? '角色信息已更新' : '角色已创建'); setDialog(null); await load(result.id);
     } catch (failure) { reportRequestError(failure); } finally { setBusy(false); }
   };
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const openAssign = () => {
     const current = new Set(members.map((member) => member.staffId));
     const available = staff.filter((person) => person.status !== '离职' && !current.has(person.id));
@@ -107,6 +117,7 @@ export default function Roles() {
     assignForm.setFieldsValue({ scope: { type: 'department', departments: [] } });
     setDialog({ mode: 'assign', available });
   };
+  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const commitAssign = async () => {
     let values; try { values = await assignForm.validateFields(); } catch { return; }
     if (!values.userIds?.length) { message.warning('请选择至少一位人员'); return; }
@@ -114,16 +125,19 @@ export default function Roles() {
     try { await api.assignRoleMembers(activeId, { userIds: values.userIds, scope: values.scope }); message.success('已分配 ' + values.userIds.length + ' 位成员'); setDialog(null); await load(activeId); }
     catch (failure) { reportRequestError(failure); } finally { setBusy(false); }
   };
+  /** 实现此模块的界面或数据处理逻辑；关键参数：member。 */
   const editScope = (member) => {
     assignForm.resetFields(); assignForm.setFieldsValue({ scope: member.scope || { type: 'department', departments: [] } });
     setDialog({ mode: 'scope', member });
   };
+  /** 提交或保存数据；无输入参数。 */
   const saveScope = async () => {
     let values; try { values = await assignForm.validateFields(); } catch { return; }
     setBusy(true);
     try { await api.updateRoleMember(activeId, dialog.member.memberId || dialog.member.id, { scope: values.scope }); message.success('数据范围已更新'); setDialog(null); await load(activeId); }
     catch (failure) { reportRequestError(failure); } finally { setBusy(false); }
   };
+  /** 实现此模块的界面或数据处理逻辑；关键参数：ids。 */
   const removeMembers = (ids) => {
     if (!ids.length) { message.info('请先选择要删除的用户'); return; }
     Modal.confirm({ title: '删除已分配用户', content: '确认从“' + active?.name + '”中移除选中的 ' + ids.length + ' 位用户吗？', okText: '确认删除', okButtonProps: { danger: true }, cancelText: '取消', onOk: async () => {
@@ -136,6 +150,7 @@ export default function Roles() {
 
   const visibleMembers = members.filter((member) => [member.name, member.department, member.position, member.mobile, member.certificateNo]
     .some((value) => String(value || '').toLowerCase().includes(query.trim().toLowerCase())));
+  /** 实现此模块的界面或数据处理逻辑；关键参数：member。 */
   const scopeName = (member) => ({ department: '本部门 + 本门店', children: '所在组织及下级组织', selected: '指定组织', organization: '全部组织' }[member.scope?.type] || '本部门 + 本门店');
   const columns = [
     { title: '姓名', dataIndex: 'name', render: (value) => <span className="role-member-name">{value}</span> },

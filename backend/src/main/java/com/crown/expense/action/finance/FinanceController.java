@@ -1,0 +1,80 @@
+/**
+ * HTTP 请求入口：接收并校验请求参数，委托流程层处理后返回结果。
+ */
+package com.crown.expense.action.finance;
+
+import com.crown.expense.process.finance.FinanceProcess;
+import com.crown.expense.service.finance.AttachmentService;
+import com.crown.expense.common.ApiEnvelope;
+import com.crown.expense.common.ApiException;
+import com.crown.expense.security.Actor;
+import com.crown.expense.security.ActorProvider;
+import com.fasterxml.jackson.databind.JsonNode;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api")
+public class FinanceController {
+    private final FinanceProcess process;
+    private final ActorProvider actors;
+
+    public FinanceController(FinanceProcess process, ActorProvider actors) {
+        this.process = process; this.actors = actors;
+    }
+
+    @GetMapping("/finance/vouchers")
+    /** 执行业务处理；关键参数：request。 */
+    public ApiEnvelope<List<JsonNode>> vouchers(HttpServletRequest request) { return ApiEnvelope.ok(process.vouchers(actors.current(request))); }
+
+    @GetMapping("/finance/vouchers/preview")
+    /** 执行业务处理；关键参数：documentType、documentId、request。 */
+    public ApiEnvelope<JsonNode> preview(@RequestParam String documentType, @RequestParam String documentId, HttpServletRequest request) {
+        return ApiEnvelope.ok(process.preview(documentType.toUpperCase(), documentId, actors.current(request)));
+    }
+
+    @PostMapping("/finance/vouchers/{id}/actions")
+    /** 执行业务处理；关键参数：id、body、request。 */
+    public ApiEnvelope<JsonNode> voucherAction(@PathVariable String id, @RequestBody JsonNode body, HttpServletRequest request) {
+        Actor actor = actors.current(request);
+        if (!"push".equalsIgnoreCase(body.path("action").asText())) throw ApiException.badRequest("不支持的凭证操作");
+        return ApiEnvelope.ok(process.push(id, actor));
+    }
+
+    @PostMapping(value = "/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    /** 执行业务处理；关键参数：file、request。 */
+    public ApiEnvelope<Map<String, Object>> upload(@RequestPart("file") MultipartFile file, HttpServletRequest request) throws IOException {
+        return ApiEnvelope.ok(process.upload(file, actors.current(request)));
+    }
+
+    @GetMapping("/attachments/{id}")
+    /** 执行业务处理；关键参数：id、request。 */
+    public ResponseEntity<Resource> download(@PathVariable String id, HttpServletRequest request) {
+        AttachmentService.Download attachment = process.download(id, actors.current(request));
+        return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + java.net.URLEncoder.encode(attachment.name(), java.nio.charset.StandardCharsets.UTF_8))
+                .contentType(MediaType.parseMediaType(attachment.contentType())).body(new FileSystemResource(attachment.file()));
+    }
+
+    @PostMapping("/finance/invoices/verify")
+    /** 执行业务处理；关键参数：body、request。 */
+    public ApiEnvelope<JsonNode> verifyInvoices(@RequestBody JsonNode body, HttpServletRequest request) {
+        return ApiEnvelope.ok(process.verifyInvoices(body, actors.current(request)));
+    }
+
+    @PostMapping("/finance/invoices/recognize")
+    /** 执行业务处理；关键参数：body、request。 */
+    public ApiEnvelope<JsonNode> recognizeInvoice(@RequestBody JsonNode body, HttpServletRequest request) {
+        return ApiEnvelope.ok(process.recognizeInvoice(body, actors.current(request)));
+    }
+
+}
