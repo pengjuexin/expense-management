@@ -14,6 +14,8 @@ import com.crown.expense.security.Actor;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -28,6 +30,7 @@ import java.util.UUID;
 /** Coordinates approval workflow transactions across the approval, document, and finance domains. */
 @Service
 public class ApprovalProcess {
+    private static final Logger log = LoggerFactory.getLogger(ApprovalProcess.class);
     private final ApprovalService queries;
     private final Jsons jsons;
     private final ConfigService configs;
@@ -76,6 +79,7 @@ public class ApprovalProcess {
             }
         }
         queries.insertStartLog(actor.organizationId(), instanceId, type, documentId, startNodeName, actor.id(), actor.name(), submitCode, submitLabel);
+        log.info("发起审批 type={} documentId={} instanceId={} steps={} actor={}", type, documentId, instanceId, steps.size(), actor.id());
         createTasks(instanceId, type, documentId, 0, steps.get(0), actor);
     }
     @Transactional
@@ -96,6 +100,7 @@ public class ApprovalProcess {
         TaskState task = states.get(0);
         if (!"PENDING".equals(task.status())) throw ApiException.conflict("该审批任务已处理");
         if (task.assignedUserId() != null && !actor.id().equals(task.assignedUserId())) throw new ApiException(HttpStatus.FORBIDDEN, "当前用户无权处理此审批任务");
+        log.info("审批操作 action={} taskId={} nodeName={} type={} documentId={} actor={}", action, taskId, task.nodeName(), type, id, actor.id());
         String opinion = body.path("opinion").asText("").trim();
         if ("RETURN".equals(action) && opinion.isBlank()) throw ApiException.badRequest("退回必须填写审批意见");
         JsonNode steps = task.snapshot().path("steps");

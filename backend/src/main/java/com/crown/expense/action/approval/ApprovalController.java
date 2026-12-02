@@ -8,6 +8,7 @@ import com.crown.expense.common.ApiEnvelope;
 import com.crown.expense.security.ActorProvider;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -15,13 +16,10 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/approvals")
 public class ApprovalController {
-    private final ApprovalProcess process;
-    private final ActorProvider actors;
-
-    public ApprovalController(ApprovalProcess process, ActorProvider actors) {
-        this.process = process;
-        this.actors = actors;
-    }
+    @Autowired
+    private ApprovalProcess process;
+    @Autowired
+    private ActorProvider actors;
 
     @GetMapping("/{tab}")
     /** 查询数据；关键参数：tab、request。 */

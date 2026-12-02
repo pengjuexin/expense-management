@@ -1,58 +1,26 @@
 /**
- * 业务服务：执行业务规则，并通过 Mapper 或集成接口访问数据。
+ * 业务服务接口：定义基础资料域（人员、角色、账套、部门、供应商、项目）的业务操作契约，由 ResourceServiceImpl 实现。
  */
 package com.crown.expense.service.resource;
 
-import com.crown.expense.dao.resource.ResourceMapper;
-import com.crown.expense.common.Jsons;
 import com.crown.expense.security.Actor;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
-import org.springframework.stereotype.Repository;
 
 import java.util.List;
-import java.util.UUID;
 
-/** Organization-scoped persistence for configurable business resources. */
-@Repository
-public class ResourceService {
-    private final ResourceMapper mapper;
-    private final Jsons jsons;
-
-    public ResourceService(ResourceMapper mapper, Jsons jsons) {
-        this.mapper = mapper;
-        this.jsons = jsons;
-    }
-
+public interface ResourceService {
     /** 查询数据；关键参数：type、actor。 */
-    public List<JsonNode> list(String type, Actor actor) {
-        return mapper.selectByType(type, actor.organizationId()).stream().map(jsons::parse).toList();
-    }
+    List<JsonNode> list(String type, Actor actor);
 
     /** 查询数据；关键参数：type、parentId、actor。 */
-    public List<JsonNode> listByParent(String type, String parentId, Actor actor) {
-        return mapper.selectByParent(type, parentId, actor.organizationId()).stream().map(jsons::parse).toList();
-    }
+    List<JsonNode> listByParent(String type, String parentId, Actor actor);
 
     /** 查询数据；关键参数：type、id、actor。 */
-    public JsonNode get(String type, String id, Actor actor) {
-        List<String> rows = mapper.selectOne(type, id, actor.organizationId());
-        return rows.isEmpty() ? null : jsons.parse(rows.get(0));
-    }
+    JsonNode get(String type, String id, Actor actor);
 
     /** 创建或保存数据；关键参数：type、id、parentId、sortOrder、payload、actor。 */
-    public JsonNode save(String type, String id, String parentId, int sortOrder, JsonNode payload, Actor actor) {
-        String resourceId = id == null || id.isBlank() ? UUID.randomUUID().toString() : id;
-        ObjectNode stored = payload != null && payload.isObject() ? ((ObjectNode) payload).deepCopy() : jsons.mapper().createObjectNode();
-        stored.put("id", resourceId);
-        if (parentId != null) stored.put("parentId", parentId);
-        stored.put("sortOrder", sortOrder);
-        mapper.upsert(type, resourceId, actor.organizationId(), parentId, sortOrder, jsons.write(stored), actor.id());
-        return stored;
-    }
+    JsonNode save(String type, String id, String parentId, int sortOrder, JsonNode payload, Actor actor);
 
     /** 删除数据；关键参数：type、id、actor。 */
-    public void delete(String type, String id, Actor actor) {
-        mapper.delete(type, id, actor.organizationId());
-    }
+    void delete(String type, String id, Actor actor);
 }

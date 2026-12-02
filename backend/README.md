@@ -5,9 +5,9 @@
 ```text
 前端 HTTP 请求
   → HTTP Channel（Spring MVC 路由、请求追踪拦截器）
-  → Action（Controller：解析 HTTP 参数、调用用例、封装响应）
+  → Action（Controller：解析 HTTP 参数、调用用例、封装响应；依赖以 @Autowired 字段注入）
   → Process（跨服务业务流程、事务边界与步骤编排）
-  → Service（单一业务域规则）
+  → Service（业务接口 + impl 实现：单一业务域规则）
   → DAO / MyBatis Mapper（持久化接口）
   → src/main/resources/mapper/*Mapper.xml（全部 SQL）
   → MySQL / OceanBase
@@ -17,19 +17,18 @@
 
 ```text
 src/main/java/com/crown/expense/
-├── action/       # HTTP Action：各业务 Controller
+├── action/       # HTTP Action：各业务 Controller（@Autowired 字段注入）
 ├── process/      # 用例流程、跨 Service 编排和事务边界
-├── service/      # 业务规则与领域操作
+├── service/      # 业务接口（XxxService）
+│   └── */impl/   # 各域实现类（XxxServiceImpl）
 ├── dao/          # MyBatis Mapper 接口（DAO）
 ├── integration/  # U9 等外部系统 Gateway/Adapter
 ├── web/          # HTTP Channel 配置与拦截器
 ├── security/     # Actor 身份解析
 └── common/       # 通用响应、异常与 JSON 工具
-
-src/main/resources/mapper/  # 与 dao/*/*Mapper.java 对应的 SQL XML
 ```
 
-依赖方向为 Action → Process → Service → DAO。`dao` 目录下的 `*Mapper.java` 接口就是 DAO 层，`resources/mapper/*Mapper.xml` 是对应的 SQL 映射文件；两者共同组成 MyBatis 持久化层。Mapper 接口不承载业务规则，XML 不承载流程编排。新增或迁移 SQL 必须写入对应 Mapper XML，Java 中不得拼接或内嵌 SQL。
+依赖方向为 Action → Process → Service → DAO。注入规范：Action 层 Controller 统一使用 `@Autowired` 字段注入，不写构造器注入；Service 层必须接口与实现分离——接口位于 `service/{domain}/XxxService.java`，实现位于 `service/{domain}/impl/XxxServiceImpl.java`（`@Service`/`@Repository` 注解在实现类上），实现类通过 Mapper 访问数据，调用方仅依赖接口。`dao` 目录下的 `*Mapper.java` 接口就是 DAO 层，`resources/mapper/*Mapper.xml` 是对应的 SQL 映射文件；两者共同组成 MyBatis 持久化层。Mapper 接口不承载业务规则，XML 不承载流程编排。新增或迁移 SQL 必须写入对应 Mapper XML，Java 中不得拼接或内嵌 SQL。
 
 例如，提交单据的实际调用链为：
 
@@ -38,8 +37,8 @@ POST /api/documents/{type}/{id}/submit
   → RequestTraceInterceptor
   → DocumentController.submit（Action）
   → DocumentProcess.submit（事务流程）
-      → DocumentService.submit → DocumentMapper → DocumentMapper.xml
-      → FinanceService.claimInvoices → FinanceMapper → FinanceMapper.xml
+      → DocumentService.submit（接口）→ DocumentServiceImpl → DocumentMapper → DocumentMapper.xml
+      → FinanceService.claimInvoices（接口）→ FinanceServiceImpl → FinanceMapper → FinanceMapper.xml
       → ApprovalProcess.start → ApprovalMapper → ApprovalMapper.xml
 ```
 

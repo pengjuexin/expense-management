@@ -11,6 +11,7 @@ import com.crown.expense.security.Actor;
 import com.crown.expense.security.ActorProvider;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
@@ -26,12 +27,10 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api")
 public class FinanceController {
-    private final FinanceProcess process;
-    private final ActorProvider actors;
-
-    public FinanceController(FinanceProcess process, ActorProvider actors) {
-        this.process = process; this.actors = actors;
-    }
+    @Autowired
+    private FinanceProcess process;
+    @Autowired
+    private ActorProvider actors;
 
     @GetMapping("/finance/vouchers")
     /** 执行业务处理；关键参数：request。 */

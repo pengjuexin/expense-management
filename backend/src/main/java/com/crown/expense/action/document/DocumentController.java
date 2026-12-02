@@ -8,6 +8,7 @@ import com.crown.expense.common.ApiEnvelope;
 import com.crown.expense.security.ActorProvider;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -15,13 +16,10 @@ import java.util.List;
 @RestController
 @RequestMapping("/api")
 public class DocumentController {
-    private final ActorProvider actors;
-    private final DocumentProcess process;
-
-    public DocumentController(ActorProvider actors, DocumentProcess process) {
-        this.actors = actors;
-        this.process = process;
-    }
+    @Autowired
+    private ActorProvider actors;
+    @Autowired
+    private DocumentProcess process;
 
     @GetMapping("/documents")
     /** 查询数据；关键参数：type、request。 */

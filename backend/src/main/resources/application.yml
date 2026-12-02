@@ -44,8 +44,10 @@ mybatis:
     map-underscore-to-camel-case: true
 
 logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %5p [%X{requestId}] %40.40logger{39} : %m%n"
   level:
-    com.crown.expense: INFO
+    com.crown.expense: WARN
 
 ---
 spring:
@@ -55,3 +57,7 @@ spring:
 app:
   auth:
     allow-development-headers: true
+logging:
+  level:
+    com.crown.expense: INFO
+    com.crown.expense.dao: DEBUG

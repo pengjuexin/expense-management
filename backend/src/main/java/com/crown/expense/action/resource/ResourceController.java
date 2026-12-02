@@ -8,6 +8,7 @@ import com.crown.expense.process.resource.ResourceProcess;
 import com.crown.expense.security.ActorProvider;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -16,13 +17,10 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api")
 public class ResourceController {
-    private final ResourceProcess process;
-    private final ActorProvider actors;
-
-    public ResourceController(ResourceProcess process, ActorProvider actors) {
-        this.process = process;
-        this.actors = actors;
-    }
+    @Autowired
+    private ResourceProcess process;
+    @Autowired
+    private ActorProvider actors;
 
     @GetMapping("/settings/staff")
     /** 执行业务处理；关键参数：request。 */

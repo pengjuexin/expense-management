@@ -8,6 +8,7 @@ import com.crown.expense.common.ApiEnvelope;
 import com.crown.expense.security.ActorProvider;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -16,13 +17,10 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/leases")
 public class LeaseController {
-    private final LeaseProcess process;
-    private final ActorProvider actors;
-
-    public LeaseController(LeaseProcess process, ActorProvider actors) {
-        this.process = process;
-        this.actors = actors;
-    }
+    @Autowired
+    private LeaseProcess process;
+    @Autowired
+    private ActorProvider actors;
 
     @GetMapping
     /** 查询数据；关键参数：request。 */

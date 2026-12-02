@@ -9,6 +9,7 @@ import com.crown.expense.security.Actor;
 import com.crown.expense.security.ActorProvider;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -17,13 +18,10 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api")
 public class ConfigController {
-    private final ConfigProcess process;
-    private final ActorProvider actors;
-
-    public ConfigController(ConfigProcess process, ActorProvider actors) {
-        this.process = process;
-        this.actors = actors;
-    }
+    @Autowired
+    private ConfigProcess process;
+    @Autowired
+    private ActorProvider actors;
 
     @GetMapping("/config/catalog")
     /** 执行业务处理；关键参数：request。 */
