@@ -1,4 +1,4 @@
-/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
+/** 角色与权限配置页面。 */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Button, Card, Checkbox, Dropdown, Empty, Form, Input, Menu, Modal, Radio, Space, Switch, Table, Tag, Tree, Typography, message } from 'antd';
 import { MoreOutlined, PlusOutlined, TeamOutlined } from '@ant-design/icons';

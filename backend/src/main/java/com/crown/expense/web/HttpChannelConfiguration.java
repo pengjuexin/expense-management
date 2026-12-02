@@ -1,5 +1,5 @@
 /**
- * 项目源码模块：实现文件名所示的页面、组件或基础功能。
+ * 注册 Web 拦截器等 HTTP 组件。
  */
 package com.crown.expense.web;
 

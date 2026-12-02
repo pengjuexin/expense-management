@@ -1,4 +1,4 @@
-/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
+/** 报销单列表与详情页面。 */
 import React, { useEffect, useRef, useState } from 'react';
 import { connect } from 'dva';
 import { Button, Card, Input, message, Modal, Select, Space, Table, Tag, Typography } from 'antd';

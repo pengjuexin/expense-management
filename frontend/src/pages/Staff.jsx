@@ -1,4 +1,4 @@
-/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
+/** 部门及人员管理页面。 */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Button, Card, Empty, Input, Table, Typography, message } from 'antd';
 import { ApartmentOutlined, DownOutlined, DownloadOutlined, RightOutlined, SyncOutlined } from '@ant-design/icons';

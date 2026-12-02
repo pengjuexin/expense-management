@@ -1,4 +1,4 @@
-/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
+/** 侧边导航菜单和路由路径。 */
 export const groups = [
   { key: 'apply', title: '我的申请', items: [['/', '首页'], ['/documents', '我的申请单'], ['/preapprovals', '事前审批']] },
   { key: 'approval', title: '审批中心', items: [['/approvals', '我的待办'], ['/approvals/done', '我的已办'], ['/approvals/history', '审批历史']] },

@@ -1,4 +1,4 @@
-/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
+/** 表格导入导出和工作簿生成。 */
 /** 实现此模块的界面或数据处理逻辑；关键参数：value。 */
 const escapeXml = (value) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 const encoder = new TextEncoder();

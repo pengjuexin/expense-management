@@ -1,5 +1,5 @@
 /**
- * 项目源码模块：实现文件名所示的页面、组件或基础功能。
+ * 统一 API 成功响应格式。
  */
 package com.crown.expense.common;
 

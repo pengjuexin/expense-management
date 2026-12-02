@@ -1,5 +1,5 @@
 /**
- * 项目源码模块：实现文件名所示的页面、组件或基础功能。
+ * JSON 节点转换和默认值工具。
  */
 package com.crown.expense.common;
 

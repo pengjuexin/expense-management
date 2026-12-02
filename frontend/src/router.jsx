@@ -1,4 +1,4 @@
-/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
+/** 前端 URL 路径与页面组件的路由映射。 */
 import React from 'react';
 import { ConfigProvider, Result } from 'antd';
 import zhCN from 'antd/es/locale/zh_CN';

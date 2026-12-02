@@ -1,4 +1,4 @@
--- OceanBase MySQL mode / MySQL 8 compatible schema.
+-- 数据库表结构定义。
 -- Select the target tenant/database before running this file.
 SET NAMES utf8mb4;
 -- Application JSON payloads are retained alongside indexed business columns so form schemas can evolve independently.

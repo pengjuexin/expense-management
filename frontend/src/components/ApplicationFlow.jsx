@@ -1,4 +1,4 @@
-/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
+/** 报销申请步骤和事前审批选择。 */
 import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useState } from 'react';
 import { Alert, Button, Form, Input, InputNumber, message, Modal, Select, Spin, Upload } from 'antd';
 import moment from 'moment';
@@ -546,6 +546,10 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       const paymentTotal = paymentRows.reduce((sum, row) => sum + numericValue(row.amount), 0);
       if (Math.abs(paymentTotal - effectiveApplicationAmount) > 0.01) { message.error('付款金额合计需等于申请金额'); return; }
     }
+    if (submitForApproval && selection?.other?.requirePreapproval === true && !form.getFieldValue('sourcePreapprovalId')) {
+      message.error('请选择一项关联的事前审批单');
+      return;
+    }
     setSubmitting(true);
     try {
       if (submitForApproval && invoiceCheckEnabled) {
@@ -734,7 +738,10 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     .catch((error) => { reportRequestError(error, '发票上传失败'); onError?.(error); });
 
   const schemaAmount = activeFields.find((field) => ['amount', 'totalAmount'].includes(field.key));
-  const sourceField = activeFields.find((field) => field.key === 'sourcePreapprovalId');
+  // 只有当前单据类型在配置中心开启“关联事前审批”时，报销表单才显示该字段。
+  const sourceField = selection?.other?.requirePreapproval === true
+    ? activeFields.find((field) => field.key === 'sourcePreapprovalId')
+    : null;
   useEffect(() => {
     let cancelled = false;
     /** 读取或请求数据；无输入参数。 */

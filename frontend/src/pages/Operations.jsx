@@ -1,4 +1,4 @@
-/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
+/** 运营管理页面。 */
 import React, { useEffect, useState } from 'react';
 import { Button, Card, Descriptions, Form, Input, Modal, Space, Table, Typography, message } from 'antd';
 import { reportRequestError, request } from '../services/api';

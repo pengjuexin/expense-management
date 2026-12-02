@@ -1,5 +1,5 @@
 /**
- * 请求流程编排：连接请求入口与业务服务，组织单次业务操作。
+ * 审批请求流程编排和状态流转。
  */
 package com.crown.expense.process.approval;
 

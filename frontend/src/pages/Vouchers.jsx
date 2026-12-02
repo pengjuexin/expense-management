@@ -1,4 +1,4 @@
-/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
+/** 财务凭证管理页面。 */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Descriptions, Empty, Input, Modal, Select, Space, Spin, Table, Tag, Typography, message } from 'antd';
 import { DownOutlined, UpOutlined } from '@ant-design/icons';

@@ -1,4 +1,4 @@
-/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
+/** 前端 HTTP 请求封装和错误提示。 */
 import { message } from 'antd';
 
 const API_BASE = window.FEIKONG_API_BASE || '/api';

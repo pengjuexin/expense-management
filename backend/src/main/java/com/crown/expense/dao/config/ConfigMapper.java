@@ -1,5 +1,5 @@
 /**
- * 数据访问映射：定义数据访问接口及其 SQL 映射。
+ * 配置数据访问接口，SQL 位于 XML 映射文件。
  */
 package com.crown.expense.dao.config;
 

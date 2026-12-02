@@ -1,4 +1,4 @@
-/** 项目源码模块：实现文件名所示的页面、组件或基础功能。 */
+/** 待审批列表和审批操作页面。 */
 import React, { useEffect, useRef, useState } from 'react';
 import { connect } from 'dva';
 import { Button, Card, Descriptions, Empty, Input, message, Modal, Select, Space, Spin, Table, Tag, Typography } from 'antd';

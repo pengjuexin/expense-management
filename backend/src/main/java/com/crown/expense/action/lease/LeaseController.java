@@ -1,5 +1,5 @@
 /**
- * HTTP 请求入口：接收并校验请求参数，委托流程层处理后返回结果。
+ * 租赁相关 HTTP 请求入口。
  */
 package com.crown.expense.action.lease;
 

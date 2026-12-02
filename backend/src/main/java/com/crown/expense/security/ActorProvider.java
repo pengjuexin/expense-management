@@ -1,5 +1,5 @@
 /**
- * 项目源码模块：实现文件名所示的页面、组件或基础功能。
+ * 从请求上下文读取当前操作者。
  */
 package com.crown.expense.security;
 

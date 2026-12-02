@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<!-- 数据访问映射：定义数据访问接口及其 SQL 映射。 -->
+<!-- 基础资料相关 SQL 映射。 -->
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.crown.expense.dao.resource.ResourceMapper">
   <select id="selectByType" resultType="string">
