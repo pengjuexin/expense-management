@@ -3,8 +3,9 @@
  */
 package com.crown.expense.action.approval;
 
-import com.crown.expense.process.approval.ApprovalProcess;
+import com.crown.expense.service.approval.workflow.ApprovalWorkflowService;
 import com.crown.expense.common.ApiEnvelope;
+import com.crown.expense.common.PageResult;
 import com.crown.expense.security.ActorProvider;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletRequest;
@@ -17,19 +18,23 @@ import java.util.List;
 @RequestMapping("/api/approvals")
 public class ApprovalController {
     @Autowired
-    private ApprovalProcess process;
+    private ApprovalWorkflowService approvalService;
     @Autowired
     private ActorProvider actors;
 
     @GetMapping("/{tab}")
     /** 查询数据；关键参数：tab、request。 */
-    public ApiEnvelope<List<JsonNode>> list(@PathVariable String tab, HttpServletRequest request) {
-        return ApiEnvelope.ok(process.list(tab, actors.current(request)));
+    public ApiEnvelope<?> list(@PathVariable String tab,
+                               @RequestParam(required = false) Integer pageNum,
+                               @RequestParam(required = false) Integer pageSize,
+                               HttpServletRequest request) {
+        if (pageNum == null && pageSize == null) return ApiEnvelope.ok(approvalService.list(tab, actors.current(request)));
+        return ApiEnvelope.ok(approvalService.page(tab, pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize, actors.current(request)));
     }
 
     @PostMapping("/{type}/{id}/actions")
     /** 执行业务处理；关键参数：type、id、body、request。 */
     public ApiEnvelope<JsonNode> act(@PathVariable String type, @PathVariable String id, @RequestBody JsonNode body, HttpServletRequest request) {
-        return ApiEnvelope.ok(process.act(type.toUpperCase(), id, body, actors.current(request)));
+        return ApiEnvelope.ok(approvalService.act(type.toUpperCase(), id, body, actors.current(request)));
     }
 }

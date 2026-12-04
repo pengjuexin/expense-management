@@ -4,6 +4,7 @@
 package com.crown.expense.service.approval;
 
 import com.crown.expense.security.Actor;
+import com.crown.expense.common.PageResult;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import java.util.List;
@@ -59,6 +60,7 @@ public interface ApprovalService {
 
     /** 查询数据；关键参数：tab、actor。 */
     List<JsonNode> list(String tab, Actor actor);
+    PageResult<JsonNode> page(String tab, int pageNum, int pageSize, Actor actor);
 
     /** 执行业务处理；关键参数：actor。 */
     List<JsonNode> todos(Actor actor);

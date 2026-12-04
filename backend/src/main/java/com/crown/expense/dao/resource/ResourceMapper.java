@@ -5,6 +5,7 @@ package com.crown.expense.dao.resource;
 
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import java.util.Map;
 
 import java.util.List;
 
@@ -12,6 +13,8 @@ import java.util.List;
 @Mapper
 public interface ResourceMapper {
     List<String> selectByType(@Param("type") String type, @Param("organizationId") String organizationId);
+    long countByType(@Param("type") String type, @Param("organizationId") String organizationId, @Param("keyword") String keyword, @Param("status") String status, @Param("department") String department);
+    List<String> pageByType(@Param("type") String type, @Param("organizationId") String organizationId, @Param("keyword") String keyword, @Param("status") String status, @Param("department") String department, @Param("limit") int limit, @Param("offset") long offset);
     List<String> selectByParent(@Param("type") String type, @Param("parentId") String parentId, @Param("organizationId") String organizationId);
     List<String> selectOne(@Param("type") String type, @Param("id") String id, @Param("organizationId") String organizationId);
     int upsert(@Param("type") String type, @Param("id") String id, @Param("organizationId") String organizationId,

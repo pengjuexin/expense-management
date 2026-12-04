@@ -3,6 +3,8 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.crown.expense.dao.finance.FinanceMapper">
   <select id="vouchers" resultType="map">SELECT voucher_id AS voucherId,push_status AS pushStatus,voucher_json AS voucherJson,pushed_at AS pushedAt FROM feikong_voucher WHERE organization_id=#{organizationId} ORDER BY created_at DESC</select>
+  <select id="countVouchers" resultType="long">SELECT COUNT(*) FROM feikong_voucher WHERE organization_id=#{organizationId}</select>
+  <select id="pageVouchers" resultType="map">SELECT voucher_id AS voucherId,push_status AS pushStatus,voucher_json AS voucherJson,pushed_at AS pushedAt FROM feikong_voucher WHERE organization_id=#{organizationId} ORDER BY created_at DESC LIMIT #{limit} OFFSET #{offset}</select>
   <select id="voucherForDocument" resultType="string">SELECT voucher_json FROM feikong_voucher WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId}</select>
   <select id="voucherByIdOrNumber" resultType="map">SELECT voucher_id AS voucherId,push_status AS pushStatus,voucher_json AS voucherJson FROM feikong_voucher WHERE organization_id=#{organizationId} AND (voucher_id=#{id} OR document_no=#{id}) LIMIT 1</select>
   <update id="markVoucherPushed">UPDATE feikong_voucher SET push_status='PUSHED',push_response_json=#{response},pushed_at=CURRENT_TIMESTAMP(3) WHERE voucher_id=#{id}</update>

@@ -130,7 +130,7 @@ export default function Rules() {
         const forms = flattenConfigForms(tree || []); setSelectedId(forms[0]?.id || tree?.[0]?.id || '');
         loaded.current = true;
       })
-      .catch((failure) => { if (active) reportRequestError(failure, '配置中心数据加载失败'); })
+      .catch((failure) => { if (active) reportRequestError(failure, '业务管理数据加载失败'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; clearTimeout(saveTimer.current); };
   }, []);
@@ -359,7 +359,7 @@ export default function Rules() {
   };
 
   return <>
-    <div className="page-heading config-page-heading"><Typography.Title level={3}>配置中心</Typography.Title></div>
+    <div className="page-heading config-page-heading"><Typography.Title level={3}>业务管理</Typography.Title></div>
     <div className="config-center-layout">
       <Card className="config-tree-card" title={<span className="config-tree-card-title"><FileTextOutlined /> 菜单与表单</span>} loading={loading}>
         <Input.Search className="config-tree-search" placeholder="搜索菜单或表单" allowClear value={search} onChange={(event) => setSearch(event.target.value)} />

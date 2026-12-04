@@ -5,6 +5,7 @@ package com.crown.expense.service.resource.impl;
 
 import com.crown.expense.dao.resource.ResourceMapper;
 import com.crown.expense.common.Jsons;
+import com.crown.expense.common.PageResult;
 import com.crown.expense.security.Actor;
 import com.crown.expense.service.resource.ResourceService;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -29,6 +30,17 @@ public class ResourceServiceImpl implements ResourceService {
     @Override
     public List<JsonNode> list(String type, Actor actor) {
         return mapper.selectByType(type, actor.organizationId()).stream().map(jsons::parse).toList();
+    }
+
+    /** 按页读取指定类型的基础资料。 */
+    @Override
+    public PageResult<JsonNode> page(String type, int pageNum, int pageSize, String keyword, String status, String department, Actor actor) {
+        int safePage = Math.max(1, pageNum);
+        int safeSize = Math.min(100, Math.max(1, pageSize));
+        long total = mapper.countByType(type, actor.organizationId(), keyword, status, department);
+        long offset = (long) (safePage - 1) * safeSize;
+        List<JsonNode> rows = mapper.pageByType(type, actor.organizationId(), keyword, status, department, safeSize, offset).stream().map(jsons::parse).toList();
+        return new PageResult<>(safePage, safeSize, total, rows);
     }
 
     /** 查询数据；关键参数：type、parentId、actor。 */

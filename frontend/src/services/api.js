@@ -43,7 +43,7 @@ export const api = {
     return request('/documents?' + query.toString());
   },
   listProjectLedger: () => request('/project-ledger'),
-  listLeases: () => request('/leases'),
+  listLeases: (params = {}) => request('/leases?' + new URLSearchParams(params).toString()),
   getLease: (id) => request('/leases/' + encodeURIComponent(id)),
   createLeaseRenewal: (id, payload) => request('/leases/' + encodeURIComponent(id) + '/renewals', {
     method: 'POST', body: JSON.stringify(payload),
@@ -51,7 +51,7 @@ export const api = {
   createLeaseInvoiceProcess: (id, payload) => request('/leases/' + encodeURIComponent(id) + '/invoice-processes', {
     method: 'POST', body: JSON.stringify(payload),
   }),
-  listFinanceVouchers: () => request('/finance/vouchers'),
+  listFinanceVouchers: (params = {}) => request('/finance/vouchers?' + new URLSearchParams(params).toString()),
   pushFinanceVoucher: (id) => request('/finance/vouchers/' + encodeURIComponent(id) + '/actions', {
     method: 'POST', body: JSON.stringify({ action: 'push' }),
   }),
@@ -95,10 +95,10 @@ export const api = {
   deleteAccountDepartment: (accountId, departmentId) => request('/settings/accounts/' + encodeURIComponent(accountId) + '/departments/' + encodeURIComponent(departmentId), { method: 'DELETE' }),
   listOrganizationTree: () => request('/settings/organization-tree'),
   syncOrganizationTree: () => request('/settings/organization-tree/sync', { method: 'POST' }),
-  listSuppliers: () => request('/settings/suppliers'),
+  listSuppliers: (params = {}) => request('/settings/suppliers?' + new URLSearchParams(params).toString()),
   saveSupplier: (id, data) => request(id ? '/settings/suppliers/' + encodeURIComponent(id) : '/settings/suppliers', { method: id ? 'PUT' : 'POST', body: JSON.stringify(data) }),
   deleteSupplier: (id) => request('/settings/suppliers/' + encodeURIComponent(id), { method: 'DELETE' }),
-  listManagedProjects: () => request('/settings/projects'),
+  listManagedProjects: (params = {}) => request('/settings/projects?' + new URLSearchParams(params).toString()),
   saveManagedProject: (id, data) => request(id ? '/settings/projects/' + encodeURIComponent(id) : '/settings/projects', { method: id ? 'PUT' : 'POST', body: JSON.stringify(data) }),
   deleteManagedProject: (id) => request('/settings/projects/' + encodeURIComponent(id), { method: 'DELETE' }),
   listDepartments: () => request('/directory/departments'),
@@ -120,7 +120,11 @@ export const api = {
   requestPreapprovalChange: (type, id, payload) =>
     request('/documents/' + type + '/' + id + '/changes', { method: 'POST', body: JSON.stringify(payload) }),
   listTodos: () => request('/approvals/todo'),
-  listApprovalRecords: (tab) => request('/approvals/' + ({ todo: 'todo', done: 'done', history: 'history' }[tab] || 'todo')),
+  listApprovalRecords: (tab, params = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => value != null && query.set(key, value));
+    return request('/approvals/' + ({ todo: 'todo', done: 'done', history: 'history' }[tab] || 'todo') + (query.size ? '?' + query.toString() : ''));
+  },
   actApproval: (type, id, payload) =>
     request('/approvals/' + type + '/' + id + '/actions', { method: 'POST', body: JSON.stringify(payload) }),
   getVoucherPreview: (type, id) => {

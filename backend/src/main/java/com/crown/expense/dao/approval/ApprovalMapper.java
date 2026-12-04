@@ -36,7 +36,11 @@ public interface ApprovalMapper {
                   @Param("actorName") String actorName, @Param("actionCode") String actionCode,
                   @Param("actionLabel") String actionLabel, @Param("opinion") String opinion);
     List<Map<String, Object>> todoRows(@Param("userId") String userId, @Param("organizationId") String organizationId);
+    long countTodoRows(@Param("userId") String userId, @Param("organizationId") String organizationId);
+    List<Map<String, Object>> pageTodoRows(@Param("userId") String userId, @Param("organizationId") String organizationId, @Param("limit") int limit, @Param("offset") long offset);
     List<Map<String, Object>> doneRows(@Param("userId") String userId, @Param("organizationId") String organizationId);
+    long countDoneRows(@Param("userId") String userId, @Param("organizationId") String organizationId);
+    List<Map<String, Object>> pageDoneRows(@Param("userId") String userId, @Param("organizationId") String organizationId, @Param("limit") int limit, @Param("offset") long offset);
     Map<String, Object> findTask(@Param("taskId") String taskId, @Param("type") String type,
                                 @Param("documentId") String documentId, @Param("organizationId") String organizationId);
     List<Map<String, Object>> historyRows(@Param("organizationId") String organizationId, @Param("type") String type, @Param("documentId") String documentId);

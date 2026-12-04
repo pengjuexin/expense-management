@@ -5,12 +5,14 @@ package com.crown.expense.service.resource;
 
 import com.crown.expense.security.Actor;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.crown.expense.common.PageResult;
 
 import java.util.List;
 
 public interface ResourceService {
     /** 查询数据；关键参数：type、actor。 */
     List<JsonNode> list(String type, Actor actor);
+    PageResult<JsonNode> page(String type, int pageNum, int pageSize, String keyword, String status, String department, Actor actor);
 
     /** 查询数据；关键参数：type、parentId、actor。 */
     List<JsonNode> listByParent(String type, String parentId, Actor actor);

@@ -1,7 +1,7 @@
 /**
  * 审批请求流程编排和状态流转。
  */
-package com.crown.expense.process.approval;
+package com.crown.expense.service.approval.workflow;
 
 import com.crown.expense.service.approval.ApprovalService;
 import com.crown.expense.common.ApiException;
@@ -29,8 +29,8 @@ import java.util.UUID;
 
 /** Coordinates approval workflow transactions across the approval, document, and finance domains. */
 @Service
-public class ApprovalProcess {
-    private static final Logger log = LoggerFactory.getLogger(ApprovalProcess.class);
+public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
+    private static final Logger log = LoggerFactory.getLogger(ApprovalWorkflowServiceImpl.class);
     private final ApprovalService queries;
     private final Jsons jsons;
     private final ConfigService configs;
@@ -39,7 +39,7 @@ public class ApprovalProcess {
     private final FinanceService finance;
     private final boolean developmentHeaders;
 
-    public ApprovalProcess(ApprovalService queries, Jsons jsons, ConfigService configs,
+    public ApprovalWorkflowServiceImpl(ApprovalService queries, Jsons jsons, ConfigService configs,
                            DocumentService documents, ResourceService resources, FinanceService finance,
                            @Value("${app.auth.allow-development-headers:false}") boolean developmentHeaders) {
         this.queries = queries;
@@ -53,6 +53,9 @@ public class ApprovalProcess {
 
     /** 查询数据；关键参数：tab、actor。 */
     public List<JsonNode> list(String tab, Actor actor) { return queries.list(tab, actor); }
+    public com.crown.expense.common.PageResult<JsonNode> page(String tab, int pageNum, int pageSize, Actor actor) {
+        return queries.page(tab, pageNum, pageSize, actor);
+    }
     /** 执行业务处理；关键参数：type、id、actor。 */
     public List<JsonNode> history(String type, String id, Actor actor) { return queries.history(type, id, actor); }
     @Transactional

@@ -1,10 +1,11 @@
 /**
  * 基础资料请求流程编排。
  */
-package com.crown.expense.process.resource;
+package com.crown.expense.service.resource.management;
 
 import com.crown.expense.common.ApiException;
 import com.crown.expense.common.Jsons;
+import com.crown.expense.common.PageResult;
 import com.crown.expense.service.resource.ResourceService;
 import com.crown.expense.security.Actor;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -19,17 +20,18 @@ import java.util.UUID;
 
 /** Coordinates resource-management use cases that span resource records. */
 @Service
-public class ResourceProcess {
+public class ResourceManagementServiceImpl implements ResourceManagementService {
     private final ResourceService store;
     private final Jsons jsons;
 
-    public ResourceProcess(ResourceService store, Jsons jsons) {
+    public ResourceManagementServiceImpl(ResourceService store, Jsons jsons) {
         this.store = store;
         this.jsons = jsons;
     }
 
     /** 查询数据；关键参数：type、actor。 */
     public List<JsonNode> list(String type, Actor actor) { return store.list(type, actor); }
+    public PageResult<JsonNode> page(String type, int pageNum, int pageSize, String keyword, String status, String department, Actor actor) { return store.page(type, pageNum, pageSize, keyword, status, department, actor); }
     /** 查询数据；关键参数：type、id、actor。 */
     public JsonNode get(String type, String id, Actor actor) { return store.get(type, id, actor); }
     /** 删除数据；关键参数：type、id、actor。 */
@@ -61,6 +63,17 @@ public class ResourceProcess {
             roles.add(row);
         }
         return roles;
+    }
+
+    public PageResult<JsonNode> pageRoles(int pageNum, int pageSize, String keyword, String status, Actor actor) {
+        PageResult<JsonNode> page = store.page("role", pageNum, pageSize, keyword, status, null, actor);
+        List<JsonNode> roles = new ArrayList<>();
+        for (JsonNode role : page.records()) {
+            ObjectNode row = jsons.object(role);
+            row.set("members", jsons.mapper().valueToTree(members(row.path("id").asText(), actor)));
+            roles.add(row);
+        }
+        return new PageResult<>(page.pageNum(), page.pageSize(), page.total(), roles);
     }
 
     /** 执行业务处理；关键参数：roleId、actor。 */

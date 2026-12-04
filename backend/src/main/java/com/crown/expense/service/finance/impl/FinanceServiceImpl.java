@@ -6,6 +6,7 @@ package com.crown.expense.service.finance.impl;
 import com.crown.expense.dao.finance.FinanceMapper;
 import com.crown.expense.integration.finance.U9VoucherGateway;
 import com.crown.expense.common.ApiException;
+import com.crown.expense.common.PageResult;
 import com.crown.expense.common.Jsons;
 import com.crown.expense.service.document.DocumentService;
 import com.crown.expense.service.finance.FinanceService;
@@ -52,6 +53,24 @@ public class FinanceServiceImpl implements FinanceService {
                     if (pushedAt != null) row.put("pushTime", pushedAt.toString().replace('T', ' '));
                     return (JsonNode) row;
                 }).toList();
+    }
+
+    /** 按页读取凭证列表。 */
+    @Override
+    public PageResult<JsonNode> pageVouchers(int pageNum, int pageSize, Actor actor) {
+        int safePage = Math.max(1, pageNum);
+        int safeSize = Math.min(100, Math.max(1, pageSize));
+        long total = mapper.countVouchers(actor.organizationId());
+        long offset = (long) (safePage - 1) * safeSize;
+        List<JsonNode> rows = mapper.pageVouchers(actor.organizationId(), safeSize, offset).stream().map(record -> {
+            ObjectNode row = jsons.object(jsons.parse((String) record.get("voucherJson")));
+            String pushStatus = (String) record.get("pushStatus");
+            row.put("id", (String) record.get("voucherId")); row.put("status", statusLabel(pushStatus)); row.put("pushStatus", pushStatus);
+            Object pushedAt = record.get("pushedAt");
+            if (pushedAt != null) row.put("pushTime", pushedAt.toString().replace('T', ' '));
+            return (JsonNode) row;
+        }).toList();
+        return new PageResult<>(safePage, safeSize, total, rows);
     }
 
     /** 执行业务处理；关键参数：type、id、actor。 */

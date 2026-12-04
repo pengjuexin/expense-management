@@ -35,6 +35,15 @@
     SELECT * FROM v_doc_index WHERE organization_id=#{organizationId} AND applicant_id=#{applicantId}
     <if test="type != null and type != ''">AND document_type=#{type}</if> ORDER BY created_at DESC
   </select>
+  <select id="countDocuments" resultType="long">
+    SELECT COUNT(*) FROM v_doc_index WHERE organization_id=#{organizationId} AND applicant_id=#{applicantId}
+    <if test="type != null and type != ''">AND document_type=#{type}</if>
+  </select>
+  <select id="pageDocuments" resultType="map">
+    SELECT * FROM v_doc_index WHERE organization_id=#{organizationId} AND applicant_id=#{applicantId}
+    <if test="type != null and type != ''">AND document_type=#{type}</if>
+    ORDER BY created_at DESC LIMIT #{limit} OFFSET #{offset}
+  </select>
   <select id="allByType" resultType="map">SELECT * FROM ${table} WHERE organization_id=#{organizationId} AND deleted=0 ORDER BY created_at DESC</select>
   <select id="findById" resultType="map">SELECT * FROM ${table} WHERE document_id=#{id} AND deleted=0</select>
   <select id="findByDocumentNo" resultType="map">SELECT * FROM ${table} WHERE document_no=#{documentNo} AND organization_id=#{organizationId} AND deleted=0</select>

@@ -6,6 +6,7 @@ package com.crown.expense.service.document.impl;
 import com.crown.expense.dao.document.DocumentMapper;
 import com.crown.expense.common.ApiException;
 import com.crown.expense.common.Jsons;
+import com.crown.expense.common.PageResult;
 import com.crown.expense.service.config.ConfigService;
 import com.crown.expense.security.Actor;
 import com.crown.expense.service.document.DocumentService;
@@ -62,6 +63,20 @@ public class DocumentServiceImpl implements DocumentService {
         String normalizedType = type == null || type.isBlank() ? null : type.toUpperCase();
         if (normalizedType != null) table(normalizedType);
         return mapper.listDocuments(actor.organizationId(), actor.id(), normalizedType).stream().map(this::row).toList();
+    }
+
+    /** 按页查询当前用户的单据；页码从 1 开始，每页最多 100 条。 */
+    @Override
+    public PageResult<JsonNode> page(int pageNum, int pageSize, String type, Actor actor) {
+        int safePageNum = Math.max(1, pageNum);
+        int safePageSize = Math.min(100, Math.max(1, pageSize));
+        String normalizedType = type == null || type.isBlank() ? null : type.toUpperCase();
+        if (normalizedType != null) table(normalizedType);
+        long total = mapper.countDocuments(actor.organizationId(), actor.id(), normalizedType);
+        long offset = (long) (safePageNum - 1) * safePageSize;
+        List<JsonNode> rows = mapper.pageDocuments(actor.organizationId(), actor.id(), normalizedType, safePageSize, offset)
+                .stream().map(this::row).toList();
+        return new PageResult<>(safePageNum, safePageSize, total, rows);
     }
 
     /** 执行业务处理；关键参数：type、actor。 */

@@ -1,10 +1,11 @@
 /**
  * 报销单请求流程编排和事务边界。
  */
-package com.crown.expense.process.document;
+package com.crown.expense.service.document.workflow;
 
 import com.crown.expense.service.document.DocumentService;
-import com.crown.expense.process.approval.ApprovalProcess;
+import com.crown.expense.common.PageResult;
+import com.crown.expense.service.approval.workflow.ApprovalWorkflowService;
 import com.crown.expense.service.finance.FinanceService;
 import com.crown.expense.security.Actor;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -13,12 +14,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Coordinates transactional document workflows across business services. */
 @Service
-public class DocumentProcess {
+public class DocumentWorkflowServiceImpl implements DocumentWorkflowService {
     private final DocumentService documents;
-    private final ApprovalProcess approvals;
+    private final ApprovalWorkflowService approvals;
     private final FinanceService finance;
 
-    public DocumentProcess(DocumentService documents, ApprovalProcess approvals, FinanceService finance) {
+    public DocumentWorkflowServiceImpl(DocumentService documents, ApprovalWorkflowService approvals, FinanceService finance) {
         this.documents = documents;
         this.approvals = approvals;
         this.finance = finance;
@@ -26,6 +27,10 @@ public class DocumentProcess {
 
     /** 查询数据；关键参数：type、actor。 */
     public java.util.List<JsonNode> list(String type, Actor actor) { return documents.list(type, actor); }
+
+    public PageResult<JsonNode> page(int pageNum, int pageSize, String type, Actor actor) {
+        return documents.page(pageNum, pageSize, type, actor);
+    }
 
     /** 执行业务处理；关键参数：actor。 */
     public java.util.List<JsonNode> preapprovalOptions(Actor actor) { return documents.preapprovalOptions(actor); }

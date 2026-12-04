@@ -1,10 +1,11 @@
 /** 项目资料维护页面。 */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Button, Card, Empty, Form, Input, Modal, Select, Space, Table, Tag, Typography, message } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
+import { DownloadOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import moment from 'moment';
 import { api, reportRequestError } from '../services/api';
 import DateField from '../components/DateField';
+import { readExcelRows, downloadExcel } from '../services/spreadsheets';
 
 const PROJECT_STATUSES = ['启用', '停用'];
 const statusColor = { 启用: 'green', 停用: 'default' };
@@ -13,18 +14,44 @@ const projectStatus = (value) => ['停用', '已暂停', '已完成'].includes(v
 
 export default function ProjectManagement() {
   const [rows, setRows] = useState([]);
+  const [page, setPage] = useState({ pageNum: 1, pageSize: 10, total: 0 });
   const [departmentOptions, setDepartmentOptions] = useState([]);
   const [dialog, setDialog] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [form] = Form.useForm();
+  const [query, setQuery] = useState({ keyword: '', department: '', status: '' });
+  const [appliedQuery, setAppliedQuery] = useState({ keyword: '', department: '', status: '' });
+
+  const importFile = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setBusy(true);
+    try {
+      const table = await readExcelRows(file);
+      if (table.length < 2) throw new Error('导入文件没有可导入的数据行');
+      const headers = table[0].map((value) => String(value).trim().toLowerCase());
+      const aliases = { code: ['项目编码', '编码', 'code'], name: ['项目名称', '名称', 'name'], dept: ['所属部门', '部门', 'dept'], owner: ['项目负责人', '负责人', 'owner'], start: ['开始日期', 'start'], end: ['结束日期', 'end'], status: ['状态', 'status'] };
+      const imported = table.slice(1).map((row) => Object.fromEntries(Object.entries(aliases).map(([key, names]) => {
+        const index = headers.findIndex((header) => names.some((name) => header === name.toLowerCase()));
+        return [key, index < 0 ? '' : String(row[index] || '').trim()];
+      }))).filter((row) => row.code && row.name);
+      if (!imported.length) throw new Error('找不到有效数据，请检查项目编码和名称列');
+      for (const row of imported) await api.saveManagedProject(null, { ...row, status: row.status || '启用' });
+      message.success(`成功导入 ${imported.length} 条项目`);
+      await load(1);
+    } catch (failure) { reportRequestError(failure, '项目导入失败'); }
+    finally { setBusy(false); }
+  };
 
   /** 读取或请求数据；无输入参数。 */
-  const load = async () => {
+  const load = async (pageNum = page.pageNum, pageSize = page.pageSize, filters = appliedQuery) => {
     setLoading(true);
     try {
-      const [projects, departments] = await Promise.all([api.listManagedProjects(), api.listDepartments()]);
-      const projectRows = projects || [];
+      const [result, departments] = await Promise.all([api.listManagedProjects({ pageNum, pageSize, ...filters }), api.listDepartments()]);
+      const projectRows = result?.records || [];
+      setPage({ pageNum: result?.pageNum || pageNum, pageSize: result?.pageSize || pageSize, total: result?.total || 0 });
       setRows(projectRows);
       setDepartmentOptions([...new Set([...(departments || []).map((item) => item.name), ...projectRows.map((item) => item.dept)].filter(Boolean))]);
     } catch (failure) { reportRequestError(failure, '项目列表加载失败'); }
@@ -127,11 +154,23 @@ export default function ProjectManagement() {
   return <>
     <div className="page-heading config-page-heading">
       <Typography.Title level={3}>项目管理</Typography.Title>
-      <Button type="primary" icon={<PlusOutlined />} onClick={() => openForm()}>新增项目</Button>
+      <Space>
+        <Button icon={<DownloadOutlined />} onClick={() => downloadExcel('项目导入模板.xlsx', [['项目编码', '项目名称', '所属部门', '项目负责人', '开始日期', '结束日期', '状态']])}>下载模板</Button>
+        <Button icon={<UploadOutlined />} onClick={() => document.getElementById('project-import-file')?.click()}>批量导入</Button>
+        <input id="project-import-file" type="file" accept=".xlsx,.xls,.csv,.txt" hidden onChange={importFile} />
+        <Button type="primary" icon={<PlusOutlined />} onClick={() => openForm()}>新增项目</Button>
+      </Space>
     </div>
+    <Card className="document-filter-card" bordered={false}>
+      <Space wrap><Input allowClear placeholder="按编码、名称或负责人查询" value={query.keyword} onChange={(event) => setQuery((current) => ({ ...current, keyword: event.target.value }))} style={{ width: 280 }} />
+        <Select allowClear placeholder="所属部门" value={query.department || undefined} onChange={(department) => setQuery((current) => ({ ...current, department: department || '' }))} options={departmentSelectOptions} style={{ width: 180 }} />
+        <Select allowClear placeholder="项目状态" value={query.status || undefined} onChange={(status) => setQuery((current) => ({ ...current, status: status || '' }))} options={PROJECT_STATUSES.map((value) => ({ value, label: value }))} style={{ width: 140 }} />
+        <Button type="primary" onClick={() => { setAppliedQuery(query); load(1, page.pageSize, query); }}>查询</Button>
+        <Button onClick={() => { const empty = { keyword: '', department: '', status: '' }; setQuery(empty); setAppliedQuery(empty); load(1, page.pageSize, empty); }}>重置</Button></Space>
+    </Card>
     <Card className="catalog-management-card" bodyStyle={{ padding: 0 }}>
       <Table rowKey="id" columns={columns} dataSource={rows} loading={loading || busy}
-        pagination={{ pageSize: 10, showTotal: (total) => '共 ' + total + ' 条' }} scroll={{ x: 1105 }}
+        pagination={{ current: page.pageNum, pageSize: page.pageSize, total: page.total, showTotal: (count) => '共 ' + count + ' 条', onChange: (pageNum, pageSize) => load(pageNum, pageSize) }} scroll={{ x: 1105 }}
         locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无项目" /> }} />
     </Card>
 

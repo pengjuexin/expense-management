@@ -4,6 +4,7 @@
 package com.crown.expense.service.document;
 
 import com.crown.expense.security.Actor;
+import com.crown.expense.common.PageResult;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import java.util.List;
@@ -14,6 +15,8 @@ public interface DocumentService {
 
     /** 查询数据；关键参数：type、actor。 */
     List<JsonNode> list(String type, Actor actor);
+
+    PageResult<JsonNode> page(int pageNum, int pageSize, String type, Actor actor);
 
     /** 执行业务处理；关键参数：type、actor。 */
     List<JsonNode> allByType(String type, Actor actor);

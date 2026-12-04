@@ -3,7 +3,7 @@
  */
 package com.crown.expense.action.config;
 
-import com.crown.expense.process.config.ConfigProcess;
+import com.crown.expense.service.config.ConfigService;
 import com.crown.expense.common.ApiEnvelope;
 import com.crown.expense.security.Actor;
 import com.crown.expense.security.ActorProvider;
@@ -19,86 +19,86 @@ import java.util.Map;
 @RequestMapping("/api")
 public class ConfigController {
     @Autowired
-    private ConfigProcess process;
+    private ConfigService configService;
     @Autowired
     private ActorProvider actors;
 
     @GetMapping("/config/catalog")
     /** 执行业务处理；关键参数：request。 */
-    public ApiEnvelope<JsonNode> catalog(HttpServletRequest request) { actors.current(request); return ApiEnvelope.ok(process.catalog(false)); }
+    public ApiEnvelope<JsonNode> catalog(HttpServletRequest request) { actors.current(request); return ApiEnvelope.ok(configService.catalog(false)); }
 
     @GetMapping("/config/catalog/active")
     /** 执行业务处理；关键参数：request。 */
-    public ApiEnvelope<JsonNode> activeCatalog(HttpServletRequest request) { actors.current(request); return ApiEnvelope.ok(process.catalog(true)); }
+    public ApiEnvelope<JsonNode> activeCatalog(HttpServletRequest request) { actors.current(request); return ApiEnvelope.ok(configService.catalog(true)); }
 
     @PutMapping("/config/catalog")
     /** 创建或保存数据；关键参数：body、request。 */
     public ApiEnvelope<JsonNode> saveCatalog(@RequestBody JsonNode body, HttpServletRequest request) {
-        return ApiEnvelope.ok(process.saveCatalog(body, actors.current(request)));
+        return ApiEnvelope.ok(configService.saveCatalog(body, actors.current(request)));
     }
 
     @PostMapping("/admin/config/catalog/publish")
     /** 执行业务处理；关键参数：request。 */
     public ApiEnvelope<Map<String, Long>> activateCatalog(HttpServletRequest request) {
         Actor actor = actors.current(request);
-        return ApiEnvelope.ok(Map.of("versionId", process.activateCatalog(actor)));
+        return ApiEnvelope.ok(Map.of("versionId", configService.activateCatalog(actor)));
     }
 
     @GetMapping("/config/defaults/subjects")
     /** 执行业务处理；关键参数：request。 */
     public ApiEnvelope<JsonNode> accountSubjects(HttpServletRequest request) {
-        actors.current(request); return ApiEnvelope.ok(process.accountSubjects());
+        actors.current(request); return ApiEnvelope.ok(configService.accountSubjects());
     }
 
     @GetMapping("/config/templates")
     /** 执行业务处理；关键参数：request。 */
-    public ApiEnvelope<List<JsonNode>> templates(HttpServletRequest request) { actors.current(request); return ApiEnvelope.ok(process.templates()); }
+    public ApiEnvelope<List<JsonNode>> templates(HttpServletRequest request) { actors.current(request); return ApiEnvelope.ok(configService.templates()); }
 
     @PutMapping("/config/templates")
     /** 创建或保存数据；关键参数：body、request。 */
     public ApiEnvelope<Void> saveTemplates(@RequestBody JsonNode body, HttpServletRequest request) {
-        process.saveTemplates(body, actors.current(request)); return ApiEnvelope.ok(null);
+        configService.saveTemplates(body, actors.current(request)); return ApiEnvelope.ok(null);
     }
 
     @GetMapping("/config/forms/{key}/active")
     /** 执行业务处理；关键参数：key、request。 */
     public ApiEnvelope<JsonNode> activeForm(@PathVariable String key, HttpServletRequest request) {
-        actors.current(request); return ApiEnvelope.ok(process.form(key, null));
+        actors.current(request); return ApiEnvelope.ok(configService.form(key, null));
     }
 
     @GetMapping("/config/forms/{key}/own")
     /** 执行业务处理；关键参数：key、request。 */
     public ApiEnvelope<JsonNode> ownForm(@PathVariable String key, HttpServletRequest request) {
-        actors.current(request); return ApiEnvelope.ok(process.ownForm(key));
+        actors.current(request); return ApiEnvelope.ok(configService.ownForm(key));
     }
 
     @GetMapping("/config/forms/{key}/versions/{versionId}")
     /** 执行业务处理；关键参数：key、versionId、request。 */
     public ApiEnvelope<JsonNode> formVersion(@PathVariable String key, @PathVariable Long versionId, HttpServletRequest request) {
-        actors.current(request); return ApiEnvelope.ok(process.form(key, versionId));
+        actors.current(request); return ApiEnvelope.ok(configService.form(key, versionId));
     }
 
     @GetMapping("/config/flows/{key}/active")
     /** 执行业务处理；关键参数：key、request。 */
     public ApiEnvelope<JsonNode> activeFlow(@PathVariable String key, HttpServletRequest request) {
-        actors.current(request); return ApiEnvelope.ok(process.flow(key));
+        actors.current(request); return ApiEnvelope.ok(configService.flow(key));
     }
 
     @GetMapping("/config/flows/{key}/own")
     /** 执行业务处理；关键参数：key、request。 */
     public ApiEnvelope<JsonNode> ownFlow(@PathVariable String key, HttpServletRequest request) {
-        actors.current(request); return ApiEnvelope.ok(process.ownFlow(key));
+        actors.current(request); return ApiEnvelope.ok(configService.ownFlow(key));
     }
 
     @PostMapping("/admin/config/forms/{key}/publish")
     /** 执行业务处理；关键参数：key、body、request。 */
     public ApiEnvelope<Map<String, Long>> publishForm(@PathVariable String key, @RequestBody JsonNode body, HttpServletRequest request) {
-        return ApiEnvelope.ok(Map.of("versionId", process.publish("form", key, body, actors.current(request))));
+        return ApiEnvelope.ok(Map.of("versionId", configService.publish("form", key, body, actors.current(request))));
     }
 
     @PostMapping("/admin/config/flows/{key}/publish")
     /** 执行业务处理；关键参数：key、body、request。 */
     public ApiEnvelope<Map<String, Long>> publishFlow(@PathVariable String key, @RequestBody JsonNode body, HttpServletRequest request) {
-        return ApiEnvelope.ok(Map.of("versionId", process.publish("flow", key, body, actors.current(request))));
+        return ApiEnvelope.ok(Map.of("versionId", configService.publish("flow", key, body, actors.current(request))));
     }
 }

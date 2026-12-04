@@ -1,8 +1,9 @@
 /** 供应商管理页面。 */
 import React, { useEffect, useState } from 'react';
 import { Button, Card, Empty, Form, Input, Modal, Select, Space, Table, Tag, Typography, message } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
+import { DownloadOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import { api, reportRequestError } from '../services/api';
+import { readExcelRows, downloadExcel } from '../services/spreadsheets';
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：value。 */
 function maskPhone(value) {
@@ -18,15 +19,47 @@ function maskAccount(value) {
 
 export default function Suppliers() {
   const [rows, setRows] = useState([]);
+  const [page, setPage] = useState({ pageNum: 1, pageSize: 10, total: 0 });
   const [dialog, setDialog] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [form] = Form.useForm();
+  const [query, setQuery] = useState({ keyword: '', status: '' });
+  const [appliedQuery, setAppliedQuery] = useState({ keyword: '', status: '' });
+
+  const importFile = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setBusy(true);
+    try {
+      const table = await readExcelRows(file);
+      if (table.length < 2) throw new Error('导入文件没有可导入的数据行');
+      const headers = table[0].map((value) => String(value).trim().toLowerCase());
+      const fieldIndexes = {
+        code: ['供应商编码', '编码', 'code'], name: ['供应商名称', '名称', 'name'], tax: ['纳税人识别号', '税号', 'tax'],
+        bank: ['开户行', 'bank'], acct: ['银行账号', '账号', 'acct'], contact: ['联系人', 'contact'], phone: ['联系电话', '手机号', 'phone'], status: ['状态', 'status'],
+      };
+      const imported = table.slice(1).map((row) => Object.fromEntries(Object.entries(fieldIndexes).map(([key, aliases]) => {
+        const index = headers.findIndex((header) => aliases.some((alias) => header === alias.toLowerCase()));
+        return [key, index < 0 ? '' : String(row[index] || '').trim()];
+      }))).filter((row) => row.code && row.name);
+      if (!imported.length) throw new Error('找不到有效数据，请检查供应商编码和名称列');
+      for (const row of imported) await api.saveSupplier(null, { ...row, status: row.status || '启用' });
+      message.success(`成功导入 ${imported.length} 条供应商`);
+      await load(1);
+    } catch (failure) { reportRequestError(failure, '供应商导入失败'); }
+    finally { setBusy(false); }
+  };
 
   /** 读取或请求数据；无输入参数。 */
-  const load = async () => {
+  const load = async (pageNum = page.pageNum, pageSize = page.pageSize, filters = appliedQuery) => {
     setLoading(true);
-    try { setRows(await api.listSuppliers() || []); }
+    try {
+      const result = await api.listSuppliers({ pageNum, pageSize, ...filters });
+      setRows(result?.records || []);
+      setPage({ pageNum: result?.pageNum || pageNum, pageSize: result?.pageSize || pageSize, total: result?.total || 0 });
+    }
     catch (failure) { reportRequestError(failure, '供应商列表加载失败'); }
     finally { setLoading(false); }
   };
@@ -110,11 +143,22 @@ export default function Suppliers() {
   return <>
     <div className="page-heading config-page-heading">
       <Typography.Title level={3}>供应商管理</Typography.Title>
-      <Button type="primary" icon={<PlusOutlined />} onClick={() => openForm()}>新增供应商</Button>
+      <Space>
+        <Button icon={<DownloadOutlined />} onClick={() => downloadExcel('供应商导入模板.xlsx', [['供应商编码', '供应商名称', '纳税人识别号', '开户行', '银行账号', '联系人', '联系电话', '状态']])}>下载模板</Button>
+        <Button icon={<UploadOutlined />} onClick={() => document.getElementById('supplier-import-file')?.click()}>批量导入</Button>
+        <input id="supplier-import-file" type="file" accept=".xlsx,.xls,.csv,.txt" hidden onChange={importFile} />
+        <Button type="primary" icon={<PlusOutlined />} onClick={() => openForm()}>新增供应商</Button>
+      </Space>
     </div>
+    <Card className="document-filter-card" bordered={false}>
+      <Space wrap><Input allowClear placeholder="按编码、名称、税号或联系人查询" value={query.keyword} onChange={(event) => setQuery((current) => ({ ...current, keyword: event.target.value }))} style={{ width: 300 }} />
+        <Select allowClear placeholder="供应商状态" value={query.status || undefined} onChange={(status) => setQuery((current) => ({ ...current, status: status || '' }))} options={['启用', '停用'].map((value) => ({ value, label: value }))} style={{ width: 150 }} />
+        <Button type="primary" onClick={() => { setAppliedQuery(query); load(1, page.pageSize, query); }}>查询</Button>
+        <Button onClick={() => { const empty = { keyword: '', status: '' }; setQuery(empty); setAppliedQuery(empty); load(1, page.pageSize, empty); }}>重置</Button></Space>
+    </Card>
     <Card className="catalog-management-card" bodyStyle={{ padding: 0 }}>
       <Table rowKey="id" columns={columns} dataSource={rows} loading={loading || busy}
-        pagination={{ pageSize: 10, showTotal: (total) => '共 ' + total + ' 条' }} scroll={{ x: 1234 }}
+        pagination={{ current: page.pageNum, pageSize: page.pageSize, total: page.total, showTotal: (count) => '共 ' + count + ' 条', onChange: (pageNum, pageSize) => load(pageNum, pageSize) }} scroll={{ x: 1234 }}
         locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无供应商" /> }} />
     </Card>
 

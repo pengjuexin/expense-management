@@ -256,7 +256,7 @@ function withPreapprovalOptions(config, options, force = false) {
       ...config.schema,
       fields: fields.map((field) => field.key === 'sourcePreapprovalId'
         ? { ...field, type: 'select', options, required: force ? true : field.required,
-          placeholder: options.length ? field.placeholder : '请先在配置中心选择可关联的事前审批类型' } : field),
+          placeholder: options.length ? field.placeholder : '请先在业务管理中选择可关联的事前审批类型' } : field),
     },
   };
 }
@@ -738,7 +738,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     .catch((error) => { reportRequestError(error, '发票上传失败'); onError?.(error); });
 
   const schemaAmount = activeFields.find((field) => ['amount', 'totalAmount'].includes(field.key));
-  // 只有当前单据类型在配置中心开启“关联事前审批”时，报销表单才显示该字段。
+  // 只有当前单据类型在业务管理中开启“关联事前审批”时，报销表单才显示该字段。
   const sourceField = selection?.other?.requirePreapproval === true
     ? activeFields.find((field) => field.key === 'sourcePreapprovalId')
     : null;

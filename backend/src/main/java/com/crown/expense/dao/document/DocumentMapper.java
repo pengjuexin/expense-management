@@ -44,6 +44,9 @@ public interface DocumentMapper {
     int updateChangeReturned(@Param("id") String id);
     int resolveChange(@Param("status") String status, @Param("changeId") String changeId);
     List<Map<String, Object>> listDocuments(@Param("organizationId") String organizationId, @Param("applicantId") String applicantId, @Param("type") String type);
+    long countDocuments(@Param("organizationId") String organizationId, @Param("applicantId") String applicantId, @Param("type") String type);
+    List<Map<String, Object>> pageDocuments(@Param("organizationId") String organizationId, @Param("applicantId") String applicantId,
+                                            @Param("type") String type, @Param("limit") int limit, @Param("offset") long offset);
     List<Map<String, Object>> allByType(@Param("table") String table, @Param("organizationId") String organizationId);
     Map<String, Object> findById(@Param("table") String table, @Param("id") String id);
     Map<String, Object> findByDocumentNo(@Param("table") String table, @Param("documentNo") String documentNo, @Param("organizationId") String organizationId);

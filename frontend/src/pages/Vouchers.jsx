@@ -134,6 +134,7 @@ export function VoucherEntriesPreview({ row }) {
 
 export default function Vouchers() {
   const [rows, setRows] = useState([]);
+  const [page, setPage] = useState({ pageNum: 1, pageSize: 10, total: 0 });
   const [loading, setLoading] = useState(true);
   const [draftFilters, setDraftFilters] = useState(EMPTY_FILTERS);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
@@ -145,11 +146,12 @@ export default function Vouchers() {
   const detailRequestId = useRef(0);
 
   /** 读取或请求数据；无输入参数。 */
-  const load = async () => {
+  const load = async (pageNum = page.pageNum, pageSize = page.pageSize) => {
     setLoading(true);
     try {
-      const result = await api.listFinanceVouchers();
-      setRows(Array.isArray(result) ? result : result?.items || []);
+      const result = await api.listFinanceVouchers({ pageNum, pageSize });
+      setRows(result?.records || []);
+      setPage({ pageNum: result?.pageNum || pageNum, pageSize: result?.pageSize || pageSize, total: result?.total || 0 });
     } catch (failure) {
       setRows([]);
       reportRequestError(failure, '凭证列表加载失败');
@@ -258,7 +260,7 @@ export default function Vouchers() {
     <Card className="voucher-list-card" bordered={false} bodyStyle={{ padding: 0 }}>
       <div className="voucher-list-heading"><b>凭证列表</b></div>
       <Table className="voucher-list-table" loading={loading} rowKey={(row) => row.id ?? row.documentNo}
-        columns={columns} dataSource={filteredRows} scroll={{ x: 1296 }} pagination={{ pageSize: 10, showTotal: (total) => '共 ' + total + ' 条' }}
+        columns={columns} dataSource={filteredRows} scroll={{ x: 1296 }} pagination={{ current: page.pageNum, pageSize: page.pageSize, total: page.total, showTotal: (count) => '共 ' + count + ' 条', onChange: (pageNum, pageSize) => load(pageNum, pageSize) }}
         locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无符合条件的凭证" /> }} />
     </Card>
 

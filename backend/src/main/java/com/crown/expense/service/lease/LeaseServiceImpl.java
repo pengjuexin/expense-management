@@ -1,9 +1,10 @@
 /**
  * 租赁请求流程编排。
  */
-package com.crown.expense.process.lease;
+package com.crown.expense.service.lease;
 
 import com.crown.expense.common.ApiException;
+import com.crown.expense.common.PageResult;
 import com.crown.expense.common.Jsons;
 import com.crown.expense.service.resource.ResourceService;
 import com.crown.expense.service.document.DocumentService;
@@ -17,12 +18,12 @@ import java.util.List;
 
 /** Coordinates lease actions with document workflows. */
 @Service
-public class LeaseProcess {
+public class LeaseServiceImpl implements LeaseService {
     private final ResourceService resources;
     private final DocumentService documents;
     private final Jsons jsons;
 
-    public LeaseProcess(ResourceService resources, DocumentService documents, Jsons jsons) {
+    public LeaseServiceImpl(ResourceService resources, DocumentService documents, Jsons jsons) {
         this.resources = resources;
         this.documents = documents;
         this.jsons = jsons;
@@ -30,6 +31,7 @@ public class LeaseProcess {
 
     /** 查询数据；关键参数：actor。 */
     public List<JsonNode> list(Actor actor) { return resources.list("lease", actor); }
+    public PageResult<JsonNode> page(int pageNum, int pageSize, Actor actor) { return resources.page("lease", pageNum, pageSize, null, null, null, actor); }
 
     /** 查询数据；关键参数：id、actor。 */
     public JsonNode get(String id, Actor actor) {

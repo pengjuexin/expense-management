@@ -4,6 +4,7 @@
 package com.crown.expense.service.finance;
 
 import com.crown.expense.security.Actor;
+import com.crown.expense.common.PageResult;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import java.util.List;
@@ -11,6 +12,7 @@ import java.util.List;
 public interface FinanceService {
     /** 执行业务处理；关键参数：actor。 */
     List<JsonNode> vouchers(Actor actor);
+    PageResult<JsonNode> pageVouchers(int pageNum, int pageSize, Actor actor);
 
     /** 执行业务处理；关键参数：type、id、actor。 */
     JsonNode preview(String type, String id, Actor actor);

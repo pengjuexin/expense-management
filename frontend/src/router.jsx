@@ -12,7 +12,6 @@ import Vouchers from './pages/Vouchers';
 import Rules from './pages/Rules';
 import Staff from './pages/Staff';
 import Roles from './pages/Roles';
-import Accounts from './pages/Accounts';
 import Suppliers from './pages/Suppliers';
 import ProjectManagement from './pages/ProjectManagement';
 import Home from './pages/Home';
@@ -34,7 +33,6 @@ export default function RouterConfig({ history }) {
         <Route exact path="/settings/rules" component={Rules} />
         <Route exact path="/settings/staff" component={Staff} />
         <Route exact path="/settings/roles" component={Roles} />
-        <Route exact path="/settings/accounts" component={Accounts} />
         <Route exact path="/settings/suppliers" component={Suppliers} />
         <Route exact path="/settings/projects" component={ProjectManagement} />
         <Route exact path="/finance/vouchers" component={Vouchers} />

@@ -25,7 +25,7 @@ function formatAccountingDate(value) {
 }
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：{ dispatch、list、loading、preapprovalOnly。 */
-function Documents({ dispatch, list, loading, preapprovalOnly = false }) {
+function Documents({ dispatch, list, loading, total, pageNum, pageSize, preapprovalOnly = false }) {
   const flowRef = useRef(null);
   const [showReport, setShowReport] = useState(false);
   const [draftFilters, setDraftFilters] = useState(EMPTY_DOCUMENT_FILTERS);
@@ -33,7 +33,7 @@ function Documents({ dispatch, list, loading, preapprovalOnly = false }) {
   const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
   /** 读取或请求数据；无输入参数。 */
-  const load = () => dispatch({ type: 'documents/loadDocuments', payload: preapprovalOnly ? { type: 'PREAPPROVAL' } : {} });
+  const load = (nextPage = 1, nextPageSize = pageSize || 10) => dispatch({ type: 'documents/loadDocuments', payload: { ...(preapprovalOnly ? { type: 'PREAPPROVAL' } : {}), pageNum: nextPage, pageSize: nextPageSize } });
   useEffect(() => {
     load();
     setDraftFilters(EMPTY_DOCUMENT_FILTERS);
@@ -137,11 +137,11 @@ function Documents({ dispatch, list, loading, preapprovalOnly = false }) {
         <div className="voucher-list-heading"><b>{preapprovalOnly ? '事前审批列表' : '申请单列表'}</b></div>
         <Table rowKey={(row) => row.documentType + '-' + row.documentId} loading={loading}
           columns={columns} scroll={{ x: 792 }} dataSource={dataSource}
-          pagination={{ pageSize: 10, showTotal: (total) => '共 ' + total + ' 条' }} />
+          pagination={{ current: pageNum, pageSize, total, showTotal: (count) => '共 ' + count + ' 条', onChange: (nextPage, nextPageSize) => load(nextPage, nextPageSize) }} />
       </Card>
     </div>}
     <ApplicationFlow ref={flowRef} preapprovalOnly={preapprovalOnly} onPageChange={setShowReport} onComplete={load} />
   </>;
 }
 
-export default connect(({ documents }) => ({ list: documents.list, loading: documents.loading }))(Documents);
+export default connect(({ documents }) => ({ list: documents.list, loading: documents.loading, total: documents.total, pageNum: documents.pageNum, pageSize: documents.pageSize }))(Documents);

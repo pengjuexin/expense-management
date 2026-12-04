@@ -155,6 +155,9 @@ function buildFlowTrackingRows(flow, history, task, configuredNodes = [], includ
 function Approvals({ dispatch, location, history }) {
   const activeTab = Object.keys(TAB_PATHS).find((key) => TAB_PATHS[key] === location?.pathname) || 'todo';
   const [records, setRecords] = useState([]);
+  const [pageNum, setPageNum] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [totalRecords, setTotalRecords] = useState(0);
   const [listLoading, setListLoading] = useState(false);
   const [draftFilters, setDraftFilters] = useState(EMPTY_APPROVAL_FILTERS);
   const [filters, setFilters] = useState(EMPTY_APPROVAL_FILTERS);
@@ -185,8 +188,11 @@ function Approvals({ dispatch, location, history }) {
     let current = true;
     setListLoading(true);
     setSelectedTaskIds([]);
-    api.listApprovalRecords(activeTab).then((result) => {
-      if (current) setRecords(result || []);
+    api.listApprovalRecords(activeTab, activeTab === 'history' ? {} : { pageNum, pageSize }).then((result) => {
+      if (current) {
+        const rows = Array.isArray(result) ? result : result?.records || [];
+        setRecords(rows); setTotalRecords(Array.isArray(result) ? rows.length : result?.total || 0);
+      }
     }).catch((error) => {
       if (current) {
         setRecords([]);
@@ -196,9 +202,10 @@ function Approvals({ dispatch, location, history }) {
       if (current) setListLoading(false);
     });
     return () => { current = false; };
-  }, [activeTab, refreshToken]);
+  }, [activeTab, refreshToken, pageNum, pageSize]);
 
   useEffect(() => {
+    setPageNum(1);
     setDraftFilters(EMPTY_APPROVAL_FILTERS);
     setFilters(EMPTY_APPROVAL_FILTERS);
     setShowMoreFilters(false);
@@ -686,7 +693,7 @@ function Approvals({ dispatch, location, history }) {
       </div>
       <Table rowKey={(row) => row.taskId || row.id || row.documentId || row.documentNo}
         rowSelection={rowSelection} columns={columns} dataSource={filteredRecords} loading={listLoading || busy}
-        pagination={{ pageSize: 10, showTotal: (total) => '共 ' + total + ' 条' }}
+        pagination={{ current: pageNum, pageSize, total: totalRecords, showTotal: (count) => '共 ' + count + ' 条', onChange: (nextPage, nextSize) => { setPageNum(nextPage); setPageSize(nextSize); } }}
         locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={activeTab === 'todo' ? '暂无待办事项' : '暂无审批记录'} /> }}
         scroll={{ x: isTodo ? 1368 : 1188 }} />
     </Card>
