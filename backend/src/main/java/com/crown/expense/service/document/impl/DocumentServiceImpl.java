@@ -10,6 +10,7 @@ import com.crown.expense.common.PageResult;
 import com.crown.expense.service.config.ConfigService;
 import com.crown.expense.security.Actor;
 import com.crown.expense.service.document.DocumentService;
+import com.crown.expense.service.resource.ResourceService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.slf4j.Logger;
@@ -21,6 +22,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -38,15 +41,24 @@ public class DocumentServiceImpl implements DocumentService {
             "LOAN", "feikong_loan_doc");
     private static final Map<String, String> PREFIXES = Map.of("REIMBURSEMENT", "BX", "PREAPPROVAL", "SQP", "ADVANCE", "YF", "LOAN", "JZ");
     private static final Map<String, String> TYPE_NAMES = Map.of("REIMBURSEMENT", "报销单", "PREAPPROVAL", "事前审批单", "ADVANCE", "预付款单", "LOAN", "借支单");
+    /** 与 total_amount decimal(18,2) 保持一致的最大金额。 */
+    private static final BigDecimal AMOUNT_LIMIT = new BigDecimal("9999999999999999.99");
+    private static final int SUMMARY_MAX_LENGTH = 500;
+    private static final int DOCUMENT_TYPE_NAME_MAX_LENGTH = 160;
+    private static final int TEXT_MAX_LENGTH = 500;
+    private static final int TEXTAREA_MAX_LENGTH = 1000;
+    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ISO_LOCAL_DATE.withResolverStyle(ResolverStyle.STRICT);
 
     private final DocumentMapper mapper;
     private final Jsons jsons;
     private final ConfigService configs;
+    private final ResourceService resources;
 
-    public DocumentServiceImpl(DocumentMapper mapper, Jsons jsons, ConfigService configs) {
+    public DocumentServiceImpl(DocumentMapper mapper, Jsons jsons, ConfigService configs, ResourceService resources) {
         this.mapper = mapper;
         this.jsons = jsons;
         this.configs = configs;
+        this.resources = resources;
     }
 
     /** 执行业务处理；关键参数：type。 */
@@ -108,16 +120,22 @@ public class DocumentServiceImpl implements DocumentService {
     public JsonNode create(String type, JsonNode payload, Actor actor) {
         String table = table(type);
         JsonNode formData = payload.path("formData");
+        validateFormDataShape(formData);
         String id = UUID.randomUUID().toString();
         String formId = jsons.text(payload, "formId", type);
         String businessTypeId = jsons.text(payload, "businessTypeId", formId);
-        JsonNode form = configs.form(formId, null);
-        long formVersion = jsons.number(payload, "formVersionId", jsons.number(form, "formVersionId", 1));
+        JsonNode form = requireForm(formId);
+        long formVersion = resolvedFormVersion(payload, formId, form);
+        JsonNode validationForm = formVersion == jsons.number(form, "formVersionId", 1) ? form : configs.form(formId, formVersion);
         String documentNo = nextDocumentNo(type);
         String summary = jsons.text(payload, "summary", jsons.text(formData, "summary", TYPE_NAMES.get(type)));
         String documentTypeName = jsons.text(formData, "businessTypeName", TYPE_NAMES.get(type));
+        validateSummary(summary);
+        validateDocumentTypeName(documentTypeName);
         String accountSet = jsons.text(payload, "accountSetCode", "");
-        if (accountSet.isBlank()) throw ApiException.badRequest("账套不能为空");
+        validateAccountSet(accountSet, actor);
+        validateFormValues(validationForm, formData, false);
+        validateInvoiceRows(formId, formData);
         BigDecimal amount = amountFor(formId, formData);
         mapper.insertDocument(table, id, actor.organizationId(), documentNo, formId, businessTypeId, formVersion,
                 documentTypeName, summary, accountSet, actor.id(), actor.name(), jsons.text(formData, "department", null), amount, jsons.write(formData));
@@ -134,13 +152,21 @@ public class DocumentServiceImpl implements DocumentService {
         String status = existing.path("status").asText();
         if (!List.of("DRAFT", "RETURNED").contains(status)) throw ApiException.conflict("当前状态不允许编辑");
         JsonNode formData = payload.path("formData");
+        validateFormDataShape(formData);
         String formId = jsons.text(payload, "formId", existing.path("formId").asText());
-        JsonNode form = configs.form(formId, null);
-        long formVersion = jsons.number(payload, "formVersionId", jsons.number(form, "formVersionId", 1));
+        JsonNode form = requireForm(formId);
+        long formVersion = resolvedFormVersion(payload, formId, form);
+        JsonNode validationForm = formVersion == jsons.number(form, "formVersionId", 1) ? form : configs.form(formId, formVersion);
         String summary = jsons.text(payload, "summary", jsons.text(formData, "summary", existing.path("summary").asText()));
+        String documentTypeName = jsons.text(formData, "businessTypeName", existing.path("documentTypeName").asText(TYPE_NAMES.get(type)));
+        String accountSet = jsons.text(payload, "accountSetCode", existing.path("accountSetCode").asText());
+        validateSummary(summary);
+        validateDocumentTypeName(documentTypeName);
+        validateAccountSet(accountSet, actor);
+        validateFormValues(validationForm, formData, false);
+        validateInvoiceRows(formId, formData);
         mapper.updateDocument(table, formId, jsons.text(payload, "businessTypeId", formId), formVersion,
-                jsons.text(formData, "businessTypeName", existing.path("documentTypeName").asText(TYPE_NAMES.get(type))), summary,
-                jsons.text(payload, "accountSetCode", existing.path("accountSetCode").asText()), jsons.text(formData, "department", null),
+                documentTypeName, summary, accountSet, jsons.text(formData, "department", null),
                 amountFor(formId, formData), jsons.write(formData), id);
         return findRaw(type, id);
     }
@@ -163,7 +189,8 @@ public class DocumentServiceImpl implements DocumentService {
         String status = existing.path("status").asText();
         if (!List.of("DRAFT", "RETURNED").contains(status)) throw ApiException.conflict("当前状态不能提交");
         JsonNode form = configs.form(existing.path("formId").asText(), existing.path("formVersionId").asLong(1));
-        validateRequiredFields(form, existing.path("formData"));
+        validateFormValues(form, existing.path("formData"), true);
+        validateInvoiceRows(existing.path("formId").asText(), existing.path("formData"));
         validatePreapprovalAndBudget(existing);
         mapper.markSubmitted(table, id);
         log.info("单据提交 type={} documentNo={} id={} actor={}", type, existing.path("documentNo").asText(), id, actor.id());
@@ -179,6 +206,19 @@ public class DocumentServiceImpl implements DocumentService {
         if (!List.of("APPROVED", "EFFECTIVE", "CHANGED").contains(existing.path("status").asText())) throw ApiException.conflict("只有已生效的事前审批单可以发起变更");
         String reason = jsons.text(payload, "changeReason", "").trim();
         if (reason.isBlank()) throw ApiException.badRequest("变更说明不能为空");
+        JsonNode formData = payload.path("formData");
+        validateFormDataShape(formData);
+        String formId = jsons.text(payload, "formId", existing.path("formId").asText());
+        JsonNode form = requireForm(formId);
+        if (payload.hasNonNull("formVersionId")) {
+            form = configs.form(formId, payload.path("formVersionId").asLong(form.path("formVersionId").asLong(1)));
+        }
+        String summary = jsons.text(payload, "summary", jsons.text(formData, "summary", existing.path("summary").asText()));
+        validateSummary(summary);
+        validateFormValues(form, formData, true);
+        validateInvoiceRows(formId, formData);
+        String accountSet = jsons.text(payload, "accountSetCode", existing.path("accountSetCode").asText());
+        validateAccountSet(accountSet, actor);
         mapper.markChangePending(reason, id);
         mapper.insertChange(UUID.randomUUID().toString(), type, id, jsons.write(payload), reason, actor.id());
         mapper.updateSubmittedAt(id);
@@ -410,26 +450,175 @@ public class DocumentServiceImpl implements DocumentService {
         return rows.isArray() ? rows : formData.path("invoiceItems");
     }
 
-    /** 执行业务处理；关键参数：form、formData。 */
-    private void validateRequiredFields(JsonNode form, JsonNode formData) {
-        Set<String> checked = new HashSet<>();
-        validateRequiredFields(form.path("schema").path("fields"), formData, checked);
-        JsonNode groups = form.path("groups");
-        if (groups.isArray()) for (JsonNode group : groups) validateRequiredFields(group.path("fields"), formData, checked);
+    /** 校验表单数据形状，表单值必须是 JSON 对象。 */
+    private void validateFormDataShape(JsonNode formData) {
+        if (formData == null || formData.isMissingNode() || !formData.isObject()) {
+            throw ApiException.badRequest("表单数据格式不正确");
+        }
     }
 
-    /** 执行业务处理；关键参数：fields、formData、checked。 */
-    private void validateRequiredFields(JsonNode fields, JsonNode formData, Set<String> checked) {
-        if (fields.isArray()) return;
+    /** 按表单配置校验字段类型、范围和长度；requireAll=true 时同时校验必填项（提交关卡）。 */
+    private void validateFormValues(JsonNode form, JsonNode formData, boolean requireAll) {
+        if (formData == null || !formData.isObject()) {
+            if (requireAll) throw ApiException.badRequest("表单数据格式不正确");
+            return;
+        }
+        Set<String> checked = new HashSet<>();
+        validateFieldValues(form, form.path("schema").path("fields"), formData, requireAll, checked);
+        JsonNode groups = form.path("groups");
+        if (groups.isArray()) {
+            for (JsonNode group : groups) validateFieldValues(form, group.path("fields"), formData, requireAll, checked);
+        }
+    }
+
+    /** 逐字段校验：必填、金额、数字、下拉选项、日期和文本长度。 */
+    private void validateFieldValues(JsonNode form, JsonNode fields, JsonNode formData, boolean requireAll, Set<String> checked) {
+        if (fields == null || fields.isMissingNode() || (!fields.isArray() && !fields.isObject())) return;
         for (JsonNode field : fields) {
             String key = field.path("key").asText("");
-            if (key.isBlank() || !field.path("required").asBoolean(false) || !checked.add(key)) continue;
+            if (key.isBlank() || !checked.add(key)) continue;
             JsonNode value = formData.path(key);
             boolean empty = value.isMissingNode() || value.isNull() ||
                     (value.isTextual() && value.asText().isBlank()) ||
                     ((value.isArray() || value.isObject()) && value.isEmpty());
-            if (empty) throw ApiException.badRequest("请填写" + field.path("label").asText(key));
+            if (empty) {
+                if (requireAll && field.path("required").asBoolean(false)) {
+                    throw ApiException.badRequest("请填写" + field.path("label").asText(key));
+                }
+                continue;
+            }
+            String label = field.path("label").asText(key);
+            switch (field.path("type").asText("text")) {
+                case "amount" -> validateAmountField(form, value, label);
+                case "number" -> validateNumberField(value, label);
+                case "select" -> validateSelectField(field, value, label);
+                case "date" -> validateDateField(value, label);
+                case "text" -> validateTextField(field, value, label, TEXT_MAX_LENGTH);
+                case "textarea" -> validateTextField(field, value, label, TEXTAREA_MAX_LENGTH);
+                default -> { }
+            }
         }
+    }
+
+    /** 金额必须是普通十进制数字，且满足 amountMin、两位小数和 decimal(18,2) 上限。 */
+    private void validateAmountField(JsonNode form, JsonNode value, String label) {
+        BigDecimal amount = decimalFieldValue(value, label);
+        if (amount.scale() > 2) throw ApiException.badRequest(label + "最多保留两位小数");
+        BigDecimal min = form.path("rules").path("amountMin").isNumber()
+                ? form.path("rules").path("amountMin").decimalValue() : BigDecimal.ZERO;
+        if (amount.compareTo(min) < 0) throw ApiException.badRequest(label + "不能小于" + min.stripTrailingZeros().toPlainString());
+        if (amount.compareTo(AMOUNT_LIMIT) > 0) throw ApiException.badRequest(label + "不能超过" + AMOUNT_LIMIT.toPlainString());
+    }
+
+    /** 数字字段必须是非负的普通十进制数字。 */
+    private void validateNumberField(JsonNode value, String label) {
+        BigDecimal number = decimalFieldValue(value, label);
+        if (number.signum() < 0) throw ApiException.badRequest(label + "不能为负数");
+        if (number.compareTo(AMOUNT_LIMIT) > 0) throw ApiException.badRequest(label + "数值超出允许范围");
+    }
+
+    /** 下拉字段的取值必须落在配置的 options 内；动态数据源字段不做静态校验。 */
+    private void validateSelectField(JsonNode field, JsonNode value, String label) {
+        JsonNode options = field.path("options");
+        if (!options.isArray() || options.isEmpty()) return;
+        String actual = value.asText();
+        for (JsonNode option : options) {
+            String candidate = option.isObject()
+                    ? (option.hasNonNull("value") ? option.path("value").asText() : option.path("label").asText(""))
+                    : option.asText("");
+            if (actual.equals(candidate)) return;
+        }
+        throw ApiException.badRequest(label + "取值不在可选范围内");
+    }
+
+    /** 日期字段必须是合法的 yyyy-MM-dd。 */
+    private void validateDateField(JsonNode value, String label) {
+        if (!value.isTextual()) throw ApiException.badRequest(label + "格式应为 yyyy-MM-dd");
+        try {
+            LocalDate.parse(value.asText(), DATE_FORMAT);
+        } catch (DateTimeParseException exception) {
+            throw ApiException.badRequest(label + "格式应为 yyyy-MM-dd");
+        }
+    }
+
+    /** 文本字段必须是字符串，且不超过配置或默认长度上限。 */
+    private void validateTextField(JsonNode field, JsonNode value, String label, int defaultMaxLength) {
+        if (!value.isTextual()) throw ApiException.badRequest(label + "格式不正确");
+        int maxLength = field.path("maxLength").isNumber() ? field.path("maxLength").asInt() : defaultMaxLength;
+        if (value.asText().length() > maxLength) throw ApiException.badRequest(label + "不能超过" + maxLength + "个字符");
+    }
+
+    /** 解析普通十进制字段值，拒绝指数、空白包裹、对象和数组等异常形态。 */
+    private BigDecimal decimalFieldValue(JsonNode value, String label) {
+        if (!value.isNumber() && !value.isTextual()) throw ApiException.badRequest(label + "必须是数字");
+        String raw = value.asText();
+        if (!raw.equals(raw.trim()) || !raw.matches("-?\\d+(\\.\\d+)?")) throw ApiException.badRequest(label + "必须是数字");
+        try {
+            return new BigDecimal(raw);
+        } catch (NumberFormatException exception) {
+            throw ApiException.badRequest(label + "必须是数字");
+        }
+    }
+
+    /** 校验摘要长度，避免超出 summary varchar(500)。 */
+    private void validateSummary(String summary) {
+        if (summary != null && summary.length() > SUMMARY_MAX_LENGTH) {
+            throw ApiException.badRequest("摘要不能超过" + SUMMARY_MAX_LENGTH + "个字符");
+        }
+    }
+
+    /** 校验单据类型名称长度，避免超出 document_type_name varchar(160)。 */
+    private void validateDocumentTypeName(String name) {
+        if (name != null && name.length() > DOCUMENT_TYPE_NAME_MAX_LENGTH) {
+            throw ApiException.badRequest("单据类型名称不能超过" + DOCUMENT_TYPE_NAME_MAX_LENGTH + "个字符");
+        }
+    }
+
+    /** 校验账套存在且处于启用状态。 */
+    private void validateAccountSet(String code, Actor actor) {
+        if (code == null || code.isBlank()) throw ApiException.badRequest("账套不能为空");
+        boolean exists = resources.list("account-set", actor).stream()
+                .anyMatch(row -> code.equals(row.path("code").asText()) && row.path("enabled").asBoolean(true));
+        if (!exists) throw ApiException.badRequest("账套不存在或已停用：" + code);
+    }
+
+    /** 校验发票明细金额，防止负数和超大金额绕过申请总额校验。 */
+    private void validateInvoiceRows(String formId, JsonNode formData) {
+        if (!invoiceCheckEnabled(formId)) return;
+        JsonNode rows = invoiceRows(formData);
+        if (!rows.isArray()) return;
+        for (JsonNode row : rows) {
+            JsonNode amount = row.path("amount");
+            if (amount.isMissingNode() || amount.isNull() || (amount.isTextual() && amount.asText().isBlank())) continue;
+            BigDecimal value = decimalFieldValue(amount, "发票明细金额");
+            if (value.signum() < 0) throw ApiException.badRequest("发票明细金额不能为负数");
+            if (value.scale() > 2) throw ApiException.badRequest("发票明细金额最多保留两位小数");
+            if (value.compareTo(AMOUNT_LIMIT) > 0) throw ApiException.badRequest("发票明细金额超出允许范围");
+        }
+    }
+
+    /** 读取表单配置；不存在或尚未初始化时返回 400 而非 503。 */
+    private JsonNode requireForm(String formId) {
+        if (findConfigNode(configs.catalog(true), formId) == null) {
+            throw ApiException.badRequest("表单配置不存在：" + formId);
+        }
+        try {
+            return configs.form(formId, null);
+        } catch (ApiException exception) {
+            if (exception.getStatus() == org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE) {
+                throw ApiException.badRequest("表单尚未配置：" + formId);
+            }
+            throw exception;
+        }
+    }
+
+    /** 解析本次使用的表单版本；显式传入的版本必须真实存在。 */
+    private long resolvedFormVersion(JsonNode payload, String formId, JsonNode form) {
+        long fallback = jsons.number(form, "formVersionId", 1);
+        if (!payload.hasNonNull("formVersionId")) return fallback;
+        long version = payload.path("formVersionId").asLong(fallback);
+        configs.form(formId, version);
+        return version;
     }
 
     /** 查询数据；关键参数：nodes、id。 */

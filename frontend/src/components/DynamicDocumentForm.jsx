@@ -6,20 +6,43 @@ import DateField from './DateField';
 
 const { TextArea } = Input;
 
+/** 与后端 decimal(18,2) 上限保持一致。 */
+const AMOUNT_UPPER_LIMIT = 9999999999999999.99;
+
+/** 文本类字段的最大长度，优先使用表单配置。 */
+function textMaxLength(field, fallback) {
+  const configured = Number(field.maxLength);
+  return Number.isFinite(configured) && configured > 0 ? configured : fallback;
+}
+
+/** 数字类字段校验规则，拒绝负数和非数字。 */
+function numericFieldRule(field) {
+  return {
+    validator: (_, value) => {
+      if (value === undefined || value === null || value === '') return Promise.resolve();
+      const number = Number(String(value).replace(/,/g, ''));
+      if (!Number.isFinite(number)) return Promise.reject(new Error((field.label || '数值') + '必须是数字'));
+      if (number < 0) return Promise.reject(new Error((field.label || '数值') + '不能为负数'));
+      if (number > AMOUNT_UPPER_LIMIT) return Promise.reject(new Error((field.label || '数值') + '超出允许范围'));
+      return Promise.resolve();
+    },
+  };
+}
+
 /** 转换或呈现数据；关键参数：field。 */
 function renderControl(field) {
   switch (field.type) {
     case 'number':
     case 'amount':
-      return <InputNumber min={0} precision={2} style={{ width: '100%' }} />;
+      return <InputNumber min={0} max={AMOUNT_UPPER_LIMIT} precision={2} style={{ width: '100%' }} />;
     case 'textarea':
-      return <TextArea rows={3} maxLength={1000} />;
+      return <TextArea rows={3} maxLength={textMaxLength(field, 1000)} />;
     case 'select':
       return <Select options={(field.options || []).map((x) => ({ label: x.label || x, value: x.value ?? x }))} />;
     case 'date':
       return <DateField style={{ width: '100%' }} />;
     default:
-      return <Input maxLength={500} />;
+      return <Input maxLength={textMaxLength(field, 500)} />;
   }
 }
 
@@ -49,7 +72,10 @@ export default function DynamicDocumentForm({ schema, onFinish, onSaveDraft, ini
     <Form form={form} layout="vertical" onFinish={submit} id="dynamic-document-form">
       {(schema?.fields || []).map((field) => (
         <Form.Item key={field.key} name={field.key} label={field.label}
-          rules={field.required ? [{ required: true, message: '请填写' + field.label }] : []}>
+          rules={[
+            ...(field.required ? [{ required: true, message: '请填写' + field.label }] : []),
+            ...(['amount', 'number'].includes(field.type) ? [numericFieldRule(field)] : []),
+          ]}>
           {renderControl(field)}
         </Form.Item>
       ))}

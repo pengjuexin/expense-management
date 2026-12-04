@@ -107,17 +107,46 @@ function roundedAmount(value) {
   return Math.round((numericValue(value) + Number.EPSILON) * 100) / 100;
 }
 
+/** 与后端 decimal(18,2) 上限保持一致。 */
+const AMOUNT_UPPER_LIMIT = 9999999999999999.99;
+
+/** 校验数字类字段（兼容数字和带千分位的字符串），返回错误信息或 null。 */
+function numericFieldError(field, value) {
+  if (value === undefined || value === null || value === '') return null;
+  const number = Number(String(value).replace(/,/g, ''));
+  if (!Number.isFinite(number)) return (field.label || '数值') + '必须是数字';
+  if (number < 0) return (field.label || '数值') + '不能为负数';
+  if (number > AMOUNT_UPPER_LIMIT) return (field.label || '数值') + '超出允许范围';
+  return null;
+}
+
+/** 生成数字类字段的校验规则。 */
+function numericFieldRule(field) {
+  return {
+    validator: (_, value) => {
+      const error = numericFieldError(field, value);
+      return error ? Promise.reject(new Error(error)) : Promise.resolve();
+    },
+  };
+}
+
+/** 文本类字段的最大长度，优先使用表单配置。 */
+function textMaxLength(field, fallback) {
+  const configured = Number(field.maxLength);
+  return Number.isFinite(configured) && configured > 0 ? configured : fallback;
+}
+
 /** 转换或呈现数据；关键参数：field、disabled、dynamicOptions。 */
 function renderControl(field, disabled, dynamicOptions = {}) {
-  const common = { disabled, placeholder: field.placeholder || ('请输入' + field.label), maxLength: 500 };
+  const common = { disabled, placeholder: field.placeholder || ('请输入' + field.label), maxLength: textMaxLength(field, 500) };
   if (field.type === 'amount') {
-    return <InputNumber {...common} min={0} precision={2} style={{ width: '100%' }}
+    return <InputNumber {...common} min={0} max={AMOUNT_UPPER_LIMIT} precision={2} style={{ width: '100%' }}
       formatter={disabled ? formatCurrencyAmountInput : undefined} parser={disabled ? parseAmountInput : undefined} />;
   }
   if (field.type === 'number') {
-    return <InputNumber {...common} min={0} precision={2} style={{ width: '100%' }} />;
+    return <InputNumber {...common} min={0} max={AMOUNT_UPPER_LIMIT} precision={2} style={{ width: '100%' }} />;
   }
-  if (field.type === 'textarea') return <TextArea {...common} rows={3} maxLength={1000} />;
+  if (field.type === 'textarea') return <TextArea {...common} rows={3} maxLength={textMaxLength(field, 1000)} />;
   if (field.type === 'select') {
     const options = field.dataSource === 'dictionary'
       ? dynamicOptions[field.dictionary] || []
@@ -875,7 +904,13 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         ? <Form.Item name={field.key} noStyle rules={field.required ? [{ required: true, message: '请上传' + field.label }] : []}>
           <FileNameField disabled={readOnly} placeholder={field.placeholder} />
         </Form.Item>
-        : <Form.Item name={field.key} noStyle rules={field.required ? [{ required: true, message: '请填写' + field.label }] : []}>
+        : <Form.Item name={field.key} noStyle rules={[
+            ...(field.required ? [{ required: true, message: '请填写' + field.label }] : []),
+            ...(['amount', 'number'].includes(field.type) ? [numericFieldRule(field)] : []),
+            ...(['text', 'textarea'].includes(field.type)
+              ? [{ max: textMaxLength(field, field.type === 'textarea' ? 1000 : 500), message: (field.label || '内容') + '长度超过限制' }]
+              : []),
+          ]}>
           {renderControl(field, readOnly, dictionaryOptions)}
         </Form.Item>}
     </div>
