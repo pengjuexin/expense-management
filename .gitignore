@@ -17,6 +17,7 @@ node_modules/
 **/.gradle/
 **/target/
 **/data/
+**/bin/
 **/*.class
 
 # Environment variables and local-only settings
