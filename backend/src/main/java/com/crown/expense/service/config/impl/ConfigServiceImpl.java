@@ -9,6 +9,7 @@ import com.crown.expense.common.Jsons;
 import com.crown.expense.security.Actor;
 import com.crown.expense.service.config.ConfigService;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -50,6 +51,52 @@ public class ConfigServiceImpl implements ConfigService {
     public long activateCatalog(Actor actor) {
         mapper.activateCatalog(jsons.write(defaultCatalog()), actor.id());
         return mapper.catalogRevision();
+    }
+
+    /** 仅更新请求指定的单条映射，目录读取与合并在后端完成。 */
+    @Override
+    @Transactional
+    public JsonNode saveAccountMapping(String formId, String mappingId, JsonNode mapping, Actor actor) {
+        if (mapping == null || !mapping.isObject()) throw ApiException.badRequest("科目映射内容不能为空");
+        JsonNode catalog = catalog(false);
+        Match match = find(catalog, formId, new ArrayList<>());
+        if (match == null || !"form".equals(match.node().path("kind").asText())) throw ApiException.notFound("单据表单不存在");
+        ObjectNode form = (ObjectNode) match.node();
+        ArrayNode mappings = jsons.array(form.path("accountMappings"));
+        ObjectNode saved = jsons.object(mapping);
+        saved.put("id", mappingId);
+        saved.put("feeType", form.path("name").asText());
+        int existingIndex = -1;
+        for (int i = 0; i < mappings.size(); i++) {
+            if (mappingId.equals(mappings.get(i).path("id").asText())) { existingIndex = i; break; }
+        }
+        if (existingIndex < 0) mappings.add(saved); else mappings.set(existingIndex, saved);
+        form.set("accountMappings", mappings);
+        persistCatalog(catalog, actor);
+        return saved;
+    }
+
+    /** 删除单条科目映射并发布目录。 */
+    @Override
+    @Transactional
+    public void deleteAccountMapping(String formId, String mappingId, Actor actor) {
+        JsonNode catalog = catalog(false);
+        Match match = find(catalog, formId, new ArrayList<>());
+        if (match == null || !"form".equals(match.node().path("kind").asText())) throw ApiException.notFound("单据表单不存在");
+        ObjectNode form = (ObjectNode) match.node();
+        ArrayNode mappings = jsons.array(form.path("accountMappings"));
+        boolean removed = false;
+        for (int i = mappings.size() - 1; i >= 0; i--) {
+            if (mappingId.equals(mappings.get(i).path("id").asText())) { mappings.remove(i); removed = true; }
+        }
+        if (!removed) throw ApiException.notFound("科目映射不存在");
+        form.set("accountMappings", mappings);
+        persistCatalog(catalog, actor);
+    }
+
+    private void persistCatalog(JsonNode catalog, Actor actor) {
+        mapper.saveCatalog(jsons.write(catalog), actor.id());
+        mapper.activateCatalog(jsons.write(defaultCatalog()), actor.id());
     }
 
     /** 执行业务处理；关键参数：key、version。 */

@@ -83,7 +83,6 @@ function normalizeFlow(flow) {
 export default function Rules() {
   const [catalog, setCatalog] = useState([]);
   const [templates, setTemplates] = useState([]);
-  const [accounts, setAccounts] = useState([]);
   const [roles, setRoles] = useState([]);
   const [accountSubjects, setAccountSubjects] = useState([]);
   const [selectedId, setSelectedId] = useState('');
@@ -103,6 +102,7 @@ export default function Rules() {
   const [mappingModalVisible, setMappingModalVisible] = useState(false);
   const [editingMappingIndex, setEditingMappingIndex] = useState(null);
   const [subjectQuery, setSubjectQuery] = useState('');
+  const [mappingListQuery, setMappingListQuery] = useState('');
   const saveTimer = useRef(null);
   const catalogRevision = useRef(0);
   const loaded = useRef(false);
@@ -123,10 +123,10 @@ export default function Rules() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([api.getConfigCatalog(), api.listConfigTemplates(), api.listAccountSets(), api.listRoles(), api.getAccountSubjects()])
-      .then(([tree, formTemplates, accountRows, roleRows, subjectRows]) => {
+    Promise.all([api.getConfigCatalog(), api.listConfigTemplates(), api.listRoles(), api.getAccountSubjects()])
+      .then(([tree, formTemplates, roleRows, subjectRows]) => {
         if (!active) return;
-        setCatalog(tree || []); setTemplates(formTemplates || []); setAccounts(accountRows || []); setRoles(roleRows || []); setAccountSubjects(subjectRows || []);
+        setCatalog(tree || []); setTemplates(formTemplates || []); setRoles(roleRows || []); setAccountSubjects(subjectRows || []);
         const forms = flattenConfigForms(tree || []); setSelectedId(forms[0]?.id || tree?.[0]?.id || '');
         loaded.current = true;
       })
@@ -147,6 +147,8 @@ export default function Rules() {
     }, 450);
     return () => clearTimeout(saveTimer.current);
   }, [catalog, dirty]);
+
+  useEffect(() => { setMappingListQuery(''); }, [selectedId]);
 
   /** 提交或保存数据；关键参数：next。 */
   const saveCatalogChange = (next) => { catalogRevision.current += 1; setCatalog(next); setDirty(true); };
@@ -313,23 +315,24 @@ export default function Rules() {
       <Button type="text" size="small" className="config-tree-menu" onClick={(event) => event.stopPropagation()}>···</Button>
     </Dropdown>
   </div>, children: treeData(item.children) }));
-  const accountsOptions = accounts.map((item) => ({ value: item.code, label: item.name }));
   const accountMappingRows = (node?.accountMappings || []).map((item, index) => ({
     ...item,
     id: item.id || item.mappingId || item.subjectCode + '-' + index,
+    sourceIndex: index,
     departmentFeeCategory: item.departmentFeeCategory || item.departmentCategory || '',
     auxiliaryAccounting: item.auxiliaryAccounting || item.auxiliary || [],
   }));
-  const mappingFeeTypeOptions = [...new Set([...flattenConfigForms(catalog)
-    .flatMap((item) => (item.accountMappings || []).map((mappingItem) => mappingItem.feeType))
-    .filter(Boolean), node?.name].filter(Boolean))].map((value) => ({ value, label: value }));
+  const normalizedMappingQuery = mappingListQuery.trim().toLowerCase();
+  const filteredAccountMappingRows = accountMappingRows.filter((mapping) => !normalizedMappingQuery || [
+    mapping.subjectCode, mapping.subjectName, mapping.departmentFeeCategory,
+  ].some((value) => String(value || '').toLowerCase().includes(normalizedMappingQuery)));
   const subjectSearch = subjectQuery.trim().toLowerCase();
   const subjectOptions = subjectSearch ? accountSubjects.filter((subject) => (
     subject.code.toLowerCase().startsWith(subjectSearch) || subject.name.toLowerCase().includes(subjectSearch)
   )).slice(0, 40).map((subject) => ({ value: subject.code, label: subject.code + ' · ' + subject.name })) : [];
   const canInherit = (selectedRef?.ancestors?.length || 0) > 1;
   const otherOptions = [
-    ...(['ADVANCE', 'LOAN'].includes(configFamily) ? [] : [['needDetail', '启用付款明细']]),
+    ...(['ADVANCE', 'LOAN'].includes(configFamily) ? [] : [['needDetail', configFamily === 'REIMBURSEMENT' ? '关联付款' : '启用付款明细']]),
     ['needInvoice', '发票校验'], ['requirePreapproval', '关联事前审批'], ['projectBudgetControl', '启用立项预算控制'],
   ];
   /** 转换或呈现数据；无输入参数。 */
@@ -389,11 +392,13 @@ export default function Rules() {
               <div className="account-mapping-panel">
                 <div className="account-mapping-heading">
                   <Typography.Title level={5}>科目映射</Typography.Title>
-                  <Button type="link" className="account-mapping-add" icon={<PlusOutlined />} onClick={openMappingDialog}>添加</Button>
+                  <Space>
+                    <Input.Search allowClear value={mappingListQuery} onChange={(event) => setMappingListQuery(event.target.value)}
+                      placeholder="按科目代码、名称或部门分类查询" style={{ width: 300 }} />
+                    <Button type="link" className="account-mapping-add" icon={<PlusOutlined />} onClick={openMappingDialog}>添加</Button>
+                  </Space>
                 </div>
-                <Table className="account-mapping-table" size="small" rowKey="id" pagination={false} dataSource={accountMappingRows} scroll={{ x: 792, y: 'calc(100vh - 500px)' }} columns={[
-                { title: '费用类型', dataIndex: 'feeType', width: 117, render: (value) => <MappingCell value={value} /> },
-                { title: '账套', dataIndex: 'accountSetCode', width: 104, render: (value) => <MappingCell value={accounts.find((item) => item.code === value)?.name || value} /> },
+                <Table className="account-mapping-table" size="small" rowKey="id" pagination={false} dataSource={filteredAccountMappingRows} scroll={{ x: 570 }} columns={[
                 { title: '部门费用分类', dataIndex: 'departmentFeeCategory', width: 122, render: (value) => <MappingCell value={value} /> },
                 { title: '科目代码', dataIndex: 'subjectCode', width: 81, render: (value) => <MappingCell value={value} /> },
                 { title: '科目名称', dataIndex: 'subjectName', width: 162, render: (value) => <MappingCell value={value} /> },
@@ -401,16 +406,16 @@ export default function Rules() {
                   const selected = Array.isArray(value) ? value : [];
                   return <MappingCell value={selected.join('、')} className="account-mapping-aux-value" />;
                 } },
-                { title: '操作', key: 'action', width: 81, render: (_, __, index) => <Space size={8} className="account-mapping-actions">
-                  <Button type="link" className="project-ledger-view-action" onClick={() => openMappingDialog(index)}>编辑</Button>
-                  <Button type="link" danger className="project-ledger-view-action" onClick={() => removeMapping(index)}>删除</Button>
+                { title: '操作', key: 'action', width: 81, render: (_, row) => <Space size={8} className="account-mapping-actions">
+                  <Button type="link" className="project-ledger-view-action" onClick={() => openMappingDialog(row.sourceIndex)}>编辑</Button>
+                  <Button type="link" danger className="project-ledger-view-action" onClick={() => removeMapping(row.sourceIndex)}>删除</Button>
                 </Space> },
-                ]} locale={{ emptyText: '暂无科目映射，请点击“添加”配置' }} />
+                ]} locale={{ emptyText: accountMappingRows.length && normalizedMappingQuery ? '没有找到匹配的科目映射' : '暂无科目映射，请点击“添加”配置' }} />
               </div>
             </div></Tabs.TabPane>
             <Tabs.TabPane tab="其他配置" key="other"><div className="config-section">
               <div className="config-other-list">{otherOptions.map(([key, label]) => <div className="config-other-row" key={key}>
-                <div><b>{label}</b><span>{key === 'needDetail' ? '开启后显示可分配金额的多笔付款明细' : key === 'needInvoice' ? '控制单据中的发票校验、OCR识读及发票验真' : key === 'requirePreapproval' ? '必须关联已生效的事前审批单，可进一步限定可关联的审批类型' : node.other?.requirePreapproval ? '超出关联立项额度时拦截提交，并要求先完成补充审批' : '请先开启“关联事前审批”'}</span></div>
+                <div><b>{label}</b><span>{key === 'needDetail' ? configFamily === 'REIMBURSEMENT' ? '开启后可关联已启用付款明细的事前审批单；报销单付款区域显示为“付款详情”' : '开启后，审批单可填写付款明细，供关联该审批单的报销单使用' : key === 'needInvoice' ? '控制单据中的发票校验、OCR识读及发票验真' : key === 'requirePreapproval' ? '必须关联已生效的事前审批单，可进一步限定可关联的审批类型' : node.other?.requirePreapproval ? '超出关联立项额度时拦截提交，并要求先完成补充审批' : '请先开启“关联事前审批”'}</span></div>
                 <Switch checked={key === 'projectBudgetControl' ? !!node.other?.requirePreapproval && !!node.other?.[key] : !!node.other?.[key]}
                   disabled={key === 'projectBudgetControl' && !node.other?.requirePreapproval}
                   onChange={(checked) => changeOtherOption(key, checked)} />
@@ -435,13 +440,10 @@ export default function Rules() {
         <Form.Item name="name" label={dialog?.mode === 'add-folder' ? '文件夹名称' : dialog?.mode === 'add-form' ? '表单名称' : '新名称'} rules={[{ required: true, message: '请输入名称' }]}><Input maxLength={80} /></Form.Item>
       </Form>}
     </Modal>
-    <Modal visible={mappingModalVisible} title={editingMappingIndex === null ? '新增科目映射' : '编辑科目映射'} width={620} onCancel={closeMappingDialog} onOk={saveMapping} okText="保存" cancelText="取消">
+    <Modal visible={mappingModalVisible} title={editingMappingIndex === null ? '新增科目映射' : '编辑科目映射'} width={620} onCancel={closeMappingDialog} onOk={saveMapping} confirmLoading={savingConfig} okText="保存" cancelText="取消">
       <Form form={mappingForm} layout="horizontal" labelCol={{ span: 7 }} wrapperCol={{ span: 17 }}>
-        <Form.Item name="feeType" label="费用类型" rules={[{ required: true, message: '请选择费用类型' }]}>
-          <Select showSearch optionFilterProp="label" options={mappingFeeTypeOptions} placeholder="请选择费用类型" />
-        </Form.Item>
-        <Form.Item name="accountSetCode" label="账套">
-          <Select allowClear options={accountsOptions} placeholder="请选择账套" />
+        <Form.Item name="departmentFeeCategory" label="部门费用分类" rules={[{ required: true, message: '请选择部门费用分类' }]}>
+          <Select options={['管理部门', '销售部门', '制造部门'].map((value) => ({ value, label: value }))} placeholder="请选择部门费用分类" />
         </Form.Item>
         <Form.Item name="subjectCode" label="科目代码" rules={[{ required: true, message: '请选择科目代码' }]}>
           <Select showSearch filterOption={false} options={subjectOptions} placeholder="输入编码或名称搜索，如 660106"
@@ -451,9 +453,6 @@ export default function Rules() {
         <Form.Item name="subjectName" label="科目名称"><Input readOnly placeholder="选择科目代码后自动带出" /></Form.Item>
         <Form.Item name="auxiliaryAccounting" label="辅助核算">
           <Checkbox.Group options={['个人', '部门', '项目', '供应商', '合同', '银行卡', '业务员']} />
-        </Form.Item>
-        <Form.Item name="departmentFeeCategory" label="部门费用分类" rules={[{ required: true, message: '请选择部门费用分类' }]}>
-          <Select options={['管理部门', '销售部门', '制造部门'].map((value) => ({ value, label: value }))} placeholder="请选择部门费用分类" />
         </Form.Item>
       </Form>
     </Modal>
@@ -468,12 +467,11 @@ export default function Rules() {
   /** 实现此模块的界面或数据处理逻辑；关键参数：index。 */
   function openMappingDialog(index = null) {
     const mappings = node?.accountMappings || [];
-    const mapping = index === null ? mappings[0] || {} : mappings[index] || {};
+    const mapping = index === null ? {} : mappings[index] || {};
     mappingForm.resetFields();
     mappingForm.setFieldsValue({
-      feeType: mapping.feeType || node?.name || undefined,
-      accountSetCode: mapping.accountSetCode || (index === null ? accounts[0]?.code : undefined),
-      departmentFeeCategory: mapping.departmentFeeCategory || mapping.departmentCategory || '',
+      feeType: node?.name || mapping.feeType || undefined,
+      departmentFeeCategory: mapping.departmentFeeCategory || mapping.departmentCategory || (index === null ? '管理部门' : ''),
       subjectCode: mapping.subjectCode || '',
       subjectName: mapping.subjectName || accountSubjects.find((item) => item.code === mapping.subjectCode)?.name || '',
       auxiliaryAccounting: mapping.auxiliaryAccounting || mapping.auxiliary || [],
@@ -498,7 +496,24 @@ export default function Rules() {
       okText: '删除',
       okButtonProps: { danger: true },
       cancelText: '取消',
-      onOk: () => setField('accountMappings', (node.accountMappings || []).filter((_, itemIndex) => itemIndex !== index)),
+      onOk: async () => {
+        const nextMappings = (node.accountMappings || []).filter((_, itemIndex) => itemIndex !== index);
+        const nextCatalog = updateNode(catalog, node.id, (current) => ({ ...current, accountMappings: nextMappings }));
+        clearTimeout(saveTimer.current);
+        catalogRevision.current += 1;
+        setSavingConfig(true);
+        try {
+          await api.deleteAccountMapping(node.id, mapping.id || mapping.mappingId || mapping.subjectCode);
+          setCatalog(nextCatalog);
+          setDirty(false);
+          message.success('科目映射已删除');
+        } catch (failure) {
+          reportRequestError(failure, '科目映射删除失败');
+          throw failure;
+        } finally {
+          setSavingConfig(false);
+        }
+      },
     });
   }
 
@@ -520,20 +535,37 @@ export default function Rules() {
     const existing = editingMappingIndex === null ? null : mappings[editingMappingIndex];
     const subject = accountSubjects.find((item) => item.code === values.subjectCode);
     if (!subject && (!existing || existing.subjectCode !== values.subjectCode)) { message.error('请选择 U9 科目目录中的科目'); return; }
+    const duplicate = mappings.some((item, index) => index !== editingMappingIndex &&
+      (item.departmentFeeCategory || item.departmentCategory || '') === (values.departmentFeeCategory || '') &&
+      item.subjectCode === values.subjectCode);
+    if (duplicate) { message.error('此部门费用分类下已存在该科目映射'); return; }
     const nextMapping = {
       ...(existing || {}),
       ...values,
-      id: existing?.id || [values.feeType, values.accountSetCode || 'all', values.departmentFeeCategory, values.subjectCode].join('-'),
+      feeType: node.name,
+      id: existing?.id || [node.id, values.departmentFeeCategory, values.subjectCode].join('-'),
       subjectName: subject?.name || values.subjectName || existing?.subjectName || '',
       auxiliaryAccounting: values.auxiliaryAccounting || [],
     };
     const nextMappings = editingMappingIndex === null
       ? [...mappings, nextMapping]
       : mappings.map((item, index) => index === editingMappingIndex ? nextMapping : item);
-    setField('accountMappings', nextMappings);
+    const nextCatalog = updateNode(catalog, node.id, (current) => ({ ...current, accountMappings: nextMappings }));
     const wasEditing = editingMappingIndex !== null;
-    closeMappingDialog();
-    message.success(wasEditing ? '科目映射已更新' : '科目映射已添加');
+    clearTimeout(saveTimer.current);
+    catalogRevision.current += 1;
+    setSavingConfig(true);
+    try {
+      await api.saveAccountMapping(node.id, nextMapping.id, nextMapping);
+      setCatalog(nextCatalog);
+      setDirty(false);
+      closeMappingDialog();
+      message.success(wasEditing ? '科目映射已更新' : '科目映射已添加');
+    } catch (failure) {
+      reportRequestError(failure, '科目映射保存失败');
+    } finally {
+      setSavingConfig(false);
+    }
   }
 }
 

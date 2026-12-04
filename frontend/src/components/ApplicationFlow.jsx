@@ -216,11 +216,16 @@ async function loadPreapprovalOptions() {
 }
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：options、other。 */
-function filterPreapprovalOptions(options, other) {
+function filterPreapprovalOptions(options, other, catalog) {
   const allowedFormIds = other?.preapprovalFormIds;
-  if (!other?.requirePreapproval && !Array.isArray(allowedFormIds)) return options;
+  const requirePaymentDetails = other?.needDetail === true;
+  if (!other?.requirePreapproval && !Array.isArray(allowedFormIds) && !requirePaymentDetails) return options;
   const allowed = new Set(Array.isArray(allowedFormIds) ? allowedFormIds : []);
-  return options.filter((option) => allowed.has(option.formId || option.businessTypeId));
+  return options.filter((option) => {
+    const formId = option.formId || option.businessTypeId;
+    if (Array.isArray(allowedFormIds) && !allowed.has(formId)) return false;
+    return !requirePaymentDetails || findConfigNode(catalog, formId)?.node?.other?.needDetail === true;
+  });
 }
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：options、documentNo。 */
@@ -433,7 +438,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       let preOptions = [];
       if (formConfig.schema?.fields?.some((field) => field.key === 'sourcePreapprovalId') || needsPreapproval) {
         try {
-          preOptions = filterPreapprovalOptions(await loadPreapprovalOptions(), other);
+          preOptions = filterPreapprovalOptions(await loadPreapprovalOptions(), other, setup.tree);
           preOptions = await preserveSelectedPreapproval(preOptions, data.sourcePreapprovalId);
         } catch (_) { preOptions = []; }
       }
@@ -499,7 +504,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       const needsPreapproval = item.key !== 'PREAPPROVAL' && item.other?.requirePreapproval === true;
       if (formConfig.schema?.fields?.some((field) => field.key === 'sourcePreapprovalId') || needsPreapproval) {
         try {
-          const options = filterPreapprovalOptions(await loadPreapprovalOptions(), item.other);
+          const options = filterPreapprovalOptions(await loadPreapprovalOptions(), item.other, catalog);
           formConfig = withPreapprovalOptions(formConfig, options, needsPreapproval);
         } catch (_) {
           formConfig = withPreapprovalOptions(formConfig, [], needsPreapproval);
@@ -786,6 +791,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         const source = await resolvePreapprovalBudget(selectedPreapprovalId, sourceField.options || [], true);
         if (!source.documentId || !source.document) throw new Error('未找到关联事前审批单');
         const sourceForm = await api.getFormVersion(source.document.formId || source.document.businessTypeId || 'PREAPPROVAL', source.document.formVersionId || 1);
+        const sourceConfig = findConfigNode(catalog, source.document.businessTypeId || source.document.formId)?.node;
         const markedFields = new Map((sourceForm?.schema?.fields || [])
           .filter((field) => field.showWhenLinked === true)
           .map((field) => [field.key, field]));
@@ -804,6 +810,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
           documentNo: source.document.documentNo || selectedPreapprovalId,
           groups,
           formData: source.formData || {},
+          other: sourceConfig?.other || {},
         });
       } catch (error) {
         if (!cancelled) {
@@ -816,16 +823,21 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     };
     loadLinkedPreapprovalInfo();
     return () => { cancelled = true; };
-  }, [selectedPreapprovalId, sourceField, selection?.key]);
+  }, [selectedPreapprovalId, sourceField, selection?.key, catalog]);
   const summaryField = activeFields.find((field) => field.key === 'summary');
   const isReimbursement = selection?.key === 'REIMBURSEMENT';
-  const invoiceCheckEnabled = ['REIMBURSEMENT', 'ADVANCE', 'LOAN'].includes(selection?.key) && selection?.other?.needInvoice === true;
-  const paymentDetailsEnabled = isReimbursement && selection?.other?.needDetail !== false;
   const isAdvanceOrLoan = ['ADVANCE', 'LOAN'].includes(selection?.key);
   const isPreapproval = selection?.key === 'PREAPPROVAL';
-  const showPaymentSection = isAdvanceOrLoan || (isReimbursement && paymentDetailsEnabled);
-  const amountInApplication = !!schemaAmount && (isAdvanceOrLoan || isReimbursement) && !invoiceCheckEnabled;
-  const amountInBasicInfo = !!schemaAmount && isPreapproval;
+  const invoiceCheckEnabled = ['REIMBURSEMENT', 'ADVANCE', 'LOAN'].includes(selection?.key) && selection?.other?.needInvoice === true &&
+    !(isReimbursement && linkedPreapprovalInfo?.other?.needInvoice === false);
+  const paymentDetailsEnabled = isReimbursement
+    ? selection?.other?.needDetail !== false
+    : isPreapproval && selection?.other?.needDetail === true;
+  const showPaymentSection = isAdvanceOrLoan || ((isReimbursement || isPreapproval) && paymentDetailsEnabled);
+  // 报销单未启用发票校验时，申请金额统一放在基础信息；付款明细的合计必须与该金额一致。
+  const reimbursementAmountInBasicInfo = !!schemaAmount && isReimbursement && !invoiceCheckEnabled;
+  const amountInApplication = !!schemaAmount && isAdvanceOrLoan && !invoiceCheckEnabled;
+  const amountInBasicInfo = !!schemaAmount && (isPreapproval || reimbursementAmountInBasicInfo);
   const invoiceTotal = feeRows.reduce((sum, row) => sum + numericValue(row.amount), 0);
   const effectiveApplicationAmount = invoiceCheckEnabled ? invoiceTotal : applicationAmount;
   const paymentTotal = paymentRows.reduce((sum, row) => sum + numericValue(row.amount), 0);
@@ -964,7 +976,8 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
           const nextAmount = changedValues[schemaAmount.key];
           setApplicationAmount(numericValue(nextAmount));
           setPaymentRows((rows) => {
-            if (rows.length === 1 && (!paymentDetailsEnabled || !rows[0].amount || Math.abs(numericValue(rows[0].amount) - applicationAmount) < 0.01)) {
+            // 单笔付款时让付款金额跟随基础信息金额；多笔付款保留用户填写的拆分金额，提交时校验合计。
+            if (rows.length === 1) {
               return rows.map((row, index) => index === 0 ? { ...row, amount: nextAmount ?? '' } : row);
             }
             return rows;
@@ -987,7 +1000,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
           </div>
         </div>
         {amountInBasicInfo && <div className="report-row report-row-two">
-          {renderField({ ...schemaAmount, label: '申请金额' })}
+          {renderField({ ...schemaAmount, label: isReimbursement ? '报销金额' : '申请金额' })}
         </div>}
         <div className="report-row report-row-two">
           <div className="report-field"><label className="required">账套类别</label>
@@ -1075,7 +1088,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         </>}
 
         {showPaymentSection && <>
-          <div className="form-section-title payment-section-title"><b>{paymentDetailsEnabled ? '付款明细' : '收款信息'}</b>
+          <div className="form-section-title payment-section-title"><b>{isPreapproval ? '付款明细' : isReimbursement ? '付款详情' : '收款信息'}</b>
             <span>{paymentDetailsEnabled ? '可添加多笔付款，付款金额合计需等于申请金额' : '收款账户的付款金额跟随申请金额；可添加多个收款账户'}</span>
           </div>
           <div className="payment-table-wrap">

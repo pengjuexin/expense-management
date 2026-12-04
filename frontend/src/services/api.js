@@ -71,6 +71,8 @@ export const api = {
     method: 'POST', body: JSON.stringify(data),
   }),
   saveConfigCatalog: (catalog) => request('/config/catalog', { method: 'PUT', body: JSON.stringify(catalog) }),
+  saveAccountMapping: (formId, mappingId, mapping) => request('/config/forms/' + encodeURIComponent(formId) + '/account-mappings/' + encodeURIComponent(mappingId), { method: 'PUT', body: JSON.stringify(mapping) }),
+  deleteAccountMapping: (formId, mappingId) => request('/config/forms/' + encodeURIComponent(formId) + '/account-mappings/' + encodeURIComponent(mappingId), { method: 'DELETE' }),
   activateConfigCatalog: () => request('/admin/config/catalog/publish', { method: 'POST', body: JSON.stringify({}) }),
   listStaff: () => request('/settings/staff'),
   syncStaff: () => request('/settings/staff/sync', { method: 'POST' }),

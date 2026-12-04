@@ -44,6 +44,19 @@ public class ConfigController {
         return ApiEnvelope.ok(Map.of("versionId", configService.activateCatalog(actor)));
     }
 
+    @PutMapping("/config/forms/{formId}/account-mappings/{mappingId}")
+    public ApiEnvelope<JsonNode> saveAccountMapping(@PathVariable String formId, @PathVariable String mappingId,
+                                                     @RequestBody JsonNode body, HttpServletRequest request) {
+        return ApiEnvelope.ok(configService.saveAccountMapping(formId, mappingId, body, actors.current(request)));
+    }
+
+    @DeleteMapping("/config/forms/{formId}/account-mappings/{mappingId}")
+    public ApiEnvelope<Void> deleteAccountMapping(@PathVariable String formId, @PathVariable String mappingId,
+                                                   HttpServletRequest request) {
+        configService.deleteAccountMapping(formId, mappingId, actors.current(request));
+        return ApiEnvelope.ok(null);
+    }
+
     @GetMapping("/config/defaults/subjects")
     /** 执行业务处理；关键参数：request。 */
     public ApiEnvelope<JsonNode> accountSubjects(HttpServletRequest request) {
