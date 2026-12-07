@@ -93,6 +93,7 @@ SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 - `feikong_approval_task` 保存当前待办及处理结果，`feikong_approval_log` 保存按时间排列的操作轨迹。支持角色节点、条件节点和会签节点；审批节点按角色成员分配，条件节点使用前端流程设计器的字段/关系/值 JSON。
 - `feikong_resource` 承载组织、账套及部门树、人员、角色成员、供应商、项目和租赁记录。结构化核心交易使用单独主表，变化频繁的配置资料使用 JSON。
 - `feikong_invoice_claim` 在提交时登记发票号码，提供单据内重复检查和跨单据重复拦截。
+- `feikong_invoice_detail` 保存发票与申请单的关联、发票要素和查验结果（`PENDING`/`PASSED`/`FAILED`），仅保留查验结果与简短说明，不保存查验接口完整报文。提交审核前必须存在 `PASSED` 结果；发票号码（大写）用于跨单据重复查验/报销判重。
 - `feikong_voucher` 保存由财务凭证规则服务生成的凭证载荷；`feikong_outbox_event` 为后续 SofaMQ/银行/U9 等异步集成预留事务消息表。
 
 ## 已覆盖的前端接口
@@ -111,7 +112,10 @@ SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 
 - `ActorProvider` 读取 Spring `Principal`。`local` profile 才允许使用开发身份头；生产由 JumpBase/BBIP 认证适配器提供 `ActorIdentity`（已验证的用户、姓名和组织），不要从客户端透传组织头，也不要在生产启用 `local` profile。
 - `U9VoucherGateway` 当前是明确返回 501 的未配置适配器。接入 BBIP/U9 权限和客户端 UKey 后替换实现，再由凭证服务调用。
-- 发票 OCR 当前返回 501；需要提供 OCR 服务地址、签名及字段映射后接入。
+- `AisinoInvoiceVerifyGateway` 按爱信诺开放平台对接流程调用发票查验、批量查验申请和批量结果查询：先按 `userName+taxpayerId+terminalId+signtype+authorizationCode+timestamp` 规则申请 `access_token`，再把内层业务报文按 `encryptCode/zipCode` 加密为 `datagram`，最后按 `interfaceCode+zipCode+encryptCode+access_token+datagram+signtype` 计算 HMacSHA256 外层签名并调用网关；响应 `datagram` 解密后再解析查验结果。批量申请或结果查询失败时自动回退为逐张查验。
+- 发票查验配置：`INVOICE_VERIFY_USER_NAME`、`INVOICE_VERIFY_TAXPAYER_ID`、`INVOICE_VERIFY_AUTHORIZATION_CODE`、`INVOICE_VERIFY_REGISTRATION_CODE` 为令牌和签名必填项；`INVOICE_VERIFY_ENCRYPT_CODE` 支持 `2`（CA 标准加密，需要 CA 动态库）、`3`（CA 通用加密）、`5`（SM2 加密，默认）；`INVOICE_VERIFY_ZIP_CODE` 默认 `2`（GZip）。SM2 通过 `INVOICE_VERIFY_SM2_PUBLIC_KEY`、`INVOICE_VERIFY_SM2_PRIVATE_KEY` 配置十六进制密钥；CA 通过 `INVOICE_VERIFY_CA_SERVER_CERT_PATH`、`INVOICE_VERIFY_CA_CLIENT_PFX_PATH`、`INVOICE_VERIFY_CA_CLIENT_PFX_PASSWORD`、`INVOICE_VERIFY_CA_DLL_PATH` 配置证书、私钥和动态库。网关和令牌地址默认 `https://digi.51fapiao.cn` 下对应路径，可用 `INVOICE_VERIFY_GATEWAY_URL`、`INVOICE_VERIFY_TOKEN_URL` 覆盖。
+- CA 加解密厂商 JAR（`aisinoEnc`/`ca.api`）不随项目分发，放入 `backend/libs/` 后由 Gradle 自动加载；未引入时选择加密类型 2/3 会返回明确的 503 配置提示。`local` profile 默认 `INVOICE_VERIFY_MOCK=true`，使用本地模拟查验结果，不调用税局接口；其他环境默认 `false`，未配置凭证时查验接口返回 503。
+- 发票 OCR 当前返回 501；批量上传发票后需手工补录发票要素，再点击“批量查验”。接入 OCR 服务后可自动带入发票字段。
 - 凭证预览只读取 `feikong_voucher` 已保存的数据。凭证分录规则暂未实现或臆造；规则确认后接入财务生成器并调用 `FinanceService.saveGeneratedVoucher(...)` 保存结果。
 - 附件当前采用本地文件系统，生产应替换为对象存储适配器。银行直联、回调验签、支付查询和降级导出需要银行/BBIP 的具体协议后再实现；当前前端没有这些接口契约。
 - SQL 已建事务 outbox 表，SofaMQ/Redis 尚未启用。部署时按 BBIP/SofaMQ 版本、消息主题和重试策略补充 publisher/consumer。

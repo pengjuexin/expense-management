@@ -467,6 +467,8 @@ function Approvals({ dispatch, location, history }) {
     ? configuredFields.filter((field) => !HIDDEN_FORM_FIELDS.has(field.key) && formData[field.key] !== undefined).map((field) => ({ ...field, value: formData[field.key] }))
     : Object.entries(formData).filter(([key]) => !HIDDEN_FORM_FIELDS.has(key)).map(([key, value]) => ({ key, label: key, value }));
   const invoiceRows = Array.isArray(formData.expenseItems) ? formData.expenseItems : Array.isArray(formData.invoiceItems) ? formData.invoiceItems : [];
+  const invoiceDetails = Array.isArray(approvalDetail?.invoiceDetails) ? approvalDetail.invoiceDetails : [];
+  const invoiceDetailMap = new Map(invoiceDetails.map((item) => [String(item.invoiceNo || '').toUpperCase(), item]));
   const invoiceCheckEnabled = documentConfig?.other?.needInvoice === true;
   const linkedProjectEnabled = documentConfig?.other?.requirePreapproval === true;
   const sourceDocument = linkedProject?.document;
@@ -544,13 +546,21 @@ function Approvals({ dispatch, location, history }) {
 
             <Card title="费用明细" bordered={false}>
               {invoiceCheckEnabled ? <Table size="small" rowKey={(row, index) => row.id || index} pagination={false} dataSource={invoiceRows}
-                scroll={{ x: 864 }} locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无发票校验明细" /> }} columns={[
+                scroll={{ x: 990 }} locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无发票校验明细" /> }} columns={[
                 { title: '项目名称', dataIndex: 'projectName', width: 144, render: (value, row) => value || row.feeType || '—' },
                 { title: '发票号', dataIndex: 'invoiceNo', width: 135, render: (value) => value || '—' },
                 { title: '税率', dataIndex: 'taxRate', width: 81, render: (value, row) => value || row.rate || '—' },
                 { title: '金额(含税)', dataIndex: 'amount', width: 126, align: 'right', render: (value, row) => formatCnyAmount(value ?? row.grossAmount) },
                 { title: '税额', dataIndex: 'taxAmount', width: 117, align: 'right', render: (value, row) => formatCnyAmount(value ?? row.tax) },
                 { title: '不含税金额', dataIndex: 'netAmount', width: 126, align: 'right', render: (value, row) => formatCnyAmount(value ?? row.amountExcludingTax) },
+                { title: '查验结果', key: 'verifyStatus', width: 110, render: (_, row) => {
+                  const detail = invoiceDetailMap.get(String(row.invoiceNo || '').toUpperCase());
+                  const status = String(detail?.verifyStatus || row.verifyStatus || '').toUpperCase();
+                  const message = detail?.verifyMessage || row.verifyMessage;
+                  if (status === 'PASSED') return <Tag color="green">查验通过</Tag>;
+                  if (status === 'FAILED') return <Tag color="red" title={message}>查验未通过</Tag>;
+                  return <Tag>未查验</Tag>;
+                } },
               ]} /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="此单据未启用发票校验" />}
             </Card>
 

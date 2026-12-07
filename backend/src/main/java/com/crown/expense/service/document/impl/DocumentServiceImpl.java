@@ -10,6 +10,7 @@ import com.crown.expense.common.PageResult;
 import com.crown.expense.service.config.ConfigService;
 import com.crown.expense.security.Actor;
 import com.crown.expense.service.document.DocumentService;
+import com.crown.expense.service.invoice.InvoiceDetailService;
 import com.crown.expense.service.resource.ResourceService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -53,12 +54,15 @@ public class DocumentServiceImpl implements DocumentService {
     private final Jsons jsons;
     private final ConfigService configs;
     private final ResourceService resources;
+    private final InvoiceDetailService invoiceDetails;
 
-    public DocumentServiceImpl(DocumentMapper mapper, Jsons jsons, ConfigService configs, ResourceService resources) {
+    public DocumentServiceImpl(DocumentMapper mapper, Jsons jsons, ConfigService configs, ResourceService resources,
+                               InvoiceDetailService invoiceDetails) {
         this.mapper = mapper;
         this.jsons = jsons;
         this.configs = configs;
         this.resources = resources;
+        this.invoiceDetails = invoiceDetails;
     }
 
     /** 执行业务处理；关键参数：type。 */
@@ -111,6 +115,8 @@ public class DocumentServiceImpl implements DocumentService {
         }
         List<JsonNode> logs = mapper.approvalHistory(actor.organizationId(), type, id).stream().map(this::historyRow).toList();
         ObjectNode detail = jsons.mapper().createObjectNode(); detail.set("document", doc); detail.set("formData", doc.path("formData")); detail.set("history", jsons.mapper().valueToTree(logs));
+        detail.set("invoiceDetails", jsons.mapper().valueToTree(
+                invoiceDetails.detailsJson(actor.organizationId(), type, id)));
         return detail;
     }
 
@@ -139,6 +145,10 @@ public class DocumentServiceImpl implements DocumentService {
         BigDecimal amount = amountFor(formId, formData);
         mapper.insertDocument(table, id, actor.organizationId(), documentNo, formId, businessTypeId, formVersion,
                 documentTypeName, summary, accountSet, actor.id(), actor.name(), jsons.text(formData, "department", null), amount, jsons.write(formData));
+        if (invoiceCheckEnabled(formId)) {
+            // 保存发票与申请单的关联，查验结果初始为 PENDING。
+            invoiceDetails.syncAfterSave(actor.organizationId(), type, id, invoiceRows(formData));
+        }
         return findRaw(type, id);
     }
 
@@ -168,6 +178,10 @@ public class DocumentServiceImpl implements DocumentService {
         mapper.updateDocument(table, formId, jsons.text(payload, "businessTypeId", formId), formVersion,
                 documentTypeName, summary, accountSet, jsons.text(formData, "department", null),
                 amountFor(formId, formData), jsons.write(formData), id);
+        if (invoiceCheckEnabled(formId)) {
+            // 发票号码被删除或关键信息变更时，同步失效/清理原查验结果。
+            invoiceDetails.syncAfterSave(actor.organizationId(), type, id, invoiceRows(formData));
+        }
         return findRaw(type, id);
     }
 
@@ -179,6 +193,7 @@ public class DocumentServiceImpl implements DocumentService {
         if (!"DRAFT".equals(existing.path("status").asText())) throw ApiException.conflict("只有草稿可以删除");
         mapper.softDelete(table, id);
         mapper.deleteInvoiceClaims(actor.organizationId(), type, id);
+        invoiceDetails.deleteByDocument(actor.organizationId(), type, id);
     }
 
     @Transactional
@@ -190,8 +205,13 @@ public class DocumentServiceImpl implements DocumentService {
         if (!List.of("DRAFT", "RETURNED").contains(status)) throw ApiException.conflict("当前状态不能提交");
         JsonNode form = configs.form(existing.path("formId").asText(), existing.path("formVersionId").asLong(1));
         validateFormValues(form, existing.path("formData"), true);
-        validateInvoiceRows(existing.path("formId").asText(), existing.path("formData"));
+        String formId = existing.path("formId").asText();
+        validateInvoiceRows(formId, existing.path("formData"));
         validatePreapprovalAndBudget(existing);
+        if (invoiceCheckEnabled(formId)) {
+            // 未查验通过、查验结果与当前发票不一致或已被其他单据使用的，禁止提交审核。
+            invoiceDetails.assertVerified(actor.organizationId(), type, id, invoiceRows(existing.path("formData")));
+        }
         mapper.markSubmitted(table, id);
         log.info("单据提交 type={} documentNo={} id={} actor={}", type, existing.path("documentNo").asText(), id, actor.id());
         return findRaw(type, id);
@@ -246,7 +266,8 @@ public class DocumentServiceImpl implements DocumentService {
             String formId = jsons.text(change, "formId", type);
             mapper.updateChangeApproved(formId, jsons.text(change, "businessTypeId", formId), jsons.number(change, "formVersionId", 1),
                     jsons.text(formData, "businessTypeName", TYPE_NAMES.get(type)), jsons.text(change, "summary", ""),
-                    jsons.text(change, "accountSetCode", ""), jsons.text(formData, "department", null), amountFor(formId, formData), jsons.write(formData), id);
+                    jsons.text(change, "accountSetCode", ""), jsons.text(formData, "department", null),
+                    amountFor(formId, formData), jsons.write(formData), id);
         } else {
             mapper.updateChangeReturned(id);
         }
@@ -427,7 +448,7 @@ public class DocumentServiceImpl implements DocumentService {
         return sum;
     }
 
-    /** 执行业务处理；关键参数：formId、formData。 */
+    /** 计算单据汇总金额；启用发票校验时取发票明细合计，否则取申请金额。 */
     private BigDecimal amountFor(String formId, JsonNode formData) {
         if (invoiceCheckEnabled(formId)) {
             JsonNode rows = invoiceRows(formData);
@@ -438,7 +459,7 @@ public class DocumentServiceImpl implements DocumentService {
         return extractAmount(formData);
     }
 
-    /** 执行业务处理；关键参数：formId。 */
+    /** 是否启用发票校验：以报销表单自身配置为准。 */
     private boolean invoiceCheckEnabled(String formId) {
         JsonNode node = findConfigNode(configs.catalog(true), formId);
         return node != null && node.path("other").path("needInvoice").asBoolean(false);

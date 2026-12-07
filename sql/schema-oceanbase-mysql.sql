@@ -361,6 +361,31 @@ CREATE TABLE IF NOT EXISTS feikong_invoice_claim (
   KEY idx_invoice_document (document_type, document_id)
 ) COMMENT='单据已占用的发票号码及防重复报销记录';
 
+-- 发票详细信息表：保存发票与申请单的关联及查验结果。
+-- 按业务要求仅保留查验结果字段，不保存查验接口返回的完整报文。
+CREATE TABLE IF NOT EXISTS feikong_invoice_detail (
+  invoice_detail_id VARCHAR(64) NOT NULL PRIMARY KEY COMMENT '发票明细唯一标识',
+  organization_id VARCHAR(64) NOT NULL DEFAULT '1' COMMENT '组织/租户隔离标识',
+  document_type VARCHAR(32) NOT NULL COMMENT '关联单据类型编码',
+  document_id VARCHAR(64) NOT NULL COMMENT '关联单据唯一标识',
+  invoice_code VARCHAR(32) NULL COMMENT '发票代码',
+  invoice_no VARCHAR(64) NOT NULL COMMENT '发票号码，重复查验判重条件',
+  tax_rate VARCHAR(32) NULL COMMENT '税率',
+  invoice_date DATE NULL COMMENT '开票日期',
+  amount DECIMAL(18,2) NULL COMMENT '金额（含税），单位为人民币元',
+  tax_amount DECIMAL(18,2) NULL COMMENT '税额，单位为人民币元',
+  net_amount DECIMAL(18,2) NULL COMMENT '不含税金额，单位为人民币元',
+  check_code VARCHAR(64) NULL COMMENT '校验码（如有）',
+  verify_status VARCHAR(16) NOT NULL DEFAULT 'PENDING' COMMENT '查验结果：PENDING 未查验，PASSED 查验通过，FAILED 查验未通过',
+  verify_message VARCHAR(500) NULL COMMENT '查验结果说明',
+  verified_at DATETIME(3) NULL COMMENT '最近一次查验时间',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '记录创建时间',
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '记录最后更新时间',
+  UNIQUE KEY uk_invoice_detail_document (organization_id, document_type, document_id, invoice_no),
+  KEY idx_invoice_detail_no (organization_id, invoice_no, verify_status),
+  KEY idx_invoice_detail_document (document_type, document_id)
+) COMMENT='单据发票明细及查验结果';
+
 CREATE TABLE IF NOT EXISTS feikong_voucher (
   voucher_id VARCHAR(64) NOT NULL PRIMARY KEY COMMENT '凭证唯一标识',
   organization_id VARCHAR(64) NOT NULL DEFAULT '1' COMMENT '组织/租户隔离标识',
