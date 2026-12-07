@@ -333,6 +333,8 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const [catalog, setCatalog] = useState([]);
   const [accountSets, setAccountSets] = useState([]);
   const [departments, setDepartments] = useState([]);
+  const [projectOptions, setProjectOptions] = useState([]);
+  const [supplierOptions, setSupplierOptions] = useState([]);
   const [roleOptions, setRoleOptions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -387,14 +389,19 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
 
   /** 读取或请求数据；无输入参数。 */
   const loadSetup = async () => {
-    const [tree, books, departmentsList, roleList] = await Promise.all([
+    const [tree, books, departmentsList, roleList, projectsResult, suppliersResult] = await Promise.all([
       api.getPublishedConfigCatalog().catch(() => api.getConfigCatalog()),
       api.listAccountSets().catch(() => []),
       api.listDepartments().catch(() => []),
       api.listRoles().catch(() => []),
+      api.listManagedProjects({ pageNum: 1, pageSize: 100, status: '启用' }).catch(() => ({ records: [] })),
+      api.listSuppliers({ pageNum: 1, pageSize: 100, status: '启用' }).catch(() => ({ records: [] })),
     ]);
+    const projects = projectsResult?.records || [];
+    const suppliers = suppliersResult?.records || [];
     setCatalog(tree || []); setAccountSets(books || []); setDepartments(departmentsList || []); setRoleOptions(roleList || []);
-    return { tree: tree || [], books: books || [], departments: departmentsList || [], roles: roleList || [] };
+    setProjectOptions(projects); setSupplierOptions(suppliers);
+    return { tree: tree || [], books: books || [], departments: departmentsList || [], roles: roleList || [], projects, suppliers };
   };
 
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
@@ -831,13 +838,16 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const invoiceCheckEnabled = ['REIMBURSEMENT', 'ADVANCE', 'LOAN'].includes(selection?.key) && selection?.other?.needInvoice === true &&
     !(isReimbursement && linkedPreapprovalInfo?.other?.needInvoice === false);
   const paymentDetailsEnabled = isReimbursement
-    ? selection?.other?.needDetail !== false
+    ? selection?.other?.needDetail === true
     : isPreapproval && selection?.other?.needDetail === true;
   const showPaymentSection = isAdvanceOrLoan || ((isReimbursement || isPreapproval) && paymentDetailsEnabled);
-  // 报销单未启用发票校验时，申请金额统一放在基础信息；付款明细的合计必须与该金额一致。
-  const reimbursementAmountInBasicInfo = !!schemaAmount && isReimbursement && !invoiceCheckEnabled;
+  // 报销单只有启用关联付款且关闭发票校验时，才在基础信息填写报销金额。
+  const reimbursementAmountInBasicInfo = !!schemaAmount && isReimbursement && paymentDetailsEnabled && !invoiceCheckEnabled;
   const amountInApplication = !!schemaAmount && isAdvanceOrLoan && !invoiceCheckEnabled;
   const amountInBasicInfo = !!schemaAmount && (isPreapproval || reimbursementAmountInBasicInfo);
+  const mappingAuxTypes = [...new Set((selection?.accountMappings || []).flatMap((mapping) => mapping.auxiliaryAccounting || mapping.auxiliary || []))];
+  const needsProjectCode = isReimbursement && mappingAuxTypes.includes('项目');
+  const needsSupplierCode = isReimbursement && mappingAuxTypes.includes('供应商');
   const invoiceTotal = feeRows.reduce((sum, row) => sum + numericValue(row.amount), 0);
   const effectiveApplicationAmount = invoiceCheckEnabled ? invoiceTotal : applicationAmount;
   const paymentTotal = paymentRows.reduce((sum, row) => sum + numericValue(row.amount), 0);
@@ -896,7 +906,9 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const groupSource = config?.groups?.length ? config.groups : [{ id: 'main', name: '申请内容', fields: activeFields }];
   const mainGroups = groupSource.map((group, index) => ({
     ...group, id: group.id || 'group-' + index,
-    fields: (group.fields || []).filter((field) => !['summary', 'sourcePreapprovalId', 'amount', 'totalAmount'].includes(field.key)),
+    fields: (group.fields || []).filter((field) =>
+      !['summary', 'sourcePreapprovalId', 'amount', 'totalAmount'].includes(field.key) &&
+      !(isReimbursement && selection?.other?.needApplicationContent === false)),
   })).filter((group) => group.fields.length);
   const applicationAmountField = amountInApplication ? { ...schemaAmount, label: '金额' } : null;
   const departmentOptions = departments.map((item) => ({ value: item.name, label: item.name }));
@@ -1014,6 +1026,20 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
               onChange={setDepartment} />
           </div>
         </div>
+        {(needsProjectCode || needsSupplierCode) && <div className="report-row report-row-two">
+          {needsProjectCode && <div className="report-field"><label className="required">项目编码</label>
+            <Form.Item name="auxiliaryProjectCode" noStyle rules={[{ required: true, message: '请选择项目编码' }]}>
+              <Select disabled={readOnly} showSearch optionFilterProp="label" placeholder="请选择项目编码"
+                options={projectOptions.map((item) => ({ value: item.code, label: `${item.code} · ${item.name}` }))} />
+            </Form.Item>
+          </div>}
+          {needsSupplierCode && <div className="report-field"><label className="required">供应商编码</label>
+            <Form.Item name="auxiliarySupplierCode" noStyle rules={[{ required: true, message: '请选择供应商编码' }]}>
+              <Select disabled={readOnly} showSearch optionFilterProp="label" placeholder="请选择供应商编码"
+                options={supplierOptions.map((item) => ({ value: item.code, label: `${item.code} · ${item.name}` }))} />
+            </Form.Item>
+          </div>}
+        </div>}
 
         {sourceField && <>
           <div className="form-section-title">关联事前审批</div>

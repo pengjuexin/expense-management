@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!-- 报销单和事前审批相关 SQL 映射。 -->
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.crown.expense.dao.document.DocumentMapper">
+<mapper namespace="com.crown.expense.dao.document.DocumentSqlMapper">
   <insert id="nextSequence">
     INSERT INTO feikong_document_sequence(document_type,month_key,sequence_value)
     VALUES(#{type},#{month},LAST_INSERT_ID(1))

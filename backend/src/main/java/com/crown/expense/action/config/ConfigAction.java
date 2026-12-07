@@ -17,27 +17,27 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api")
-public class ConfigController {
+public class ConfigAction {
     @Autowired
     private ConfigService configService;
     @Autowired
     private ActorProvider actors;
 
-    @GetMapping("/config/catalog")
+    @GetMapping({"/config/catalog/tree", "/config/catalog"})
     /** 执行业务处理；关键参数：request。 */
     public ApiEnvelope<JsonNode> catalog(HttpServletRequest request) { actors.current(request); return ApiEnvelope.ok(configService.catalog(false)); }
 
-    @GetMapping("/config/catalog/active")
+    @GetMapping({"/config/catalog/tree/active", "/config/catalog/active"})
     /** 执行业务处理；关键参数：request。 */
     public ApiEnvelope<JsonNode> activeCatalog(HttpServletRequest request) { actors.current(request); return ApiEnvelope.ok(configService.catalog(true)); }
 
-    @PutMapping("/config/catalog")
+    @PutMapping({"/config/catalog/tree", "/config/catalog"})
     /** 创建或保存数据；关键参数：body、request。 */
     public ApiEnvelope<JsonNode> saveCatalog(@RequestBody JsonNode body, HttpServletRequest request) {
         return ApiEnvelope.ok(configService.saveCatalog(body, actors.current(request)));
     }
 
-    @PostMapping("/admin/config/catalog/publish")
+    @PostMapping({"/admin/config/catalog/tree/publish", "/admin/config/catalog/publish"})
     /** 执行业务处理；关键参数：request。 */
     public ApiEnvelope<Map<String, Long>> activateCatalog(HttpServletRequest request) {
         Actor actor = actors.current(request);

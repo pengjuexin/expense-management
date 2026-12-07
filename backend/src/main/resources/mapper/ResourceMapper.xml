@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!-- 基础资料相关 SQL 映射。 -->
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.crown.expense.dao.resource.ResourceMapper">
+<mapper namespace="com.crown.expense.dao.resource.ResourceSqlMapper">
   <select id="selectByType" resultType="string">
     SELECT payload_json FROM feikong_resource
     WHERE resource_type = #{type} AND organization_id = #{organizationId}

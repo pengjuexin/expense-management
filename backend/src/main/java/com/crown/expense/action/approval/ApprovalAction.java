@@ -16,7 +16,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/approvals")
-public class ApprovalController {
+public class ApprovalAction {
     @Autowired
     private ApprovalWorkflowService approvalService;
     @Autowired

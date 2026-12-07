@@ -17,7 +17,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api")
-public class ResourceController {
+public class ResourceAction {
     @Autowired
     private ResourceManagementService resourceService;
     @Autowired
@@ -148,7 +148,7 @@ public class ResourceController {
 
     @GetMapping("/settings/organization-tree")
     /** 执行业务处理；关键参数：request。 */
-    public ApiEnvelope<List<JsonNode>> organizationTree(HttpServletRequest request) { return accounts(request); }
+    public ApiEnvelope<List<JsonNode>> organizatxionTree(HttpServletRequest request) { return accounts(request); }
 
     @PostMapping("/settings/organization-tree/sync")
     /** 执行业务处理；关键参数：request。 */

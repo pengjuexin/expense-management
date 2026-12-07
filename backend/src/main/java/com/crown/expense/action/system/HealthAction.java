@@ -12,7 +12,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api")
-public class HealthController {
+public class HealthAction {
     @GetMapping("/health")
     /** 检查服务健康状态；无输入参数。 */
     public ApiEnvelope<Map<String, String>> health() { return ApiEnvelope.ok(Map.of("status", "UP")); }

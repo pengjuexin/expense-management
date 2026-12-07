@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!-- 财务和凭证相关 SQL 映射。 -->
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.crown.expense.dao.finance.FinanceMapper">
+<mapper namespace="com.crown.expense.dao.finance.FinanceSqlMapper">
   <select id="vouchers" resultType="map">SELECT voucher_id AS voucherId,push_status AS pushStatus,voucher_json AS voucherJson,pushed_at AS pushedAt FROM feikong_voucher WHERE organization_id=#{organizationId} ORDER BY created_at DESC</select>
   <select id="countVouchers" resultType="long">SELECT COUNT(*) FROM feikong_voucher WHERE organization_id=#{organizationId}</select>
   <select id="pageVouchers" resultType="map">SELECT voucher_id AS voucherId,push_status AS pushStatus,voucher_json AS voucherJson,pushed_at AS pushedAt FROM feikong_voucher WHERE organization_id=#{organizationId} ORDER BY created_at DESC LIMIT #{limit} OFFSET #{offset}</select>

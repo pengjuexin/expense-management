@@ -17,7 +17,7 @@ import java.util.List;
 /** HTTP Action adapter for lease endpoints. */
 @RestController
 @RequestMapping("/api/leases")
-public class LeaseController {
+public class LeaseAction {
     @Autowired
     private LeaseService leaseService;
     @Autowired

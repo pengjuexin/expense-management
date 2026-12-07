@@ -1,48 +1,45 @@
 /**
- * 审批数据访问接口，SQL 位于 XML 映射文件。
+ * Service 使用的审批数据访问接口，由 ApprovalMapperImpl 转发到 XML SQL 映射。
  */
 package com.crown.expense.dao.approval;
 
-import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
 import java.util.List;
 import java.util.Map;
 
-@Mapper
 public interface ApprovalMapper {
-    int insertInstance(@Param("instanceId") String instanceId, @Param("organizationId") String organizationId,
-                       @Param("type") String type, @Param("documentId") String documentId, @Param("flowKey") String flowKey,
-                       @Param("flowVersionId") long flowVersionId, @Param("snapshot") String snapshot);
-    int cancelPendingByDocument(@Param("organizationId") String organizationId, @Param("type") String type, @Param("documentId") String documentId);
-    int countSubmissions(@Param("organizationId") String organizationId, @Param("type") String type, @Param("documentId") String documentId);
-    int insertStartLog(@Param("organizationId") String organizationId, @Param("instanceId") String instanceId,
-                       @Param("type") String type, @Param("documentId") String documentId, @Param("nodeName") String nodeName,
-                       @Param("actorId") String actorId, @Param("actorName") String actorName,
-                       @Param("actionCode") String actionCode, @Param("actionLabel") String actionLabel);
-    int updateTaskStatus(@Param("status") String status, @Param("taskId") String taskId);
-    int cancelPendingByInstance(@Param("instanceId") String instanceId);
-    int setInstanceStepAndStatus(@Param("step") int step, @Param("status") String status, @Param("instanceId") String instanceId);
-    int setInstanceStep(@Param("step") int step, @Param("instanceId") String instanceId);
-    int setInstanceStatus(@Param("status") String status, @Param("instanceId") String instanceId);
-    int insertTask(@Param("taskId") String taskId, @Param("organizationId") String organizationId,
-                   @Param("instanceId") String instanceId, @Param("type") String type, @Param("documentId") String documentId,
-                   @Param("stepIndex") int stepIndex, @Param("nodeId") String nodeId, @Param("nodeName") String nodeName,
-                   @Param("role") String role, @Param("userId") String userId, @Param("userName") String userName);
-    int skipPendingAtStep(@Param("instanceId") String instanceId, @Param("stepIndex") int stepIndex);
-    int countPendingAtStep(@Param("instanceId") String instanceId, @Param("stepIndex") int stepIndex);
-    int insertLog(@Param("organizationId") String organizationId, @Param("instanceId") String instanceId,
-                  @Param("type") String type, @Param("documentId") String documentId, @Param("taskId") String taskId,
-                  @Param("stepIndex") int stepIndex, @Param("nodeName") String nodeName, @Param("actorId") String actorId,
-                  @Param("actorName") String actorName, @Param("actionCode") String actionCode,
-                  @Param("actionLabel") String actionLabel, @Param("opinion") String opinion);
-    List<Map<String, Object>> todoRows(@Param("userId") String userId, @Param("organizationId") String organizationId);
-    long countTodoRows(@Param("userId") String userId, @Param("organizationId") String organizationId);
-    List<Map<String, Object>> pageTodoRows(@Param("userId") String userId, @Param("organizationId") String organizationId, @Param("limit") int limit, @Param("offset") long offset);
-    List<Map<String, Object>> doneRows(@Param("userId") String userId, @Param("organizationId") String organizationId);
-    long countDoneRows(@Param("userId") String userId, @Param("organizationId") String organizationId);
-    List<Map<String, Object>> pageDoneRows(@Param("userId") String userId, @Param("organizationId") String organizationId, @Param("limit") int limit, @Param("offset") long offset);
-    Map<String, Object> findTask(@Param("taskId") String taskId, @Param("type") String type,
-                                @Param("documentId") String documentId, @Param("organizationId") String organizationId);
-    List<Map<String, Object>> historyRows(@Param("organizationId") String organizationId, @Param("type") String type, @Param("documentId") String documentId);
-    List<Map<String, Object>> approvalHistoryRows(@Param("userId") String userId, @Param("organizationId") String organizationId);
+    int insertInstance(String instanceId, String organizationId,
+                       String type, String documentId, String flowKey,
+                       long flowVersionId, String snapshot);
+    int cancelPendingByDocument(String organizationId, String type, String documentId);
+    int countSubmissions(String organizationId, String type, String documentId);
+    int insertStartLog(String organizationId, String instanceId,
+                       String type, String documentId, String nodeName,
+                       String actorId, String actorName,
+                       String actionCode, String actionLabel);
+    int updateTaskStatus(String status, String taskId);
+    int cancelPendingByInstance(String instanceId);
+    int setInstanceStepAndStatus(int step, String status, String instanceId);
+    int setInstanceStep(int step, String instanceId);
+    int setInstanceStatus(String status, String instanceId);
+    int insertTask(String taskId, String organizationId,
+                   String instanceId, String type, String documentId,
+                   int stepIndex, String nodeId, String nodeName,
+                   String role, String userId, String userName);
+    int skipPendingAtStep(String instanceId, int stepIndex);
+    int countPendingAtStep(String instanceId, int stepIndex);
+    int insertLog(String organizationId, String instanceId,
+                  String type, String documentId, String taskId,
+                  int stepIndex, String nodeName, String actorId,
+                  String actorName, String actionCode,
+                  String actionLabel, String opinion);
+    List<Map<String, Object>> todoRows(String userId, String organizationId);
+    long countTodoRows(String userId, String organizationId);
+    List<Map<String, Object>> pageTodoRows(String userId, String organizationId, int limit, long offset);
+    List<Map<String, Object>> doneRows(String userId, String organizationId);
+    long countDoneRows(String userId, String organizationId);
+    List<Map<String, Object>> pageDoneRows(String userId, String organizationId, int limit, long offset);
+    Map<String, Object> findTask(String taskId, String type,
+                                String documentId, String organizationId);
+    List<Map<String, Object>> historyRows(String organizationId, String type, String documentId);
+    List<Map<String, Object>> approvalHistoryRows(String userId, String organizationId);
 }

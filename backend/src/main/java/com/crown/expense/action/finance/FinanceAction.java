@@ -27,7 +27,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api")
-public class FinanceController {
+public class FinanceAction {
     @Autowired
     private FinanceService finance;
     @Autowired

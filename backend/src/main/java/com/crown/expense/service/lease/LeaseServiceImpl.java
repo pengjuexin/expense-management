@@ -66,7 +66,7 @@ public class LeaseServiceImpl implements LeaseService {
         JsonNode prepayment = documents.findByDocumentNo("ADVANCE", prepaymentNo, actor.organizationId());
         ObjectNode formData = jsons.mapper().createObjectNode();
         String storeName = jsons.text(lease, "storeName", jsons.text(lease, "name", "门店"));
-        formData.put("summary", storeName + "租金发票回收"); formData.put("businessTypeName", "租金、物业发票回收单");
+        formData.put("summary", storeName + "租金发票回收"); formData.put("businessTypeName", "未租金回票");
         formData.put("department", jsons.text(lease, "department", jsons.text(lease, "dept", "")));
         formData.put("sourcePreapprovalId", prepayment.path("formData").path("sourcePreapprovalId").asText(""));
         formData.put("sourceAdvanceDocumentNo", prepaymentNo);

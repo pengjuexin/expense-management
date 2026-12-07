@@ -1,22 +1,63 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!-- 配置中心相关 SQL 映射。 -->
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.crown.expense.dao.config.ConfigMapper">
-  <select id="selectCatalog" resultType="string">
+<mapper namespace="com.crown.expense.dao.config.ConfigSqlMapper">
+  <!-- 菜单与表单树按父子节点读取；科目映射在下方独立查询。 -->
+  <select id="selectCatalogNodes" resultType="map">
+    SELECT node_id, parent_node_id, node_name, node_kind, document_family,
+           form_config_id, flow_config_id, sort_order, enabled, publish_status,
+           own_form, own_flow, need_invoice, need_payment_detail,
+           need_application_content, require_preapproval, project_budget_control,
+           preapproval_form_ids_json
+    FROM feikong_config_catalog_node
+    ORDER BY parent_node_id, sort_order, node_id
+  </select>
+  <select id="selectAccountMappings" resultType="map">
+    SELECT mapping_id, form_node_id, account_set_code, department_fee_category,
+           subject_code, subject_name, auxiliary_person, auxiliary_department,
+           auxiliary_project, auxiliary_supplier, auxiliary_contract,
+           auxiliary_bank_card, auxiliary_business_person, sort_order
+    FROM feikong_config_account_mapping
+    ORDER BY form_node_id, sort_order, mapping_id
+  </select>
+  <!-- 只用于首次读取时把旧版 JSON 目录迁入节点表。 -->
+  <select id="selectLegacyCatalog" resultType="string">
     SELECT <choose><when test="active">active_json</when><otherwise>draft_json</otherwise></choose>
     FROM feikong_config_catalog WHERE catalog_id=1
   </select>
-  <insert id="saveCatalog">
+  <insert id="markCatalogNormalized">
     INSERT INTO feikong_config_catalog(catalog_id,draft_json,active_json,revision,updated_by)
-    VALUES(1,CAST(#{json} AS JSON),CAST(#{json} AS JSON),1,#{actorId})
-    ON DUPLICATE KEY UPDATE draft_json=VALUES(draft_json),revision=revision+1,updated_by=VALUES(updated_by),updated_at=CURRENT_TIMESTAMP(3)
+    VALUES(1,CAST('[]' AS JSON),CAST('[]' AS JSON),1,'normalized')
+    ON DUPLICATE KEY UPDATE draft_json=VALUES(draft_json),active_json=VALUES(active_json),
+      revision=revision+1,updated_by='normalized',updated_at=CURRENT_TIMESTAMP(3)
   </insert>
-  <insert id="activateCatalog">
-    INSERT INTO feikong_config_catalog(catalog_id,draft_json,active_json,revision,updated_by)
-    VALUES(1,CAST(#{defaultJson} AS JSON),CAST(#{defaultJson} AS JSON),1,#{actorId})
-    ON DUPLICATE KEY UPDATE active_json=draft_json,revision=revision+1,updated_by=VALUES(updated_by),updated_at=CURRENT_TIMESTAMP(3)
+  <delete id="deleteCatalogNodes">DELETE FROM feikong_config_catalog_node</delete>
+  <delete id="deleteAccountMapping">DELETE FROM feikong_config_account_mapping WHERE form_node_id=#{formId} AND mapping_id=#{mappingId}</delete>
+  <insert id="insertCatalogNode">
+    INSERT INTO feikong_config_catalog_node(
+      node_id,parent_node_id,node_name,node_kind,document_family,form_config_id,flow_config_id,
+      sort_order,enabled,publish_status,own_form,own_flow,need_invoice,need_payment_detail,
+      need_application_content,require_preapproval,project_budget_control,preapproval_form_ids_json
+    ) VALUES (
+      #{node.nodeId},#{node.parentNodeId},#{node.nodeName},#{node.nodeKind},#{node.documentFamily},
+      #{node.formConfigId},#{node.flowConfigId},#{node.sortOrder},#{node.enabled},#{node.publishStatus},
+      #{node.ownForm},#{node.ownFlow},#{node.needInvoice},#{node.needPaymentDetail},
+      #{node.needApplicationContent},#{node.requirePreapproval},#{node.projectBudgetControl},
+      CAST(#{node.preapprovalFormIdsJson} AS JSON)
+    )
   </insert>
-  <select id="catalogRevision" resultType="long">SELECT revision FROM feikong_config_catalog WHERE catalog_id=1</select>
+  <insert id="insertAccountMapping">
+    INSERT INTO feikong_config_account_mapping(
+      mapping_id,form_node_id,account_set_code,department_fee_category,subject_code,subject_name,
+      auxiliary_person,auxiliary_department,auxiliary_project,auxiliary_supplier,auxiliary_contract,
+      auxiliary_bank_card,auxiliary_business_person,sort_order
+    ) VALUES (
+      #{mapping.mappingId},#{mapping.formNodeId},#{mapping.accountSetCode},#{mapping.departmentFeeCategory},
+      #{mapping.subjectCode},#{mapping.subjectName},#{mapping.auxiliaryPerson},#{mapping.auxiliaryDepartment},
+      #{mapping.auxiliaryProject},#{mapping.auxiliarySupplier},#{mapping.auxiliaryContract},
+      #{mapping.auxiliaryBankCard},#{mapping.auxiliaryBusinessPerson},#{mapping.sortOrder}
+    )
+  </insert>
   <select id="nextVersion" resultType="int">SELECT COALESCE(MAX(version_no),0)+1 FROM feikong_config_version WHERE config_kind=#{kind} AND config_key=#{key}</select>
   <insert id="insertVersion">INSERT INTO feikong_config_version(config_kind,config_key,version_no,config_json,created_by) VALUES(#{kind},#{key},#{version},CAST(#{json} AS JSON),#{actorId})</insert>
   <select id="lastInsertId" resultType="long">SELECT LAST_INSERT_ID()</select>

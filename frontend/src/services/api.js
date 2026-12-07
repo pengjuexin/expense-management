@@ -55,9 +55,9 @@ export const api = {
   pushFinanceVoucher: (id) => request('/finance/vouchers/' + encodeURIComponent(id) + '/actions', {
     method: 'POST', body: JSON.stringify({ action: 'push' }),
   }),
-  getConfigCatalog: () => request('/config/catalog'),
+  getConfigCatalog: () => request('/config/catalog/tree'),
   getAccountSubjects: () => request('/config/defaults/subjects'),
-  getPublishedConfigCatalog: () => request('/config/catalog/active'),
+  getPublishedConfigCatalog: () => request('/config/catalog/tree/active'),
   listConfigTemplates: () => request('/config/templates'),
   saveConfigTemplates: (templates) => request('/config/templates', { method: 'PUT', body: JSON.stringify(templates) }),
   uploadAttachment: async (file) => {
@@ -70,10 +70,10 @@ export const api = {
   verifyInvoices: (data) => request('/finance/invoices/verify', {
     method: 'POST', body: JSON.stringify(data),
   }),
-  saveConfigCatalog: (catalog) => request('/config/catalog', { method: 'PUT', body: JSON.stringify(catalog) }),
+  saveConfigCatalog: (catalog) => request('/config/catalog/tree', { method: 'PUT', body: JSON.stringify(catalog) }),
   saveAccountMapping: (formId, mappingId, mapping) => request('/config/forms/' + encodeURIComponent(formId) + '/account-mappings/' + encodeURIComponent(mappingId), { method: 'PUT', body: JSON.stringify(mapping) }),
   deleteAccountMapping: (formId, mappingId) => request('/config/forms/' + encodeURIComponent(formId) + '/account-mappings/' + encodeURIComponent(mappingId), { method: 'DELETE' }),
-  activateConfigCatalog: () => request('/admin/config/catalog/publish', { method: 'POST', body: JSON.stringify({}) }),
+  activateConfigCatalog: () => request('/admin/config/catalog/tree/publish', { method: 'POST', body: JSON.stringify({}) }),
   listStaff: () => request('/settings/staff'),
   syncStaff: () => request('/settings/staff/sync', { method: 'POST' }),
   saveStaff: (data, id) => request(id ? '/settings/staff/' + encodeURIComponent(id) : '/settings/staff', { method: id ? 'PUT' : 'POST', body: JSON.stringify(data) }),

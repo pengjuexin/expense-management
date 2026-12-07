@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!-- 审批相关 SQL 映射。 -->
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.crown.expense.dao.approval.ApprovalMapper">
+<mapper namespace="com.crown.expense.dao.approval.ApprovalSqlMapper">
   <insert id="insertInstance">
     INSERT INTO feikong_approval_instance(instance_id,organization_id,document_type,document_id,flow_key,flow_version_id,flow_snapshot,current_step,status)
     VALUES(#{instanceId},#{organizationId},#{type},#{documentId},#{flowKey},#{flowVersionId},CAST(#{snapshot} AS JSON),0,'ACTIVE')

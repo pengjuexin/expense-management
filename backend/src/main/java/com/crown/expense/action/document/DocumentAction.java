@@ -16,7 +16,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api")
-public class DocumentController {
+public class DocumentAction {
     @Autowired
     private ActorProvider actors;
     @Autowired
