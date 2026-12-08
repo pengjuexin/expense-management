@@ -77,6 +77,12 @@ export const api = {
     method: 'POST', body: JSON.stringify(data),
   }),
   saveConfigCatalog: (catalog) => request('/config/catalog/tree', { method: 'PUT', body: JSON.stringify(catalog) }),
+  renameConfigCatalogNode: (nodeId, name) => request('/config/catalog/tree/nodes/' + encodeURIComponent(nodeId) + '/name', {
+    method: 'PUT', body: JSON.stringify({ name }),
+  }),
+  updateConfigCatalogNodeSettings: (nodeId, settings) => request('/config/catalog/tree/nodes/' + encodeURIComponent(nodeId) + '/settings', {
+    method: 'PATCH', body: JSON.stringify(settings),
+  }),
   saveAccountMapping: (formId, mappingId, mapping) => request('/config/forms/' + encodeURIComponent(formId) + '/account-mappings/' + encodeURIComponent(mappingId), { method: 'PUT', body: JSON.stringify(mapping) }),
   deleteAccountMapping: (formId, mappingId) => request('/config/forms/' + encodeURIComponent(formId) + '/account-mappings/' + encodeURIComponent(mappingId), { method: 'DELETE' }),
   activateConfigCatalog: () => request('/admin/config/catalog/tree/publish', { method: 'POST', body: JSON.stringify({}) }),

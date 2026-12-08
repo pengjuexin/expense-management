@@ -193,6 +193,47 @@ public class ConfigServiceImpl implements ConfigService {
     }
 
     @Override
+    @Transactional
+    public void renameCatalogNode(String nodeId, String nodeName, Actor actor) {
+        if (nodeName == null || nodeName.isBlank()) throw ApiException.badRequest("名称不能为空");
+        if (mapper.catalogNodeExists(nodeId) == 0) throw ApiException.notFound("菜单或表单节点不存在");
+        mapper.updateCatalogNodeName(nodeId, nodeName.trim());
+    }
+
+    @Override
+    @Transactional
+    public void updateCatalogNodeSettings(String nodeId, JsonNode requested, Actor actor) {
+        if (requested == null || !requested.isObject()) throw ApiException.badRequest("节点设置必须是对象");
+        Map<String, Object> values = new LinkedHashMap<>();
+        putBooleanSetting(requested, values, "enabled");
+        putBooleanSetting(requested, values, "needInvoice");
+        putBooleanSetting(requested, values, "needDetail");
+        putBooleanSetting(requested, values, "needApplicationContent");
+        putBooleanSetting(requested, values, "requirePreapproval");
+        putBooleanSetting(requested, values, "projectBudgetControl");
+        JsonNode allowedForms = requested.get("preapprovalFormIds");
+        if (allowedForms != null && !allowedForms.isArray())
+            throw ApiException.badRequest("允许关联的事前审批类型必须是数组");
+        if (Boolean.FALSE.equals(values.get("requirePreapproval"))) values.put("projectBudgetControl", 0);
+        if (!values.isEmpty()) mapper.updateCatalogNodeSettings(nodeId, values);
+        if (allowedForms != null) {
+            mapper.deleteNodePreapprovalForms(nodeId);
+            for (int i = 0; i < allowedForms.size(); i++) {
+                String preapprovalNodeId = allowedForms.get(i).asText("").trim();
+                if (!preapprovalNodeId.isEmpty()) mapper.insertNodePreapprovalForm(nodeId, preapprovalNodeId, i);
+            }
+        }
+        if (values.isEmpty() && allowedForms == null) throw ApiException.badRequest("没有可更新的节点设置字段");
+    }
+
+    private void putBooleanSetting(JsonNode requested, Map<String, Object> values, String field) {
+        JsonNode value = requested.get(field);
+        if (value == null) return;
+        if (!value.isBoolean()) throw ApiException.badRequest(field + " 必须是布尔值");
+        values.put(field, value.booleanValue() ? 1 : 0);
+    }
+
+    @Override
     public long activateCatalog(Actor actor) {
         return 1L;
     }

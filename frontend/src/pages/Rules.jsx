@@ -153,9 +153,20 @@ export default function Rules() {
   /** 提交或保存数据；关键参数：next。 */
   const saveCatalogChange = (next) => { catalogRevision.current += 1; setCatalog(next); setDirty(true); };
   /** 实现此模块的界面或数据处理逻辑；关键参数：id、updater。 */
-  const changeNode = (id, updater) => saveCatalogChange((current) => updateNode(current, id, updater));
   /** 实现此模块的界面或数据处理逻辑；关键参数：field、value。 */
-  const setField = (field, value) => changeNode(node.id, (current) => ({ ...current, [field]: value }));
+  const persistNodeSettings = async (settings, updater) => {
+    clearTimeout(saveTimer.current);
+    catalogRevision.current += 1;
+    setSavingConfig(true);
+    try {
+      if (dirty) { await saveCatalogImmediately(catalog); setDirty(false); }
+      await api.updateConfigCatalogNodeSettings(node.id, settings);
+      setCatalog(updateNode(catalog, node.id, updater));
+      setDirty(false);
+    } catch (failure) { reportRequestError(failure, '节点设置保存失败'); }
+    finally { setSavingConfig(false); }
+  };
+  const setField = (field, value) => persistNodeSettings({ [field]: value }, (current) => ({ ...current, [field]: value }));
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const currentContainer = () => {
     if (!selectedRef) return catalog[0]?.id;
@@ -163,18 +174,19 @@ export default function Rules() {
     return selectedRef.ancestors.at(-2)?.id || node.family;
   };
   /** 实现此模块的界面或数据处理逻辑；关键参数：key、checked。 */
-  const changeOtherOption = (key, checked) => changeNode(node.id, (current) => {
-    const other = { ...(current.other || {}), [key]: checked };
+  const changeOtherOption = (key, checked) => {
+    const other = { ...(node.other || {}), [key]: checked };
     if (key === 'requirePreapproval' && checked && !Array.isArray(other.preapprovalFormIds)) {
       other.preapprovalFormIds = [];
     }
     if (key === 'requirePreapproval' && !checked) other.projectBudgetControl = false;
-    return { ...current, other };
-  });
+    const patch = { [key]: checked };
+    if (key === 'requirePreapproval' && !checked) patch.projectBudgetControl = false;
+    return persistNodeSettings(patch, (current) => ({ ...current, other }));
+  };
   /** 实现此模块的界面或数据处理逻辑；关键参数：formIds。 */
-  const changePreapprovalFormIds = (formIds) => changeNode(node.id, (current) => ({
-    ...current,
-    other: { ...(current.other || {}), preapprovalFormIds: formIds },
+  const changePreapprovalFormIds = (formIds) => persistNodeSettings({ preapprovalFormIds: formIds }, (current) => ({
+    ...current, other: { ...(current.other || {}), preapprovalFormIds: formIds },
   }));
 
   /** 实现此模块的界面或数据处理逻辑；关键参数：mode、target。 */
@@ -191,8 +203,19 @@ export default function Rules() {
     let values; try { values = await nameForm.validateFields(); } catch { return; }
     const mode = dialog.mode;
     if (mode === 'rename') {
-      saveCatalogChange(updateNode(catalog, dialog.node.id, (current) => ({ ...current, name: values.name })));
-      setDialog(null); return;
+      const renamed = String(values.name || '').trim();
+      if (!renamed || renamed === dialog.node.name) { setDialog(null); return; }
+      clearTimeout(saveTimer.current);
+      setSavingConfig(true);
+      try {
+        if (dirty) { await saveCatalogImmediately(catalog); setDirty(false); }
+        await api.renameConfigCatalogNode(dialog.node.id, renamed);
+        catalogRevision.current += 1;
+        setCatalog(updateNode(catalog, dialog.node.id, (current) => ({ ...current, name: renamed })));
+        setDialog(null);
+      } catch (failure) { reportRequestError(failure, '菜单或表单重命名失败'); }
+      finally { setSavingConfig(false); }
+      return;
     }
     if (mode === 'add-folder' || mode === 'add-form') {
       const parentPath = findNodeById(catalog, dialog.node?.id)?.ancestors || [];
@@ -203,8 +226,10 @@ export default function Rules() {
         ? { id: newId, name: values.name, kind: 'folder', family, enabled: true, ownForm: true, ownFlow: true, children: [] }
         : { id: newId, name: values.name, kind: 'form', family, formId: newId, enabled: true,
           status: '已发布', ownForm: true, ownFlow: true, other: {
-            needInvoice: family === 'REIMBURSEMENT', needDetail: family === 'REIMBURSEMENT',
-            requirePreapproval: family === 'REIMBURSEMENT', projectBudgetControl: false,
+            needInvoice: ['REIMBURSEMENT', 'ADVANCE', 'LOAN'].includes(family),
+            needDetail: ['REIMBURSEMENT', 'ADVANCE', 'LOAN'].includes(family),
+            needApplicationContent: ['REIMBURSEMENT', 'ADVANCE', 'LOAN'].includes(family),
+            requirePreapproval: ['REIMBURSEMENT', 'ADVANCE'].includes(family), projectBudgetControl: false,
           }, accountMappings: [] };
       saveCatalogChange(appendTo(catalog, dialog.containerId || currentContainer(), addition)); setSelectedId(newId); setTab('basic'); setDialog(null); return;
     }
@@ -339,9 +364,11 @@ export default function Rules() {
   )).slice(0, 40).map((subject) => ({ value: subject.code, label: subject.code + ' · ' + subject.name })) : [];
   const canInherit = (selectedRef?.ancestors?.length || 0) > 1;
   const otherOptions = [
-    ...(['ADVANCE', 'LOAN'].includes(configFamily) ? [] : [['needDetail', configFamily === 'REIMBURSEMENT' ? '关联付款' : '启用付款明细']]),
-    ...(configFamily === 'REIMBURSEMENT' ? [['needApplicationContent', '申请内容']] : []),
-    ['needInvoice', '发票校验'], ['requirePreapproval', '关联事前审批'], ['projectBudgetControl', '启用立项预算控制'],
+    ['needDetail', '关联付款'],
+    ['needApplicationContent', '申请内容'],
+    ['needInvoice', '发票校验'],
+    ...(configFamily === 'LOAN' ? [] : [['requirePreapproval', '关联事前审批']]),
+    ['projectBudgetControl', '启用立项预算控制'],
   ];
   /** 转换或呈现数据；无输入参数。 */
   const renderDesignerCards = () => {
@@ -423,7 +450,7 @@ export default function Rules() {
             </div></Tabs.TabPane>
             <Tabs.TabPane tab="其他配置" key="other"><div className="config-section">
               <div className="config-other-list">{otherOptions.map(([key, label]) => <div className="config-other-row" key={key}>
-                <div><b>{label}</b><span>{key === 'needDetail' ? configFamily === 'REIMBURSEMENT' ? '开启后可关联已启用付款明细的事前审批单；报销单付款区域显示为“付款详情”' : '开启后，审批单可填写付款明细，供关联该审批单的报销单使用' : key === 'needApplicationContent' ? '关闭后，报销单不显示自定义申请内容表单；费用明细仍可按发票校验和科目映射填写' : key === 'needInvoice' ? '控制单据中的发票校验、OCR识读及发票验真' : key === 'requirePreapproval' ? '必须关联已生效的事前审批单，可进一步限定可关联的审批类型' : node.other?.requirePreapproval ? '超出关联立项额度时拦截提交，并要求先完成补充审批' : '请先开启“关联事前审批”'}</span></div>
+                <div><b>{label}</b><span>{key === 'needDetail' ? '开启后显示付款明细，并允许报销单关联启用付款明细的事前审批单' : key === 'needApplicationContent' ? '关闭后不显示自定义申请内容表单；费用明细仍可按发票校验和科目映射填写' : key === 'needInvoice' ? '控制单据中的发票校验、OCR识读及发票验真' : key === 'requirePreapproval' ? '必须关联已生效的事前审批单，可进一步限定可关联的审批类型' : node.other?.requirePreapproval ? '超出关联立项额度时拦截提交，并要求先完成补充审批' : '请先开启“关联事前审批”'}</span></div>
                 <Switch checked={key === 'projectBudgetControl'
                   ? !!node.other?.requirePreapproval && !!node.other?.[key]
                   : key === 'needApplicationContent' ? node.other?.[key] !== false : !!node.other?.[key]}

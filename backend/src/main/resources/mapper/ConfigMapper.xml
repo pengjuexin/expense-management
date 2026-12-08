@@ -38,6 +38,21 @@
   </insert>
   <delete id="deletePreapprovalForms">DELETE FROM feikong_config_node_preapproval_form</delete>
   <delete id="deleteCatalogNodes">DELETE FROM feikong_config_catalog_node</delete>
+  <delete id="deleteNodePreapprovalForms">DELETE FROM feikong_config_node_preapproval_form WHERE node_id=#{nodeId}</delete>
+  <select id="catalogNodeExists" resultType="int">SELECT COUNT(*) FROM feikong_config_catalog_node WHERE node_id=#{nodeId}</select>
+  <update id="updateCatalogNodeName">UPDATE feikong_config_catalog_node SET node_name=#{nodeName} WHERE node_id=#{nodeId}</update>
+  <update id="updateCatalogNodeSettings">
+    UPDATE feikong_config_catalog_node
+    <set>
+      <if test="settings.enabled != null">enabled=#{settings.enabled},</if>
+      <if test="settings.needInvoice != null">need_invoice=#{settings.needInvoice},</if>
+      <if test="settings.needDetail != null">need_payment_detail=#{settings.needDetail},</if>
+      <if test="settings.needApplicationContent != null">need_application_content=#{settings.needApplicationContent},</if>
+      <if test="settings.requirePreapproval != null">require_preapproval=#{settings.requirePreapproval},</if>
+      <if test="settings.projectBudgetControl != null">project_budget_control=#{settings.projectBudgetControl},</if>
+    </set>
+    WHERE node_id=#{nodeId}
+  </update>
   <delete id="deleteAccountMapping">DELETE FROM feikong_config_account_mapping WHERE form_node_id=#{formId} AND mapping_id=#{mappingId}</delete>
   <insert id="insertCatalogNode">
     INSERT INTO feikong_config_catalog_node(
