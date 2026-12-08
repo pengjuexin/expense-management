@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- 项目管理基础资料相关 SQL 映射。 -->
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.crown.expense.dao.resource.ManagedProjectMapper">
+  <sql id="projectColumns">
+    managed_project_id AS id, project_code AS code, project_name AS name,
+    organization_name AS organization, manager_name AS manager
+  </sql>
+  <sql id="filters">
+    <if test="keyword != null and keyword != ''">AND (project_code LIKE CONCAT('%',#{keyword},'%') OR project_name LIKE CONCAT('%',#{keyword},'%') OR organization_name LIKE CONCAT('%',#{keyword},'%') OR manager_name LIKE CONCAT('%',#{keyword},'%'))</if>
+  </sql>
+  <select id="selectAll" resultType="com.crown.expense.pojo.resource.ManagedProject">
+    SELECT <include refid="projectColumns"/> FROM feikong_resource_managed_project
+    WHERE organization_id = #{organizationId}
+    ORDER BY project_code
+  </select>
+  <select id="count" resultType="long">
+    SELECT COUNT(*) FROM feikong_resource_managed_project WHERE organization_id = #{organizationId}
+    <include refid="filters"/>
+  </select>
+  <select id="page" resultType="com.crown.expense.pojo.resource.ManagedProject">
+    SELECT <include refid="projectColumns"/> FROM feikong_resource_managed_project
+    WHERE organization_id = #{organizationId}
+    <include refid="filters"/>
+    ORDER BY project_code LIMIT #{limit} OFFSET #{offset}
+  </select>
+  <select id="selectOne" resultType="com.crown.expense.pojo.resource.ManagedProject">
+    SELECT <include refid="projectColumns"/> FROM feikong_resource_managed_project
+    WHERE organization_id = #{organizationId} AND managed_project_id = #{id}
+  </select>
+  <insert id="upsert">
+    INSERT INTO feikong_resource_managed_project(managed_project_id, organization_id, project_code, project_name,
+      organization_name, manager_name, created_by, updated_by)
+    VALUES(#{project.id}, #{organizationId}, #{project.code}, #{project.name},
+      #{project.organization}, #{project.manager},
+      #{actorId}, #{actorId})
+    ON DUPLICATE KEY UPDATE project_code=VALUES(project_code), project_name=VALUES(project_name),
+      organization_name=VALUES(organization_name), manager_name=VALUES(manager_name),
+      updated_by=VALUES(updated_by)
+  </insert>
+  <delete id="delete">
+    DELETE FROM feikong_resource_managed_project
+    WHERE organization_id = #{organizationId} AND managed_project_id = #{id}
+  </delete>
+</mapper>

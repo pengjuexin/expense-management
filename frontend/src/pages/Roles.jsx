@@ -112,7 +112,7 @@ export default function Roles() {
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const openAssign = () => {
     const current = new Set(members.map((member) => member.staffId));
-    const available = staff.filter((person) => person.status !== '离职' && !current.has(person.id));
+    const available = staff.filter((person) => person.status !== '离职' && String(person.status) !== '0' && !current.has(person.id));
     assignForm.resetFields();
     assignForm.setFieldsValue({ scope: { type: 'department', departments: [] } });
     setDialog({ mode: 'assign', available });

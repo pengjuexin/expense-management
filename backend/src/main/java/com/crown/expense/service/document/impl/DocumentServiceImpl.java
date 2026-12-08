@@ -11,7 +11,7 @@ import com.crown.expense.service.config.ConfigService;
 import com.crown.expense.security.Actor;
 import com.crown.expense.service.document.DocumentService;
 import com.crown.expense.service.invoice.InvoiceDetailService;
-import com.crown.expense.service.resource.ResourceService;
+import com.crown.expense.service.resource.AccountSetService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.slf4j.Logger;
@@ -53,15 +53,15 @@ public class DocumentServiceImpl implements DocumentService {
     private final DocumentMapper mapper;
     private final Jsons jsons;
     private final ConfigService configs;
-    private final ResourceService resources;
+    private final AccountSetService accountSetService;
     private final InvoiceDetailService invoiceDetails;
 
-    public DocumentServiceImpl(DocumentMapper mapper, Jsons jsons, ConfigService configs, ResourceService resources,
+    public DocumentServiceImpl(DocumentMapper mapper, Jsons jsons, ConfigService configs, AccountSetService accountSetService,
                                InvoiceDetailService invoiceDetails) {
         this.mapper = mapper;
         this.jsons = jsons;
         this.configs = configs;
-        this.resources = resources;
+        this.accountSetService = accountSetService;
         this.invoiceDetails = invoiceDetails;
     }
 
@@ -598,8 +598,7 @@ public class DocumentServiceImpl implements DocumentService {
     /** 校验账套存在且处于启用状态。 */
     private void validateAccountSet(String code, Actor actor) {
         if (code == null || code.isBlank()) throw ApiException.badRequest("账套不能为空");
-        boolean exists = resources.list("account-set", actor).stream()
-                .anyMatch(row -> code.equals(row.path("code").asText()) && row.path("enabled").asBoolean(true));
+        boolean exists = accountSetService.existsEnabledAccount(code, actor);
         if (!exists) throw ApiException.badRequest("账套不存在或已停用：" + code);
     }
 

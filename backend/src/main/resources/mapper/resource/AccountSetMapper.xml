@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- 账套与部门组织架构相关 SQL 映射。 -->
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.crown.expense.dao.resource.AccountSetMapper">
+  <sql id="accountColumns">
+    account_set_id AS id, account_code AS code, account_name AS name, enabled
+  </sql>
+  <sql id="departmentColumns">
+    department_id AS id, account_set_id AS accountSetId, parent_id AS parentId,
+    department_code AS code, department_name AS name, category, note
+  </sql>
+  <select id="selectAccounts" resultType="com.crown.expense.pojo.resource.AccountSet">
+    SELECT <include refid="accountColumns"/> FROM feikong_resource_account_set
+    WHERE organization_id = #{organizationId}
+    ORDER BY account_code
+  </select>
+  <select id="selectAccount" resultType="com.crown.expense.pojo.resource.AccountSet">
+    SELECT <include refid="accountColumns"/> FROM feikong_resource_account_set
+    WHERE organization_id = #{organizationId} AND account_set_id = #{id}
+  </select>
+  <select id="selectAccountByCode" resultType="com.crown.expense.pojo.resource.AccountSet">
+    SELECT <include refid="accountColumns"/> FROM feikong_resource_account_set
+    WHERE organization_id = #{organizationId} AND account_code = #{code}
+    LIMIT 1
+  </select>
+  <insert id="upsertAccount">
+    INSERT INTO feikong_resource_account_set(account_set_id, organization_id, account_code, account_name,
+      enabled, created_by, updated_by)
+    VALUES(#{account.id}, #{organizationId}, #{account.code}, #{account.name}, #{account.enabled},
+      #{actorId}, #{actorId})
+    ON DUPLICATE KEY UPDATE account_code=VALUES(account_code), account_name=VALUES(account_name),
+      enabled=VALUES(enabled), updated_by=VALUES(updated_by)
+  </insert>
+  <delete id="deleteAccount">
+    DELETE FROM feikong_resource_account_set
+    WHERE organization_id = #{organizationId} AND account_set_id = #{id}
+  </delete>
+  <select id="countDepartments" resultType="long">
+    SELECT COUNT(*) FROM feikong_resource_department WHERE organization_id = #{organizationId}
+  </select>
+  <select id="selectDepartments" resultType="com.crown.expense.pojo.resource.Department">
+    SELECT <include refid="departmentColumns"/> FROM feikong_resource_department
+    WHERE organization_id = #{organizationId}
+    ORDER BY account_code, parent_id, department_code
+  </select>
+  <select id="selectDepartmentsByAccount" resultType="com.crown.expense.pojo.resource.Department">
+    SELECT <include refid="departmentColumns"/> FROM feikong_resource_department
+    WHERE organization_id = #{organizationId} AND account_set_id = #{accountSetId}
+    ORDER BY parent_id, department_code
+  </select>
+  <insert id="upsertDepartment">
+    INSERT INTO feikong_resource_department(department_id, organization_id, account_set_id, parent_id,
+      department_code, department_name, category, note, created_by, updated_by)
+    VALUES(#{department.id}, #{organizationId}, #{department.accountSetId}, #{department.parentId},
+      #{department.code}, #{department.name}, #{department.category}, #{department.note},
+      #{actorId}, #{actorId})
+    ON DUPLICATE KEY UPDATE account_set_id=VALUES(account_set_id), parent_id=VALUES(parent_id),
+      department_code=VALUES(department_code), department_name=VALUES(department_name),
+      category=VALUES(category), note=VALUES(note),
+      updated_by=VALUES(updated_by), updated_at=CURRENT_TIMESTAMP(3)
+  </insert>
+  <delete id="deleteDepartment">
+    DELETE FROM feikong_resource_department
+    WHERE organization_id = #{organizationId} AND department_id = #{id}
+  </delete>
+  <delete id="deleteDepartmentsByAccount">
+    DELETE FROM feikong_resource_department
+    WHERE organization_id = #{organizationId} AND account_set_id = #{accountSetId}
+  </delete>
+</mapper>
