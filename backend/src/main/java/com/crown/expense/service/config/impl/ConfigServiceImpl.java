@@ -456,6 +456,6 @@ public class ConfigServiceImpl implements ConfigService {
     /** 执行业务处理；关键参数：kind、key。 */
     private ApiException defaultsNotInitialized(String kind, String key) {
         return new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
-                "数据库未初始化标准配置默认值：" + kind + "/" + key + "，请执行 db/seed-config-defaults.sql");
+                "数据库未初始化标准配置默认值：" + kind + "/" + key + "，请执行 sql/insert-all-data.sql");
     }
 }

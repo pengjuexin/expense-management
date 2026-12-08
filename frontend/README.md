@@ -8,12 +8,10 @@ React 18、Dva 2、Ant Design 4、Webpack 5。页面由 React 组件渲染，生
 
 ```text
 ../sql/schema-oceanbase-mysql.sql
-../sql/seed-config-defaults.sql
-../sql/seed-ledger-subjects.sql
-../sql/seed-local.sql
+../sql/insert-all-data.sql
 ```
 
-其中 `seed-config-defaults.sql` 写入标准默认目录、单据和文件夹表单、审批流程、分组模板，以及原型 v09_2 中的组织架构（4 个账套及完整部门编码层级）；`seed-ledger-subjects.sql` 从费用科目辅助核算规则表的第二个工作表导入五个科目字段；`seed-local.sql` 写入本地演示人员、角色、租房和单据等数据。前端不内置科目目录 mock 数据。
+先执行 `schema-oceanbase-mysql.sql` 建表，再执行 `insert-all-data.sql` 导入标准配置、账簿科目五字段、基础资料和本地演示数据。需要重置时单独执行 `drop-all-tables.sql`，它会删除 `my_app` 中全部表结构及数据。前端不内置科目目录 mock 数据。
 
 ```bash
 npm ci

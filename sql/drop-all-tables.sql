@@ -1,9 +1,13 @@
--- 本地数据库表清理脚本。
--- 此脚本会删除表结构及其中的数据
+-- 清除当前业务库中的全部表结构及数据。
 USE my_app;
-
 SET FOREIGN_KEY_CHECKS = 0;
-
+DROP TABLE IF EXISTS feikong_resource_supplier;
+DROP TABLE IF EXISTS feikong_resource_managed_project;
+DROP TABLE IF EXISTS feikong_resource_role_member;
+DROP TABLE IF EXISTS feikong_resource_role;
+DROP TABLE IF EXISTS feikong_resource_staff;
+DROP TABLE IF EXISTS feikong_resource_department;
+DROP TABLE IF EXISTS feikong_resource_account_set;
 DROP TABLE IF EXISTS feikong_outbox_event;
 DROP TABLE IF EXISTS feikong_voucher;
 DROP TABLE IF EXISTS feikong_invoice_detail;
@@ -23,7 +27,9 @@ DROP TABLE IF EXISTS feikong_document_sequence;
 DROP TABLE IF EXISTS feikong_config_template_state;
 DROP TABLE IF EXISTS feikong_config_template;
 DROP TABLE IF EXISTS feikong_config_version;
+DROP TABLE IF EXISTS feikong_ledger_subject;
 DROP TABLE IF EXISTS feikong_config_default;
+DROP TABLE IF EXISTS feikong_config_account_mapping;
+DROP TABLE IF EXISTS feikong_config_catalog_node;
 DROP TABLE IF EXISTS feikong_config_catalog;
-
 SET FOREIGN_KEY_CHECKS = 1;

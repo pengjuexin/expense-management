@@ -54,13 +54,10 @@ POST /api/documents/{type}/{id}/submit
 
 ```text
 ../sql/schema-oceanbase-mysql.sql
-../sql/seed-config-defaults.sql（必需：配置目录、表单、流程、模板和原型组织架构标准默认值）
-../sql/seed-ledger-subjects.sql（必需：账簿科目表五列数据）
-../sql/seed-local.sql（本地演示人员、角色、租房、单据、审批和凭证测试数据）
+../sql/insert-all-data.sql（必需：标准配置、五字段账簿科目、基础资料及本地演示数据）
 ```
 
-已初始化过标准默认数据的数据库，如果需要更新文件夹表单默认组件，另执行 `../sql/upgrade-folder-form-default.sql`。
-已有三列版账簿科目表的数据库，先执行一次 `../sql/upgrade-ledger-subjects-five-fields.sql`，再重新导入账簿科目种子数据。
+按顺序执行建表脚本和插数脚本。建表脚本会兼容升级旧版三列账簿科目表。需要重置时单独执行 `../sql/drop-all-tables.sql`；它会删除业务库中的全部表和数据。
 
 在 `backend/` 目录启动服务：
 
@@ -85,13 +82,13 @@ SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 
 服务端不会自动执行 DDL。全新数据库执行更新后的 schema 即可。附件默认写入 `./data/attachments`；可用 `ATTACHMENT_DIR` 指向持久化卷。探活地址为 `GET /api/health`。
 
-前端开发服务器已有 `/api` 代理，默认转发到 `http://localhost:8080`。开发和生产界面均从后端读取数据；标准组织架构由 `../sql/seed-config-defaults.sql` 提供；人员、租房和单据演示数据由 `../sql/seed-local.sql` 提供。本地通过 `http://localhost:3000` 访问时，前端会发送 `X-User-Id` 开发身份头。
+前端开发服务器已有 `/api` 代理，默认转发到 `http://localhost:8080`。开发和生产界面均从后端读取数据；标准组织架构、人员、租房和单据演示数据由 `../sql/insert-all-data.sql` 提供。本地通过 `http://localhost:3000` 访问时，前端会发送 `X-User-Id` 开发身份头。
 
 ## 数据模型
 
 - 四类单据分别写入 `feikong_reimbursement_doc`、`feikong_preapproval_doc`、`feikong_advance_doc`、`feikong_loan_doc`；`v_doc_index` 提供跨类型查询视图。动态字段以 `form_data` JSON 保存，常用的状态、金额、申请人、账套、表单类型和版本另列为可索引字段。
 - `feikong_config_catalog` 保存菜单树的草稿与生效版本；`feikong_config_version` 保存不可变的表单/流程版本。表单和流程各自继承或独立生效。每张单据记录表单版本号，历史单据按原版本读取；审批实例保存流程快照，流程后续变更不改写已启动的审批。
-- `feikong_config_default` 保存标准默认目录、38 组具体单据表单/流程、4 组单据类型通用表单/流程、5 组文件夹表单和 15 个分组模板；基线由 `../sql/seed-config-defaults.sql` 初始化。`feikong_ledger_subject` 保存科目编码、名称、可用辅助核算、余额方向和科目属性，由 `../sql/seed-ledger-subjects.sql` 按规则表第二个工作表初始化，科目映射名称按编码层级在服务端拼接。配置管理中的用户变更保存到 `feikong_config_catalog`、`feikong_config_version` 和模板业务表，不覆盖标准默认值。
+- `feikong_config_default` 保存标准默认目录、38 组具体单据表单/流程、4 组单据类型通用表单/流程、5 组文件夹表单和 15 个分组模板；基线由 `../sql/insert-all-data.sql` 初始化。`feikong_ledger_subject` 保存科目编码、名称、可用辅助核算、余额方向和科目属性，由同一插数脚本按规则表第二个工作表初始化，科目映射名称按编码层级在服务端拼接。配置管理中的用户变更保存到 `feikong_config_catalog`、`feikong_config_version` 和模板业务表，不覆盖标准默认值。
 - `feikong_approval_task` 保存当前待办及处理结果，`feikong_approval_log` 保存按时间排列的操作轨迹。支持角色节点、条件节点和会签节点；审批节点按角色成员分配，条件节点使用前端流程设计器的字段/关系/值 JSON。
 - `feikong_resource` 承载组织、账套及部门树、人员、角色成员、供应商、项目和租赁记录。结构化核心交易使用单独主表，变化频繁的配置资料使用 JSON。
 - `feikong_invoice_claim` 在提交时登记发票号码，提供单据内重复检查和跨单据重复拦截。

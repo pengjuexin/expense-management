@@ -1,5 +1,9 @@
--- 配置中心默认值初始化数据。
+-- 全量初始化数据：标准配置、账簿科目、基础资料及本地演示数据。
+USE my_app;
 SET NAMES utf8mb4;
+
+-- ===== 标准目录、表单、审批流、模板和原型组织架构 =====
+-- 配置中心默认值初始化数据。
 -- 标准配置目录、表单、审批流程、分组模板、历史 U9 科目 JSON 及原型 v09_2 的组织架构
 -- 科目映射改为读取 feikong_ledger_subject，不再读取历史 U9 科目 JSON
 -- 标准默认值只读，用户修改后的配置保存在独立配置表中
@@ -129,4 +133,752 @@ INSERT INTO feikong_resource(resource_type,resource_id,organization_id,parent_id
 ('account-set','account-004','1',NULL,3,CAST('{"id":"account-004","code":"SET-04","name":"个体店账套","enabled":true,"departments":[{"id":"dept-SET-04-01","name":"加盟门店","code":"01","category":"","note":"","children":[{"id":"dept-SET-04-0101","name":"管理部门","code":"0101","category":"管理部门","note":"","children":[{"id":"dept-SET-04-010101","name":"总经办","code":"010101","category":"管理部门","note":"","children":[]},{"id":"dept-SET-04-010102","name":"信息部","code":"010102","category":"管理部门","note":"","children":[]},{"id":"dept-SET-04-010103","name":"营运部","code":"010103","category":"管理部门","note":"","children":[]},{"id":"dept-SET-04-010104","name":"研选部","code":"010104","category":"管理部门","note":"","children":[]},{"id":"dept-SET-04-010105","name":"行政综合部","code":"010105","category":"管理部门","note":"","children":[]},{"id":"dept-SET-04-010106","name":"研发部","code":"010106","category":"管理部门","note":"","children":[]}]},{"id":"dept-SET-04-0102","name":"硚口区门店","code":"0102","category":"","note":"","children":[{"id":"dept-SET-04-010201","name":"紫润明园店(118店)","code":"010201","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010202","name":"香港映象店(123店)","code":"010202","category":"销售部门","note":"","children":[]}]},{"id":"dept-SET-04-0103","name":"江岸区门店","code":"0103","category":"","note":"","children":[{"id":"dept-SET-04-010302","name":"百步亭金桥汇店（126店）","code":"010302","category":"销售部门","note":"","children":[]}]},{"id":"dept-SET-04-0104","name":"江汉区门店","code":"0104","category":"","note":"","children":[{"id":"dept-SET-04-010401","name":"万松园路口店(002店)","code":"010401","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010402","name":"江汉北路店(111店)","code":"010402","category":"销售部门","note":"","children":[]}]},{"id":"dept-SET-04-0105","name":"汉阳区门店","code":"0105","category":"","note":"","children":[{"id":"dept-SET-04-010501","name":"汉阳三青路店（040店）","code":"010501","category":"销售部门","note":"","children":[]}]},{"id":"dept-SET-04-0106","name":"武昌区门店","code":"0106","category":"","note":"","children":[{"id":"dept-SET-04-010601","name":"华农店(078店)","code":"010601","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010602","name":"豹澥店(085店)","code":"010602","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010603","name":"武大工学部店(121店)","code":"010603","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010604","name":"光谷软件园店(157店)","code":"010604","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010605","name":"大东门金涛铭阁店（117店）","code":"010605","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010606","name":"豹澥海里店（163店）","code":"010606","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010607","name":"青山白玉山店（171店）","code":"010607","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010609","name":"欢乐大道东湖庭园店（214店）","code":"010609","category":"销售部门","note":"","children":[]}]},{"id":"dept-SET-04-0107","name":"武汉市远城区门店","code":"0107","category":"","note":"","children":[{"id":"dept-SET-04-010701","name":"奓山新城店(038店)","code":"010701","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010702","name":"汉南纱帽店(090店)","code":"010702","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010703","name":"奓山星光银河湾店(094店)","code":"010703","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010704","name":"F阳光城店(099店)","code":"010704","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010705","name":"复江道店(101店)","code":"010705","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010706","name":"阳逻新阳大道店(142店)","code":"010706","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010707","name":"齐安大道店(147店)","code":"010707","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010708","name":"新洲区新洲大道店(148店)","code":"010708","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010709","name":"阳逻长丰路店(164店)","code":"010709","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010710","name":"阳逻摩尔城店(165店)","code":"010710","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010711","name":"汉南大道店(170店)","code":"010711","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010712","name":"走马岭市场路店（80店）","code":"010712","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010713","name":"盘龙城日月山水店（106店）","code":"010713","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010714","name":"江夏新华联青年城（122店）","code":"010714","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010715","name":"江夏阳光100店（132店）","code":"010715","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010716","name":"蔡甸永安大街店（056店）","code":"010716","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010717","name":"江夏韵湖星光店（152店）","code":"010717","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010718","name":"新洲幸福时代店（138店）","code":"010718","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010719","name":"宋岗尚璟瑞府店（154店）","code":"010719","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010720","name":"将军路将军花苑店（127店）","code":"010720","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010721","name":"江夏大花岭店（186店）","code":"010721","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010722","name":"新洲邾城大街店（014店）","code":"010722","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010723","name":"武湖市场路店(091店)","code":"010723","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010724","name":"沌口小军山车都春台里店  （200店）","code":"010724","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010725","name":"横店街蓝色星城店（017店）","code":"010725","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010726","name":"汉南圆梦超市店（005店）","code":"010726","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010727","name":"侏儒蟹湖大街店（023店）","code":"010727","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010728","name":"新洲旧街店（024店）","code":"010728","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010729","name":"车友路尚城百货店（201店）","code":"010729","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010730","name":"新洲汪集店（202店）","code":"010730","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010731","name":"新洲仓埠店（204店）","code":"010731","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010732","name":"盘龙云海城店（203店）","code":"010732","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010733","name":"奓山常福新城店（206店）","code":"010733","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010734","name":"黄陂滠口店（207店）","code":"010734","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010735","name":"沌口幸福产业园薛峰社区店（208店）","code":"010735","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010736","name":"径河塔西店(209店)","code":"010736","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010737","name":"东西湖沿海赛洛城店(210店 )","code":"010737","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010738","name":"泾河金北一路店（211店）","code":"010738","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010739","name":"走马岭西城生活广场店（212店）","code":"010739","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010740","name":"汉南区纱帽街碧云轩店（216店）","code":"010740","category":"销售部门","note":"","children":[]}]},{"id":"dept-SET-04-0108","name":"武汉市外门店","code":"0108","category":"","note":"","children":[{"id":"dept-SET-04-010801","name":"孝感学院店(137店)","code":"010801","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010802","name":"孝感交通路店(150店)","code":"010802","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010803","name":"葛店中百仓储店(160店)","code":"010803","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010804","name":"葛店葛洪店(182店)","code":"010804","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010806","name":"汉川刘家隔店（083店）","code":"010806","category":"销售部门","note":"","children":[]},{"id":"dept-SET-04-010807","name":"汉川马口镇店（028店）","code":"010807","category":"销售部门","note":"","children":[]}]},{"id":"dept-SET-04-0110","name":"财务部","code":"0110","category":"管理部门","note":"","children":[]}]}]}' AS JSON),'seed-config-defaults','seed-config-defaults')
 ON DUPLICATE KEY UPDATE parent_id=VALUES(parent_id),sort_order=VALUES(sort_order),payload_json=VALUES(payload_json),updated_by=VALUES(updated_by),updated_at=CURRENT_TIMESTAMP(3);
 
+COMMIT;
+
+-- ===== 账簿科目五字段数据 =====
+-- 从《玫隆费用科目辅助核算规则2026.12.4.xlsx》第二个工作表导入五个科目字段。
+START TRANSACTION;
+DELETE FROM feikong_ledger_subject;
+INSERT INTO feikong_ledger_subject(subject_code,subject_name,available_auxiliary_accounting,balance_direction,subject_attribute_name) VALUES
+  ('130102','待摊燃油费','','借方余额','应收账款'),
+  ('180101','装修费用','部门','借方余额','非流动资产'),
+  ('180103','软件服务费','','借方余额','非流动资产'),
+  ('224101','应付供应商保证金、押金','供应商','贷方余额','流动负债'),
+  ('224103','应付个人款','员工','贷方余额','流动负债'),
+  ('50010106','劳务费','部门|项目','借方余额','成本'),
+  ('510105','水电费','部门','借方余额','成本'),
+  ('510106','物流费','部门|项目','借方余额','成本'),
+  ('510107','物料易耗品','部门|项目','借方余额','成本'),
+  ('510109','修理费','部门|项目','借方余额','成本'),
+  ('510110','装修改造费','部门','借方余额','成本'),
+  ('510112','车辆使用费','部门|项目','借方余额','成本'),
+  ('510113','差旅费','部门','借方余额','成本'),
+  ('510199','其他费用','部门|项目','借方余额','成本'),
+  ('66012904','商业保险','部门','借方余额','销售费用'),
+  ('66012906','职工培训费','部门','借方余额','销售费用'),
+  ('66012907','劳务费','部门','借方余额','销售费用'),
+  ('66012910','职工福利费','部门','借方余额','销售费用'),
+  ('66012999','其他人事费用','部门','借方余额','销售费用'),
+  ('66013001','水电费','部门','借方余额','销售费用'),
+  ('66013002','修理费','部门','借方余额','销售费用'),
+  ('66013003','低值易耗品','部门','借方余额','销售费用'),
+  ('66013004','运杂费','部门','借方余额','销售费用'),
+  ('66013005','保险费','部门','借方余额','销售费用'),
+  ('6601300601','房租','部门','借方余额','销售费用'),
+  ('6601300602','宿舍租金','部门','借方余额','销售费用'),
+  ('6601300603','物业管理费','部门','借方余额','销售费用'),
+  ('66013007','环保费','部门','借方余额','销售费用'),
+  ('66013008','业务招待费','部门','借方余额','销售费用'),
+  ('66013009','广告宣传费','部门','借方余额','销售费用'),
+  ('66013012','报损','部门','借方余额','销售费用'),
+  ('66013016','客诉赔偿','部门','借方余额','销售费用'),
+  ('66013017','装修费摊销','部门','借方余额','销售费用'),
+  ('66013099','其他营运费用','部门','借方余额','销售费用'),
+  ('66013201','差旅费','部门','借方余额','销售费用'),
+  ('66013202','交通费','部门','借方余额','销售费用'),
+  ('66013204','审计咨询服务费','部门','借方余额','销售费用'),
+  ('66022906','职工培训费','部门','借方余额','管理费用'),
+  ('66022907','劳务费','部门','借方余额','管理费用'),
+  ('66022908','招聘费','部门','借方余额','管理费用'),
+  ('66022910','职工福利费','部门','借方余额','管理费用'),
+  ('66022999','其他人事费用','部门','借方余额','管理费用'),
+  ('66023002','修理费','部门','借方余额','管理费用'),
+  ('66023003','低值易耗品','部门','借方余额','管理费用'),
+  ('66023004','运杂费','部门','借方余额','管理费用'),
+  ('66023005','保险费','部门','借方余额','管理费用'),
+  ('66023007','环保费','部门','借方余额','管理费用'),
+  ('66023009','广告宣传费','部门','借方余额','管理费用'),
+  ('66023201','差旅费','部门','借方余额','管理费用'),
+  ('66023202','交通费','部门','借方余额','管理费用'),
+  ('66023204','审计咨询服务费','部门','借方余额','管理费用'),
+  ('1123','预付账款','供应商','借方余额','应收账款'),
+  ('112301','房租','供应商','借方余额','应收账款'),
+  ('112302','宿舍房租','供应商','借方余额','应收账款'),
+  ('112303','物业费','供应商','借方余额','应收账款'),
+  ('112304','软件费','供应商','借方余额','应收账款'),
+  ('112305','配送费','供应商','借方余额','应收账款'),
+  ('112306','工程款','供应商','借方余额','应收账款'),
+  ('112399','其他','供应商','借方余额','应收账款'),
+  ('1221','其他应收款','客户','借方余额','应收账款'),
+  ('122101','应收门店备用金','客户','借方余额','应收账款'),
+  ('122102','应收店铺押金','客户','借方余额','应收账款'),
+  ('122103','应收店铺宿舍押金','客户','借方余额','应收账款'),
+  ('122104','应收单位款','客户|部门','借方余额','应收账款'),
+  ('122105','应收个人款','员工','借方余额','应收账款'),
+  ('122106','应收装修押金','客户','借方余额','应收账款'),
+  ('122107','应收水电押金','客户','借方余额','应收账款'),
+  ('122108','代垫社保、公积金','','借方余额','应收账款'),
+  ('122109','员工借支','','借方余额','应收账款'),
+  ('122110','存出保证金','','借方余额','应收账款'),
+  ('12211001','房租押金','','借方余额','应收账款'),
+  ('12211002','装修押金','','借方余额','应收账款'),
+  ('12211003','宿舍押金','','借方余额','应收账款'),
+  ('12211004','水电物业押金','','借方余额','应收账款'),
+  ('12211099','其他保证金','','借方余额','应收账款'),
+  ('122199','其他','','借方余额','应收账款'),
+  ('1301','待摊费用','部门','借方余额','应收账款'),
+  ('130101','待摊房租租金','部门','借方余额','应收账款'),
+  ('130103','待摊宿舍租金','部门','借方余额','应收账款'),
+  ('130104','待摊车辆维修费','','借方余额','应收账款'),
+  ('130106','待摊易耗品','','借方余额','应收账款'),
+  ('130199','待摊费用—其他','部门','借方余额','应收账款'),
+  ('180104','培训费','','借方余额','非流动资产'),
+  ('180199','其他','部门','借方余额','非流动资产'),
+  ('2241','其他应付款','','贷方余额','流动负债'),
+  ('224102','应付单位款','供应商','贷方余额','流动负债'),
+  ('224104','应付教育基金','','贷方余额','流动负债'),
+  ('5001','生产成本','部门','借方余额','成本'),
+  ('500101','基本生产成本','部门|项目','借方余额','成本'),
+  ('50010101','直接材料','部门|项目','借方余额','成本'),
+  ('50010102','直接工资','部门|项目','借方余额','成本'),
+  ('50010103','直接社保','部门','借方余额','成本'),
+  ('50010104','直接公积金','部门','借方余额','成本'),
+  ('50010105','直接福利费','部门|项目','借方余额','成本'),
+  ('500105','辅助生产成本','部门|项目','借方余额','成本'),
+  ('5002','在产品','','借方余额','成本'),
+  ('5101','制造费用','部门','借方余额','成本'),
+  ('510101','生产管理人员工资','部门|项目','借方余额','成本'),
+  ('510102','社保保险费（生产管理人员）','部门','借方余额','成本'),
+  ('510103','住房公积金（生产管理人员）','部门','借方余额','成本'),
+  ('510104','福利费','部门|项目','借方余额','成本'),
+  ('510108','折旧费','部门|项目','借方余额','成本'),
+  ('510111','天然气','部门','借方余额','成本'),
+  ('6601','销售费用','部门','借方余额','销售费用'),
+  ('66012905','劳动保护费','部门','借方余额','销售费用'),
+  ('66012908','招聘费','部门','借方余额','销售费用'),
+  ('66012909','残保金','部门','借方余额','销售费用'),
+  ('660130','营运费用','部门','借方余额','销售费用'),
+  ('66013006','租赁费','部门','借方余额','销售费用'),
+  ('6601300699','其他','部门','借方余额','销售费用'),
+  ('66013010','综合服务费','部门','借方余额','销售费用'),
+  ('66013011','盘盈亏','部门','借方余额','销售费用'),
+  ('66013013','累计折旧','部门','借方余额','销售费用'),
+  ('66013014','累计摊销','部门','借方余额','销售费用'),
+  ('66013015','第三方支付服务费','部门','借方余额','销售费用'),
+  ('6601301501','微信服务费','部门','借方余额','销售费用'),
+  ('6601301502','支付宝服务费','部门','借方余额','销售费用'),
+  ('6601301503','美团服务费','部门','借方余额','销售费用'),
+  ('6601301504','饿了么服务费','部门','借方余额','销售费用'),
+  ('6601301505','抖音服务费','部门','借方余额','销售费用'),
+  ('6601301506','京东服务费','部门','借方余额','销售费用'),
+  ('6601301599','其他服务费','部门','借方余额','销售费用'),
+  ('660132','行政费用','部门','借方余额','销售费用'),
+  ('66013203','邮电费','部门','借方余额','销售费用'),
+  ('66013205','公务车辆费','部门','借方余额','销售费用'),
+  ('66013206','会务费','部门','借方余额','销售费用'),
+  ('66013299','其他行政费用','部门','借方余额','销售费用'),
+  ('660199','其他费用','部门|项目','借方余额','销售费用'),
+  ('6602','管理费用','部门','借方余额','管理费用'),
+  ('660201','工资','部门|项目','借方余额','管理费用'),
+  ('660202','社保保险费','部门','借方余额','管理费用'),
+  ('660203','住房公积金','部门','借方余额','管理费用'),
+  ('660204','福利费','部门|项目','借方余额','管理费用'),
+  ('660206','劳动保护费','部门|项目','借方余额','管理费用'),
+  ('660207','办公费用','部门','借方余额','管理费用'),
+  ('660208','水电费','部门','借方余额','管理费用'),
+  ('660209','差旅费','部门','借方余额','管理费用'),
+  ('660211','物料低耗品费','部门|项目','借方余额','管理费用'),
+  ('660212','公共关系费','部门|项目','借方余额','管理费用'),
+  ('660213','折旧费','部门','借方余额','管理费用'),
+  ('660214','审计咨询费','部门','借方余额','管理费用'),
+  ('660215','印花税','部门','借方余额','管理费用'),
+  ('660217','文化建设费','部门','借方余额','管理费用'),
+  ('660218','财产保险费','部门','借方余额','管理费用'),
+  ('660219','环保费','部门','借方余额','管理费用'),
+  ('660220','装修费','部门','借方余额','管理费用'),
+  ('660221','车船使用税','部门','借方余额','管理费用'),
+  ('660222','土地使用税','部门','借方余额','管理费用'),
+  ('660223','土地摊销','部门','借方余额','管理费用'),
+  ('660225','房产税','部门','借方余额','管理费用'),
+  ('660226','车辆使用费','部门','借方余额','管理费用'),
+  ('660227','技术服务费','部门','借方余额','管理费用'),
+  ('660229','人事费用','部门','借方余额','管理费用'),
+  ('66022901','薪资','部门','借方余额','管理费用'),
+  ('66022902','社保','部门','借方余额','管理费用'),
+  ('66022903','住房公积金','部门','借方余额','管理费用'),
+  ('66022904','商业保险','部门','借方余额','管理费用'),
+  ('66022905','劳动保护费','部门','借方余额','管理费用'),
+  ('66022909','残保金','部门','借方余额','管理费用'),
+  ('660230','营运费用','部门','借方余额','管理费用'),
+  ('66023001','水电费','部门','借方余额','管理费用'),
+  ('66023006','租赁费','部门','借方余额','管理费用'),
+  ('6602300601','房租','部门','借方余额','管理费用'),
+  ('6602300602','宿舍租金','部门','借方余额','管理费用'),
+  ('6602300603','物业管理费','部门','借方余额','管理费用'),
+  ('6602300699','其他','部门','借方余额','管理费用'),
+  ('66023008','业务招待费','部门','借方余额','管理费用'),
+  ('66023010','综合服务费','部门','借方余额','管理费用'),
+  ('66023011','盘盈亏','部门','借方余额','管理费用'),
+  ('66023012','报损','部门','借方余额','管理费用'),
+  ('66023013','累计折旧','部门','借方余额','管理费用'),
+  ('66023014','累计摊销','部门','借方余额','管理费用'),
+  ('66023015','第三方支付服务费','部门','借方余额','管理费用'),
+  ('6602301501','微信服务费','部门','借方余额','管理费用'),
+  ('6602301502','支付宝服务费','部门','借方余额','管理费用'),
+  ('6602301503','美团服务费','部门','借方余额','管理费用'),
+  ('6602301504','饿了么服务费','部门','借方余额','管理费用'),
+  ('6602301505','抖音服务费','部门','借方余额','管理费用'),
+  ('6602301506','京东服务费','部门','借方余额','管理费用'),
+  ('6602301599','其他服务费','部门','借方余额','管理费用'),
+  ('66023016','客诉赔偿','部门','借方余额','管理费用'),
+  ('66023017','装修费摊销','部门','借方余额','管理费用'),
+  ('66023099','其他营运费用','部门','借方余额','管理费用'),
+  ('660232','行政费用','部门','借方余额','管理费用'),
+  ('66023203','邮电费','部门','借方余额','管理费用'),
+  ('66023205','公务车辆费','部门','借方余额','管理费用'),
+  ('66023206','会务费','部门','借方余额','管理费用'),
+  ('66023299','其他行政费用','部门','借方余额','管理费用'),
+  ('660288','其他费用','部门','借方余额','管理费用'),
+  ('660299','研发支出','部门|项目','借方余额','管理费用'),
+  ('6603','财务费用','部门','借方余额','财务费用'),
+  ('660301','利息收入','部门','借方余额','财务费用'),
+  ('660302','利息支出','部门','借方余额','财务费用'),
+  ('660303','金融机构手续费','部门','借方余额','财务费用'),
+  ('660304','其他费用','部门','借方余额','财务费用');
+COMMIT;
+
+-- ===== 账套、部门、员工、角色、项目和供应商基础资料 =====
+START TRANSACTION;
+-- 基础资料初始化数据：账套与部门、员工、角色与角色成员、项目管理、供应商
+
+-- 账套
+DELETE FROM feikong_resource_account_set WHERE account_set_id IN ('account-001','account-002','account-003','account-004');
+INSERT INTO feikong_resource_account_set(account_set_id,organization_id,account_code,account_name,enabled,created_by,updated_by) VALUES
+('account-001','1','SET-01','食品主体账套','1','seed-config-defaults','seed-config-defaults'),
+('account-002','1','SET-02','时尚幸福账套','1','seed-config-defaults','seed-config-defaults'),
+('account-003','1','SET-03','玫隆主体账套','1','seed-config-defaults','seed-config-defaults'),
+('account-004','1','SET-04','个体店账套','1','seed-config-defaults','seed-config-defaults')
+ON DUPLICATE KEY UPDATE account_code=VALUES(account_code),account_name=VALUES(account_name),enabled=VALUES(enabled),updated_by=VALUES(updated_by),updated_at=CURRENT_TIMESTAMP(3);
+
+-- 部门组织架构
+DELETE FROM feikong_resource_department WHERE account_set_id IN ('account-001','account-002','account-003','account-004');
+INSERT INTO feikong_resource_department(department_id,organization_id,account_set_id,parent_id,department_code,department_name,category,note,created_by,updated_by) VALUES
+('dept-SET-01-01','1','account-001',NULL,'01','行政管理部','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-0103','1','account-001','dept-SET-01-01','0103','财务部','管理部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-0104','1','account-001','dept-SET-01-01','0104','行政部','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-010406','1','account-001','dept-SET-01-0104','010406','行政综合部','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-03','1','account-001',NULL,'03','营销中心','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-0301','1','account-001','dept-SET-01-03','0301','门店运营','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030101','1','account-001','dept-SET-01-0301','030101','门店运营本部','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102','1','account-001','dept-SET-01-0301','030102','直营店','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102001','1','account-001','dept-SET-01-030102','030102001','生活馆店(001店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102002','1','account-001','dept-SET-01-030102','030102002','匠心汇店(003店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102003','1','account-001','dept-SET-01-030102','030102003','丹水池店(004店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102005','1','account-001','dept-SET-01-030102','030102005','五环大道店(006店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102006','1','account-001','dept-SET-01-030102','030102006','东西湖万达店(007店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102008','1','account-001','dept-SET-01-030102','030102008','黄兴路店(009店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102009','1','account-001','dept-SET-01-030102','030102009','锦绣龙城店(010店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102010','1','account-001','dept-SET-01-030102','030102010','利济北路店(011店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102011','1','account-001','dept-SET-01-030102','030102011','地铁岳家嘴站店(012店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102012','1','account-001','dept-SET-01-030102','030102012','新荣店(013店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102013','1','account-001','dept-SET-01-030102','030102013','钟家村店(015店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102014','1','account-001','dept-SET-01-030102','030102014','建荣嘉园店(016店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102016','1','account-001','dept-SET-01-030102','030102016','黄陂板桥大道店(018店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102017','1','account-001','dept-SET-01-030102','030102017','后湖汉口花园店(019店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102020','1','account-001','dept-SET-01-030102','030102020','吉庆街店(025店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102021','1','account-001','dept-SET-01-030102','030102021','古田二路店(026店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102022','1','account-001','dept-SET-01-030102','030102022','铁桥村店(027店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102023','1','account-001','dept-SET-01-030102','030102023','古田三路店(029店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102024','1','account-001','dept-SET-01-030102','030102024','万达店(031店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102025','1','account-001','dept-SET-01-030102','030102025','唐家墩店(033店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102026','1','account-001','dept-SET-01-030102','030102026','百步亭幸福店(034店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102027','1','account-001','dept-SET-01-030102','030102027','首义路店(035店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102028','1','account-001','dept-SET-01-030102','030102028','石桥店(037店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102030','1','account-001','dept-SET-01-030102','030102030','天勤花园店(042店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102031','1','account-001','dept-SET-01-030102','030102031','腰路堤店(044店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102032','1','account-001','dept-SET-01-030102','030102032','北华街店(046店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102033','1','account-001','dept-SET-01-030102','030102033','复兴村店(049店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102034','1','account-001','dept-SET-01-030102','030102034','江汉四路店(050店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102035','1','account-001','dept-SET-01-030102','030102035','地铁青鱼嘴店(051店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102036','1','account-001','dept-SET-01-030102','030102036','体育馆店(052店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102037','1','account-001','dept-SET-01-030102','030102037','郭茨口店(053店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102038','1','account-001','dept-SET-01-030102','030102038','金色港湾店(055店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102040','1','account-001','dept-SET-01-030102','030102040','玫瑰苑店(059店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102043','1','account-001','dept-SET-01-030102','030102043','崇仁路店(067店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102044','1','account-001','dept-SET-01-030102','030102044','前川欣城店(068店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102045','1','account-001','dept-SET-01-030102','030102045','光谷青年汇(069店)','销售部门','已闭店','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102046','1','account-001','dept-SET-01-030102','030102046','东方雅园店(070店)','销售部门','已闭店','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102047','1','account-001','dept-SET-01-030102','030102047','融侨锦城店(073店)','销售部门','已闭店','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102048','1','account-001','dept-SET-01-030102','030102048','东部购物店(074店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102050','1','account-001','dept-SET-01-030102','030102050','梨园广场店(077店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102051','1','account-001','dept-SET-01-030102','030102051','学院路店(079店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102052','1','account-001','dept-SET-01-030102','030102052','后湖五路店(082店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102053','1','account-001','dept-SET-01-030102','030102053','阳逻万达店(086店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102054','1','account-001','dept-SET-01-030102','030102054','沌口圣龙广场店(087店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102055','1','account-001','dept-SET-01-030102','030102055','广埠屯地铁店(088店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102056','1','account-001','dept-SET-01-030102','030102056','金融港店(089店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102058','1','account-001','dept-SET-01-030102','030102058','烽火季佳荟店(095店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102059','1','account-001','dept-SET-01-030102','030102059','中南路地铁站店(097店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102060','1','account-001','dept-SET-01-030102','030102060','中北路店(098店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102061','1','account-001','dept-SET-01-030102','030102061','南湖大华店(103店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102062','1','account-001','dept-SET-01-030102','030102062','友谊路店(105店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102063','1','account-001','dept-SET-01-030102','030102063','广八路店(108店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102064','1','account-001','dept-SET-01-030102','030102064','静安上城店(112店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102065','1','account-001','dept-SET-01-030102','030102065','常青中路店(114店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102066','1','account-001','dept-SET-01-030102','030102066','蔡甸广场店(120店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102068','1','account-001','dept-SET-01-030102','030102068','额头湾店(129店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102069','1','account-001','dept-SET-01-030102','030102069','蔡甸文正街店(134店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102070','1','account-001','dept-SET-01-030102','030102070','海达广场店(139店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102072','1','account-001','dept-SET-01-030102','030102072','吴家山荷花苑店(143店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102073','1','account-001','dept-SET-01-030102','030102073','蔡甸五小店(149店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102075','1','account-001','dept-SET-01-030102','030102075','地铁长港路站店(158店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102076','1','account-001','dept-SET-01-030102','030102076','大南街中百店(159店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102078','1','account-001','dept-SET-01-030102','030102078','虎泉地铁店(167店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102079','1','account-001','dept-SET-01-030102','030102079','华科二店(168店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102081','1','account-001','dept-SET-01-030102','030102081','汉口北店(174店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102082','1','account-001','dept-SET-01-030102','030102082','惠济路店(175店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102083','1','account-001','dept-SET-01-030102','030102083','南湖广宏汇店(176店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102084','1','account-001','dept-SET-01-030102','030102084','万基店(177店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102087','1','account-001','dept-SET-01-030102','030102087','工业三路店(183店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102088','1','account-001','dept-SET-01-030102','030102088','建新路店(185店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102089','1','account-001','dept-SET-01-030102','030102089','青扬六合店(187店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102090','1','account-001','dept-SET-01-030102','030102090','联投广场店(190店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102091','1','account-001','dept-SET-01-030102','030102091','地铁宗关站店(191店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102092','1','account-001','dept-SET-01-030102','030102092','地铁王家湾站店(192店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102093','1','account-001','dept-SET-01-030102','030102093','中华路店(193店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102094','1','account-001','dept-SET-01-030102','030102094','菱角湖地铁站店(194店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102096','1','account-001','dept-SET-01-030102','030102096','盘龙城店(197店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102097','1','account-001','dept-SET-01-030102','030102097','地铁龙阳村站店(199店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102098','1','account-001','dept-SET-01-030102','030102098','中山公园地铁店（184店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102100','1','account-001','dept-SET-01-030102','030102100','湖北中医药学院地铁站店（043店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102102','1','account-001','dept-SET-01-030102','030102102','地铁长青城壹车站店（047店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102103','1','account-001','dept-SET-01-030102','030102103','盘龙城天汇.集市店（057店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102104','1','account-001','dept-SET-01-030102','030102104','庙山中商汗麦广场店（075店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102107','1','account-001','dept-SET-01-030102','030102107','青山印象城店（102店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102108','1','account-001','dept-SET-01-030102','030102108','武汉客厅（110店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102110','1','account-001','dept-SET-01-030102','030102110','洪山万科广场店（130店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102111','1','account-001','dept-SET-01-030102','030102111','花山郡中百仓储店（128店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102112','1','account-001','dept-SET-01-030102','030102112','花山棠园中百店 （041店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102115','1','account-001','dept-SET-01-030102','030102115','东西湖黄狮黄湾店（136店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102117','1','account-001','dept-SET-01-030102','030102117','马池庭瑞店（151店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102118','1','account-001','dept-SET-01-030102','030102118','幸福街金凰产业园店（162店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102120','1','account-001','dept-SET-01-030102','030102120','中山大道二中店(144店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102121','1','account-001','dept-SET-01-030102','030102121','红霞村地铁站店（179店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102122','1','account-001','dept-SET-01-030102','030102122','吴家山店(020店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102123','1','account-001','dept-SET-01-030102','030102123','杨园车站店(021店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102124','1','account-001','dept-SET-01-030102','030102124','南湖店(022店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102125','1','account-001','dept-SET-01-030102','030102125','珞狮南路店(030店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102126','1','account-001','dept-SET-01-030102','030102126','沌口金凯店(036店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102127','1','account-001','dept-SET-01-030102','030102127','马祖路店(039店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102128','1','account-001','dept-SET-01-030102','030102128','常青花园店(045店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102129','1','account-001','dept-SET-01-030102','030102129','北湖店(048店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102130','1','account-001','dept-SET-01-030102','030102130','胭脂路店(058店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102131','1','account-001','dept-SET-01-030102','030102131','宝丰路店(061店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102132','1','account-001','dept-SET-01-030102','030102132','杨园店(062店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102133','1','account-001','dept-SET-01-030102','030102133','左岭店(063店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102134','1','account-001','dept-SET-01-030102','030102134','红钢三街店(064店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102135','1','account-001','dept-SET-01-030102','030102135','都市兰亭A+店(065店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102136','1','account-001','dept-SET-01-030102','030102136','利济南路店(071店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102137','1','account-001','dept-SET-01-030102','030102137','宗关南国店(072店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102138','1','account-001','dept-SET-01-030102','030102138','杨汊湖店(081店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102140','1','account-001','dept-SET-01-030102','030102140','建港路店(092店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102141','1','account-001','dept-SET-01-030102','030102141','鲁磨路店(096店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102142','1','account-001','dept-SET-01-030102','030102142','徐东店(100店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102144','1','account-001','dept-SET-01-030102','030102144','光谷步行街店(109店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102145','1','account-001','dept-SET-01-030102','030102145','黄陂广场店(113店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102146','1','account-001','dept-SET-01-030102','030102146','江夏大道店(115店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102147','1','account-001','dept-SET-01-030102','030102147','建设三路店(116店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102148','1','account-001','dept-SET-01-030102','030102148','光谷世纪中百店(153店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030102149','1','account-001','dept-SET-01-030102','030102149','东吴大道四明路店(161店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030104','1','account-001','dept-SET-01-0301','030104','中心店','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030104002','1','account-001','dept-SET-01-030104','030104002','鲁磨路中心2店','制造部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030104003','1','account-001','dept-SET-01-030104','030104003','徐东中心3店','制造部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030104004','1','account-001','dept-SET-01-030104','030104004','建港中心4店','制造部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030104005','1','account-001','dept-SET-01-030104','030104005','丹水池中心10店','制造部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030104006','1','account-001','dept-SET-01-030104','030104006','盘龙城中心5店(Z05)','制造部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030104007','1','account-001','dept-SET-01-030104','030104007','广宏汇中心6店','制造部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030104008','1','account-001','dept-SET-01-030104','030104008','额头额中心8店','制造部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030105','1','account-001','dept-SET-01-0301','030105','本地生活线上平台','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030107','1','account-001','dept-SET-01-0301','030107','门店团购','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030108','1','account-001','dept-SET-01-0301','030108','私域电商','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-0302','1','account-001','dept-SET-01-03','0302','大客户','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030201','1','account-001','dept-SET-01-0302','030201','团购部','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-0304','1','account-001','dept-SET-01-03','0304','Z时代服务部','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030401','1','account-001','dept-SET-01-0304','030401','品牌','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030402','1','account-001','dept-SET-01-0304','030402','直播平台线上销售','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030403','1','account-001','dept-SET-01-0304','030403','皇冠抖音店','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-0305','1','account-001','dept-SET-01-03','0305','营销服务部','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030501','1','account-001','dept-SET-01-0305','030501','产品管理部','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030503','1','account-001','dept-SET-01-0305','030503','门店拓展部','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030504','1','account-001','dept-SET-01-0305','030504','门店工程部','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-030505','1','account-001','dept-SET-01-0305','030505','门店设计','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-04','1','account-001',NULL,'04','采购仓储（食品）','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-0401','1','account-001','dept-SET-01-04','0401','采购部（食品）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-05','1','account-001',NULL,'05','物流仓储部（食品）','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-01-0501','1','account-001','dept-SET-01-05','0501','物流部','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-02-01','1','account-002',NULL,'01','行政管理部','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-02-0101','1','account-002','dept-SET-02-01','0101','总经办','管理费用','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-02-010104','1','account-002','dept-SET-02-0101','010104','培训部','销售费用','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-02-0102','1','account-002','dept-SET-02-01','0102','人力资源部','管理费用','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-02-0103','1','account-002','dept-SET-02-01','0103','财务部','管理费用','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-01','1','account-003',NULL,'01','行政管理部','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-0101','1','account-003','dept-SET-03-01','0101','总经办','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-010101','1','account-003','dept-SET-03-0101','010101','品控部','管理部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-010102','1','account-003','dept-SET-03-0101','010102','生产安全小组','管理部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-010103','1','account-003','dept-SET-03-0101','010103','综合办公室','管理部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-0102','1','account-003','dept-SET-03-01','0102','人力资源部','管理部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-0103','1','account-003','dept-SET-03-01','0103','财务部','管理部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-0104','1','account-003','dept-SET-03-01','0104','行政部','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-010401','1','account-003','dept-SET-03-0104','010401','环卫','管理部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-010403','1','account-003','dept-SET-03-0104','010403','保安','管理部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-010404','1','account-003','dept-SET-03-0104','010404','宿舍','管理部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-010405','1','account-003','dept-SET-03-0104','010405','行政办公室','管理部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-010406','1','account-003','dept-SET-03-0104','010406','行政综合部','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-0105','1','account-003','dept-SET-03-01','0105','信息部','管理部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-02','1','account-003',NULL,'02','生产中心','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-0201','1','account-003','dept-SET-03-02','0201','生产管理部','制造部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-0202','1','account-003','dept-SET-03-02','0202','生产线','制造部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-0203','1','account-003','dept-SET-03-02','0203','工厂工程','制造部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-03','1','account-003',NULL,'03','营销中心','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-0302','1','account-003','dept-SET-03-03','0302','大客户','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-030201','1','account-003','dept-SET-03-0302','030201','团购部','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-030202','1','account-003','dept-SET-03-0302','030202','DIY','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-0303','1','account-003','dept-SET-03-03','0303','皇冠研选','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-030502','1','account-003','dept-SET-03-03','030502','产品研发','管理部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-04','1','account-003',NULL,'04','采购仓储','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-0401','1','account-003','dept-SET-03-04','0401','采购部','制造部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-0402','1','account-003','dept-SET-03-04','0402','材料仓','制造部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-0403','1','account-003','dept-SET-03-04','0403','五金、耗材仓','制造部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-05','1','account-003',NULL,'05','物流仓储部','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-0501','1','account-003','dept-SET-03-05','0501','物流部','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-0502','1','account-003','dept-SET-03-05','0502','成品仓','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-03-06','1','account-003',NULL,'06','星野原麦事业部','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-01','1','account-004',NULL,'01','加盟门店','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-0101','1','account-004','dept-SET-04-01','0101','管理部门','管理部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010101','1','account-004','dept-SET-04-0101','010101','总经办','管理部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010102','1','account-004','dept-SET-04-0101','010102','信息部','管理部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010103','1','account-004','dept-SET-04-0101','010103','营运部','管理部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010104','1','account-004','dept-SET-04-0101','010104','研选部','管理部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010105','1','account-004','dept-SET-04-0101','010105','行政综合部','管理部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010106','1','account-004','dept-SET-04-0101','010106','研发部','管理部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-0102','1','account-004','dept-SET-04-01','0102','硚口区门店','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010201','1','account-004','dept-SET-04-0102','010201','紫润明园店(118店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010202','1','account-004','dept-SET-04-0102','010202','香港映象店(123店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-0103','1','account-004','dept-SET-04-01','0103','江岸区门店','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010302','1','account-004','dept-SET-04-0103','010302','百步亭金桥汇店（126店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-0104','1','account-004','dept-SET-04-01','0104','江汉区门店','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010401','1','account-004','dept-SET-04-0104','010401','万松园路口店(002店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010402','1','account-004','dept-SET-04-0104','010402','江汉北路店(111店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-0105','1','account-004','dept-SET-04-01','0105','汉阳区门店','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010501','1','account-004','dept-SET-04-0105','010501','汉阳三青路店（040店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-0106','1','account-004','dept-SET-04-01','0106','武昌区门店','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010601','1','account-004','dept-SET-04-0106','010601','华农店(078店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010602','1','account-004','dept-SET-04-0106','010602','豹澥店(085店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010603','1','account-004','dept-SET-04-0106','010603','武大工学部店(121店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010604','1','account-004','dept-SET-04-0106','010604','光谷软件园店(157店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010605','1','account-004','dept-SET-04-0106','010605','大东门金涛铭阁店（117店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010606','1','account-004','dept-SET-04-0106','010606','豹澥海里店（163店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010607','1','account-004','dept-SET-04-0106','010607','青山白玉山店（171店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010609','1','account-004','dept-SET-04-0106','010609','欢乐大道东湖庭园店（214店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-0107','1','account-004','dept-SET-04-01','0107','武汉市远城区门店','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010701','1','account-004','dept-SET-04-0107','010701','奓山新城店(038店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010702','1','account-004','dept-SET-04-0107','010702','汉南纱帽店(090店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010703','1','account-004','dept-SET-04-0107','010703','奓山星光银河湾店(094店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010704','1','account-004','dept-SET-04-0107','010704','F阳光城店(099店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010705','1','account-004','dept-SET-04-0107','010705','复江道店(101店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010706','1','account-004','dept-SET-04-0107','010706','阳逻新阳大道店(142店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010707','1','account-004','dept-SET-04-0107','010707','齐安大道店(147店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010708','1','account-004','dept-SET-04-0107','010708','新洲区新洲大道店(148店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010709','1','account-004','dept-SET-04-0107','010709','阳逻长丰路店(164店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010710','1','account-004','dept-SET-04-0107','010710','阳逻摩尔城店(165店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010711','1','account-004','dept-SET-04-0107','010711','汉南大道店(170店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010712','1','account-004','dept-SET-04-0107','010712','走马岭市场路店（80店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010713','1','account-004','dept-SET-04-0107','010713','盘龙城日月山水店（106店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010714','1','account-004','dept-SET-04-0107','010714','江夏新华联青年城（122店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010715','1','account-004','dept-SET-04-0107','010715','江夏阳光100店（132店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010716','1','account-004','dept-SET-04-0107','010716','蔡甸永安大街店（056店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010717','1','account-004','dept-SET-04-0107','010717','江夏韵湖星光店（152店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010718','1','account-004','dept-SET-04-0107','010718','新洲幸福时代店（138店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010719','1','account-004','dept-SET-04-0107','010719','宋岗尚璟瑞府店（154店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010720','1','account-004','dept-SET-04-0107','010720','将军路将军花苑店（127店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010721','1','account-004','dept-SET-04-0107','010721','江夏大花岭店（186店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010722','1','account-004','dept-SET-04-0107','010722','新洲邾城大街店（014店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010723','1','account-004','dept-SET-04-0107','010723','武湖市场路店(091店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010724','1','account-004','dept-SET-04-0107','010724','沌口小军山车都春台里店  （200店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010725','1','account-004','dept-SET-04-0107','010725','横店街蓝色星城店（017店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010726','1','account-004','dept-SET-04-0107','010726','汉南圆梦超市店（005店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010727','1','account-004','dept-SET-04-0107','010727','侏儒蟹湖大街店（023店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010728','1','account-004','dept-SET-04-0107','010728','新洲旧街店（024店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010729','1','account-004','dept-SET-04-0107','010729','车友路尚城百货店（201店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010730','1','account-004','dept-SET-04-0107','010730','新洲汪集店（202店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010731','1','account-004','dept-SET-04-0107','010731','新洲仓埠店（204店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010732','1','account-004','dept-SET-04-0107','010732','盘龙云海城店（203店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010733','1','account-004','dept-SET-04-0107','010733','奓山常福新城店（206店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010734','1','account-004','dept-SET-04-0107','010734','黄陂滠口店（207店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010735','1','account-004','dept-SET-04-0107','010735','沌口幸福产业园薛峰社区店（208店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010736','1','account-004','dept-SET-04-0107','010736','径河塔西店(209店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010737','1','account-004','dept-SET-04-0107','010737','东西湖沿海赛洛城店(210店 )','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010738','1','account-004','dept-SET-04-0107','010738','泾河金北一路店（211店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010739','1','account-004','dept-SET-04-0107','010739','走马岭西城生活广场店（212店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010740','1','account-004','dept-SET-04-0107','010740','汉南区纱帽街碧云轩店（216店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-0108','1','account-004','dept-SET-04-01','0108','武汉市外门店','','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010801','1','account-004','dept-SET-04-0108','010801','孝感学院店(137店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010802','1','account-004','dept-SET-04-0108','010802','孝感交通路店(150店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010803','1','account-004','dept-SET-04-0108','010803','葛店中百仓储店(160店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010804','1','account-004','dept-SET-04-0108','010804','葛店葛洪店(182店)','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010806','1','account-004','dept-SET-04-0108','010806','汉川刘家隔店（083店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-010807','1','account-004','dept-SET-04-0108','010807','汉川马口镇店（028店）','销售部门','','seed-config-defaults','seed-config-defaults'),
+('dept-SET-04-0110','1','account-004','dept-SET-04-01','0110','财务部','管理部门','','seed-config-defaults','seed-config-defaults')
+ON DUPLICATE KEY UPDATE account_set_id=VALUES(account_set_id),parent_id=VALUES(parent_id),department_code=VALUES(department_code),department_name=VALUES(department_name),category=VALUES(category),note=VALUES(note),updated_by=VALUES(updated_by),updated_at=CURRENT_TIMESTAMP(3);
+
+-- 员工基础资料
+DELETE FROM feikong_resource_staff WHERE staff_id IN ('staff-001','staff-002','staff-003','staff-004','staff-005','staff-006','staff-007','staff-008','staff-009','staff-010','staff-011','staff-012');
+INSERT INTO feikong_resource_staff(staff_id,organization_id,staff_name,department,position,mobile,card_no,certificate_type,certificate_no,status,account_set_code,department_id,created_by,updated_by) VALUES
+('staff-001','1','赵望德','财务部','财务经理助理','18800000101','DEMO-10001','第二代居民身份证','420102**********01','1','SET-01','dept-SET-01-0103','seed-local','seed-local'),
+('staff-002','1','张燕','财务部','财务经理','18800000102','DEMO-10002','第二代居民身份证','420102**********02','1','SET-01','dept-SET-01-0103','seed-local','seed-local'),
+('staff-003','1','丰晓亮','财务部','财务核算会计','18800000103','DEMO-10003','第二代居民身份证','420102**********03','1','SET-01','dept-SET-01-0103','seed-local','seed-local'),
+('staff-004','1','陈婷','财务部','财务核算会计','18800000104','DEMO-10004','第二代居民身份证','420102**********04','1','SET-01','dept-SET-01-0103','seed-local','seed-local'),
+('staff-005','1','周文松','门店工程部','门店装修经理','18800000105','DEMO-10005','第二代居民身份证','420102**********05','1','SET-01','dept-SET-01-030504','seed-local','seed-local'),
+('staff-006','1','李丽霞','财务部','财务经理助理','18800000106','DEMO-10006','第二代居民身份证','420102**********06','1','SET-01','dept-SET-01-0103','seed-local','seed-local'),
+('staff-007','1','张兴木','门店拓展部','营运拓展部经理','18800000107','DEMO-10007','第二代居民身份证','420102**********07','1','SET-01','dept-SET-01-030503','seed-local','seed-local'),
+('staff-008','1','陈小丽','门店拓展部','营运总监','18800000108','DEMO-10008','第二代居民身份证','420102**********08','1','SET-01','dept-SET-01-030503','seed-local','seed-local'),
+('staff-009','1','倪兰芳','财务部','财务总监','18800000109','DEMO-10009','第二代居民身份证','420102**********09','1','SET-01','dept-SET-01-0103','seed-local','seed-local'),
+('staff-010','1','王静','财务部','费用会计','18800000110','DEMO-10010','第二代居民身份证','420102**********10','1','SET-01','dept-SET-01-0103','seed-local','seed-local'),
+('staff-011','1','陈琳','门店拓展部','行政专员','18800000111','DEMO-10011','第二代居民身份证','420102**********11','1','SET-01','dept-SET-01-030503','seed-local','seed-local'),
+('staff-012','1','李明','门店工程部','工程经理','18800000112','DEMO-10012','第二代居民身份证','420102**********12','1','SET-01','dept-SET-01-030504','seed-local','seed-local')
+ON DUPLICATE KEY UPDATE staff_name=VALUES(staff_name),department=VALUES(department),position=VALUES(position),mobile=VALUES(mobile),card_no=VALUES(card_no),certificate_type=VALUES(certificate_type),certificate_no=VALUES(certificate_no),status=VALUES(status),account_set_code=VALUES(account_set_code),department_id=VALUES(department_id),updated_by=VALUES(updated_by),updated_at=CURRENT_TIMESTAMP(3);
+
+-- 角色与角色成员
+DELETE FROM feikong_resource_role_member WHERE role_member_id IN ('role-super-admin:member-001','role-super-admin:member-002','role-store-manager:member-003','role-area-manager:member-004','role-finance-reviewer:member-005','role-finance-reviewer:member-006','role-cashier:member-007','role-operator:member-008','role-operator:member-009');
+DELETE FROM feikong_resource_role WHERE role_id IN ('role-super-admin','role-store-manager','role-area-manager','role-finance-reviewer','role-cashier','role-operator');
+INSERT INTO feikong_resource_role(role_id,organization_id,role_code,role_name,description,enabled,created_by,updated_by) VALUES
+('role-super-admin','1','SUPER_ADMIN','超级管理员','系统全部权限，终审兜底',1,'seed-local','seed-local'),
+('role-store-manager','1','STORE_MANAGER','店长','负责门店日常事项审批',1,'seed-local','seed-local'),
+('role-area-manager','1','AREA_MANAGER','区域经理','负责区域门店费用审批',1,'seed-local','seed-local'),
+('role-finance-reviewer','1','FINANCE_REVIEWER','财务复核','财务单据复核',1,'seed-local','seed-local'),
+('role-cashier','1','CASHIER','出纳','负责付款和资金处理',1,'seed-local','seed-local'),
+('role-operator','1','OPERATOR','经办','申请单据经办人员',1,'seed-local','seed-local')
+ON DUPLICATE KEY UPDATE role_code=VALUES(role_code),role_name=VALUES(role_name),description=VALUES(description),enabled=VALUES(enabled),updated_by=VALUES(updated_by),updated_at=CURRENT_TIMESTAMP(3);
+INSERT INTO feikong_resource_role_member(role_member_id,organization_id,role_id,member_id,user_id,staff_id,member_name,department,position,mobile,card_no,certificate_type,certificate_no,status,scope_type,scope_departments,created_by,updated_by) VALUES
+('role-super-admin:member-001','1','role-super-admin','member-001','member-001','staff-001','赵望德','财务部','财务经理助理','18800000101','DEMO-10001','第二代居民身份证','420102**********01','1','organization','','seed-local','seed-local'),
+('role-super-admin:member-002','1','role-super-admin','member-002','member-002','staff-002','张燕','财务部','财务经理','18800000102','DEMO-10002','第二代居民身份证','420102**********02','1','organization','','seed-local','seed-local'),
+('role-store-manager:member-003','1','role-store-manager','member-003','member-003','staff-012','李明','门店工程部','工程经理','18800000112','DEMO-10012','第二代居民身份证','420102**********12','1','department','dept-SET-01-030102128','seed-local','seed-local'),
+('role-area-manager:member-004','1','role-area-manager','member-004','member-004','staff-007','张兴木','门店拓展部','营运拓展部经理','18800000107','DEMO-10007','第二代居民身份证','420102**********07','1','children','','seed-local','seed-local'),
+('role-finance-reviewer:member-005','1','role-finance-reviewer','member-005','member-005','staff-009','倪兰芳','财务部','财务总监','18800000109','DEMO-10009','第二代居民身份证','420102**********09','1','organization','','seed-local','seed-local'),
+('role-finance-reviewer:member-006','1','role-finance-reviewer','member-006','member-006','staff-003','丰晓亮','财务部','财务核算会计','18800000103','DEMO-10003','第二代居民身份证','420102**********03','1','department','dept-SET-01-0103','seed-local','seed-local'),
+('role-cashier:member-007','1','role-cashier','member-007','member-007','staff-006','李丽霞','财务部','财务经理助理','18800000106','DEMO-10006','第二代居民身份证','420102**********06','1','department','dept-SET-01-030101','seed-local','seed-local'),
+('role-operator:member-008','1','role-operator','member-008','member-008','staff-010','王静','财务部','费用会计','18800000110','DEMO-10010','第二代居民身份证','420102**********10','1','department','','seed-local','seed-local'),
+('role-operator:member-009','1','role-operator','member-009','member-009','staff-011','陈琳','门店拓展部','行政专员','18800000111','DEMO-10011','第二代居民身份证','420102**********11','1','children','','seed-local','seed-local')
+ON DUPLICATE KEY UPDATE role_id=VALUES(role_id),member_id=VALUES(member_id),user_id=VALUES(user_id),staff_id=VALUES(staff_id),member_name=VALUES(member_name),department=VALUES(department),position=VALUES(position),mobile=VALUES(mobile),card_no=VALUES(card_no),certificate_type=VALUES(certificate_type),certificate_no=VALUES(certificate_no),status=VALUES(status),scope_type=VALUES(scope_type),scope_departments=VALUES(scope_departments),updated_by=VALUES(updated_by),updated_at=CURRENT_TIMESTAMP(3);
+
+-- 项目管理
+DELETE FROM feikong_resource_managed_project WHERE project_code IN ('0101','0102','0103');
+INSERT INTO my_app.feikong_resource_managed_project
+(managed_project_id, organization_id, project_code, project_name, organization_name, manager_name, created_by, updated_by, created_at, updated_at)
+VALUES('1b0e3633-b145-4d5d-adf4-0a2fb6b0ea71', '1', '0101', '项目', '武汉市皇冠幸福里食品有限公司', '', 'demo.approver', 'demo.approver', '2026-12-08 10:04:26.734', '2026-12-08 10:04:26.734');
+INSERT INTO my_app.feikong_resource_managed_project
+(managed_project_id, organization_id, project_code, project_name, organization_name, manager_name, created_by, updated_by, created_at, updated_at)
+VALUES('5e39b8ab-15bc-4852-9d11-079153b57434', '1', '0102', '中秋项目', '武汉市皇冠幸福里食品有限公司', '', 'demo.approver', 'demo.approver', '2026-12-08 10:04:26.754', '2026-12-08 10:04:26.754');
+INSERT INTO my_app.feikong_resource_managed_project
+(managed_project_id, organization_id, project_code, project_name, organization_name, manager_name, created_by, updated_by, created_at, updated_at)
+VALUES('5f46917b-e388-4383-ad73-534fef8a5578', '1', '0103', '甜戏项目', '武汉市皇冠幸福里食品有限公司', '', 'demo.approver', 'demo.approver', '2026-12-08 10:04:26.774', '2026-12-08 10:04:26.774');
+-- 供应商管理
+DELETE FROM feikong_resource_supplier WHERE supplier_code IN ('08005','08011','08008','X10007','08007','X10013','08006');
+INSERT INTO my_app.feikong_resource_supplier
+(supplier_id, organization_id, supplier_code, supplier_name, short_name, category, region, industry, office_address, `language`, created_by, updated_by, created_at, updated_at)
+VALUES('204babc1-ca4b-4103-89cb-1bd5534afc50', '1', '08005', '王海艳(现金自购)', '', '现金自购供应商', '', '工业', '', '', 'demo.approver', 'demo.approver', '2026-12-08 10:04:39.878', '2026-12-08 10:04:39.878');
+INSERT INTO my_app.feikong_resource_supplier
+(supplier_id, organization_id, supplier_code, supplier_name, short_name, category, region, industry, office_address, `language`, created_by, updated_by, created_at, updated_at)
+VALUES('2a49a91b-e9d3-4200-b356-fcfcf2bb96b5', '1', '08011', '个人购买', '个人购买', '', '', '工业', '', '', 'demo.approver', 'demo.approver', '2026-12-08 10:04:39.961', '2026-12-08 10:04:39.961');
+INSERT INTO my_app.feikong_resource_supplier
+(supplier_id, organization_id, supplier_code, supplier_name, short_name, category, region, industry, office_address, `language`, created_by, updated_by, created_at, updated_at)
+VALUES('30461373-b2e4-458a-8d33-436a9d93e555', '1', '08008', '刘珩(现金自购)', '刘珩(现', '现金自购供应商', '', '工业', '', '', 'demo.approver', 'demo.approver', '2026-12-08 10:04:39.944', '2026-12-08 10:04:39.944');
+INSERT INTO my_app.feikong_resource_supplier
+(supplier_id, organization_id, supplier_code, supplier_name, short_name, category, region, industry, office_address, `language`, created_by, updated_by, created_at, updated_at)
+VALUES('605a64c8-0525-4356-8c12-3c791e264221', '1', 'X10007', '科环建设工程有限公司', '', '幸福里', '', '工业', '', '', 'demo.approver', 'demo.approver', '2026-12-08 10:04:39.979', '2026-12-08 10:04:39.979');
+INSERT INTO my_app.feikong_resource_supplier
+(supplier_id, organization_id, supplier_code, supplier_name, short_name, category, region, industry, office_address, `language`, created_by, updated_by, created_at, updated_at)
+VALUES('686f3b31-9cea-4761-95b6-bfb1ec870eb6', '1', '08007', '陈双(现金自购)', '', '现金自购供应商', '', '工业', '', '', 'demo.approver', 'demo.approver', '2026-12-08 10:04:39.926', '2026-12-08 10:04:39.926');
+INSERT INTO my_app.feikong_resource_supplier
+(supplier_id, organization_id, supplier_code, supplier_name, short_name, category, region, industry, office_address, `language`, created_by, updated_by, created_at, updated_at)
+VALUES('df06edc2-80d7-4a86-ae30-672f3035cece', '1', 'X10013', '武汉市龙金装饰(刘少强', '', '幸福里', '', '工业', '', '', 'demo.approver', 'demo.approver', '2026-12-08 10:04:39.996', '2026-12-08 10:04:39.996');
+INSERT INTO my_app.feikong_resource_supplier
+(supplier_id, organization_id, supplier_code, supplier_name, short_name, category, region, industry, office_address, `language`, created_by, updated_by, created_at, updated_at)
+VALUES('f621f8e9-f70f-4867-ad47-84a5b3fa8f48', '1', '08006', '杨明艳(现金自购)', '', '现金自购供应商', '', '工业', '', '', 'demo.approver', 'demo.approver', '2026-12-08 10:04:39.908', '2026-12-08 10:04:39.908');
+COMMIT;
+
+-- ===== 本地演示单据、审批和凭证数据 =====
+-- 本地开发基础资料初始化数据。
+-- Optional local demo/test data: staff, roles, leases, documents, approvals and vouchers. Requires the default seed first.
+START TRANSACTION;
+INSERT INTO feikong_resource(resource_type,resource_id,organization_id,parent_id,sort_order,payload_json,created_by,updated_by) VALUES
+('staff','staff-001','1',NULL,0,CAST('{"id":"staff-001","name":"赵望德","department":"财务部","position":"财务经理助理","mobile":"18800000101","cardNo":"DEMO-10001","certificateType":"第二代居民身份证","certificateNo":"420102**********01","status":"在职","accountSetCode":"SET-01","departmentId":"dept-SET-01-0103"}' AS JSON),'seed-local','seed-local'),
+('staff','staff-002','1',NULL,1,CAST('{"id":"staff-002","name":"张燕","department":"财务部","position":"财务经理","mobile":"18800000102","cardNo":"DEMO-10002","certificateType":"第二代居民身份证","certificateNo":"420102**********02","status":"在职","accountSetCode":"SET-01","departmentId":"dept-SET-01-0103"}' AS JSON),'seed-local','seed-local'),
+('staff','staff-003','1',NULL,2,CAST('{"id":"staff-003","name":"丰晓亮","department":"财务部","position":"财务核算会计","mobile":"18800000103","cardNo":"DEMO-10003","certificateType":"第二代居民身份证","certificateNo":"420102**********03","status":"在职","accountSetCode":"SET-01","departmentId":"dept-SET-01-0103"}' AS JSON),'seed-local','seed-local'),
+('staff','staff-004','1',NULL,3,CAST('{"id":"staff-004","name":"陈婷","department":"财务部","position":"财务核算会计","mobile":"18800000104","cardNo":"DEMO-10004","certificateType":"第二代居民身份证","certificateNo":"420102**********04","status":"在职","accountSetCode":"SET-01","departmentId":"dept-SET-01-0103"}' AS JSON),'seed-local','seed-local'),
+('staff','staff-005','1',NULL,4,CAST('{"id":"staff-005","name":"周文松","department":"门店工程部","position":"门店装修经理","mobile":"18800000105","cardNo":"DEMO-10005","certificateType":"第二代居民身份证","certificateNo":"420102**********05","status":"在职","accountSetCode":"SET-01","departmentId":"dept-SET-01-030504"}' AS JSON),'seed-local','seed-local'),
+('staff','staff-006','1',NULL,5,CAST('{"id":"staff-006","name":"李丽霞","department":"财务部","position":"财务经理助理","mobile":"18800000106","cardNo":"DEMO-10006","certificateType":"第二代居民身份证","certificateNo":"420102**********06","status":"在职","accountSetCode":"SET-01","departmentId":"dept-SET-01-0103"}' AS JSON),'seed-local','seed-local'),
+('staff','staff-007','1',NULL,6,CAST('{"id":"staff-007","name":"张兴木","department":"门店拓展部","position":"营运拓展部经理","mobile":"18800000107","cardNo":"DEMO-10007","certificateType":"第二代居民身份证","certificateNo":"420102**********07","status":"在职","accountSetCode":"SET-01","departmentId":"dept-SET-01-030503"}' AS JSON),'seed-local','seed-local'),
+('staff','staff-008','1',NULL,7,CAST('{"id":"staff-008","name":"陈小丽","department":"门店拓展部","position":"营运总监","mobile":"18800000108","cardNo":"DEMO-10008","certificateType":"第二代居民身份证","certificateNo":"420102**********08","status":"在职","accountSetCode":"SET-01","departmentId":"dept-SET-01-030503"}' AS JSON),'seed-local','seed-local'),
+('staff','staff-009','1',NULL,8,CAST('{"id":"staff-009","name":"倪兰芳","department":"财务部","position":"财务总监","mobile":"18800000109","cardNo":"DEMO-10009","certificateType":"第二代居民身份证","certificateNo":"420102**********09","status":"在职","accountSetCode":"SET-01","departmentId":"dept-SET-01-0103"}' AS JSON),'seed-local','seed-local'),
+('staff','staff-010','1',NULL,9,CAST('{"id":"staff-010","name":"王静","department":"财务部","position":"费用会计","mobile":"18800000110","cardNo":"DEMO-10010","certificateType":"第二代居民身份证","certificateNo":"420102**********10","status":"在职","accountSetCode":"SET-01","departmentId":"dept-SET-01-0103"}' AS JSON),'seed-local','seed-local'),
+('staff','staff-011','1',NULL,10,CAST('{"id":"staff-011","name":"陈琳","department":"门店拓展部","position":"行政专员","mobile":"18800000111","cardNo":"DEMO-10011","certificateType":"第二代居民身份证","certificateNo":"420102**********11","status":"在职","accountSetCode":"SET-01","departmentId":"dept-SET-01-030503"}' AS JSON),'seed-local','seed-local'),
+('staff','staff-012','1',NULL,11,CAST('{"id":"staff-012","name":"李明","department":"门店工程部","position":"工程经理","mobile":"18800000112","cardNo":"DEMO-10012","certificateType":"第二代居民身份证","certificateNo":"420102**********12","status":"在职","accountSetCode":"SET-01","departmentId":"dept-SET-01-030504"}' AS JSON),'seed-local','seed-local')
+ON DUPLICATE KEY UPDATE parent_id=VALUES(parent_id),sort_order=VALUES(sort_order),payload_json=VALUES(payload_json),updated_by=VALUES(updated_by),updated_at=CURRENT_TIMESTAMP(3);
+INSERT INTO feikong_resource(resource_type,resource_id,organization_id,parent_id,sort_order,payload_json,created_by,updated_by) VALUES
+('role','role-super-admin','1',NULL,0,CAST('{"id":"role-super-admin","code":"SUPER_ADMIN","name":"超级管理员","description":"系统全部权限，终审兜底","enabled":true}' AS JSON),'seed-local','seed-local'),
+('role','role-store-manager','1',NULL,1,CAST('{"id":"role-store-manager","code":"STORE_MANAGER","name":"店长","description":"负责门店日常事项审批","enabled":true}' AS JSON),'seed-local','seed-local'),
+('role','role-area-manager','1',NULL,2,CAST('{"id":"role-area-manager","code":"AREA_MANAGER","name":"区域经理","description":"负责区域门店费用审批","enabled":true}' AS JSON),'seed-local','seed-local'),
+('role','role-finance-reviewer','1',NULL,3,CAST('{"id":"role-finance-reviewer","code":"FINANCE_REVIEWER","name":"财务复核","description":"财务单据复核","enabled":true}' AS JSON),'seed-local','seed-local'),
+('role','role-cashier','1',NULL,4,CAST('{"id":"role-cashier","code":"CASHIER","name":"出纳","description":"负责付款和资金处理","enabled":true}' AS JSON),'seed-local','seed-local'),
+('role','role-operator','1',NULL,5,CAST('{"id":"role-operator","code":"OPERATOR","name":"经办","description":"申请单据经办人员","enabled":true}' AS JSON),'seed-local','seed-local')
+ON DUPLICATE KEY UPDATE parent_id=VALUES(parent_id),sort_order=VALUES(sort_order),payload_json=VALUES(payload_json),updated_by=VALUES(updated_by),updated_at=CURRENT_TIMESTAMP(3);
+INSERT INTO feikong_resource(resource_type,resource_id,organization_id,parent_id,sort_order,payload_json,created_by,updated_by) VALUES
+('role-member','role-super-admin:member-001','1','role-super-admin',0,CAST('{"id":"role-super-admin:member-001","name":"赵望德","department":"财务部","position":"财务经理助理","mobile":"18800000101","cardNo":"DEMO-10001","certificateType":"第二代居民身份证","certificateNo":"420102**********01","status":"在职","staffId":"staff-001","scope":{"type":"organization","departments":[]},"memberId":"member-001","userId":"member-001"}' AS JSON),'seed-local','seed-local'),
+('role-member','role-super-admin:member-002','1','role-super-admin',1,CAST('{"id":"role-super-admin:member-002","name":"张燕","department":"财务部","position":"财务经理","mobile":"18800000102","cardNo":"DEMO-10002","certificateType":"第二代居民身份证","certificateNo":"420102**********02","status":"在职","staffId":"staff-002","scope":{"type":"organization","departments":[]},"memberId":"member-002","userId":"member-002"}' AS JSON),'seed-local','seed-local'),
+('role-member','role-store-manager:member-003','1','role-store-manager',2,CAST('{"id":"role-store-manager:member-003","name":"李明","department":"门店工程部","position":"工程经理","mobile":"18800000112","cardNo":"DEMO-10012","certificateType":"第二代居民身份证","certificateNo":"420102**********12","status":"在职","staffId":"staff-012","scope":{"type":"department","departments":["dept-SET-01-030102128"]},"memberId":"member-003","userId":"member-003"}' AS JSON),'seed-local','seed-local'),
+('role-member','role-area-manager:member-004','1','role-area-manager',3,CAST('{"id":"role-area-manager:member-004","name":"张兴木","department":"门店拓展部","position":"营运拓展部经理","mobile":"18800000107","cardNo":"DEMO-10007","certificateType":"第二代居民身份证","certificateNo":"420102**********07","status":"在职","staffId":"staff-007","scope":{"type":"children","departments":[]},"memberId":"member-004","userId":"member-004"}' AS JSON),'seed-local','seed-local'),
+('role-member','role-finance-reviewer:member-005','1','role-finance-reviewer',4,CAST('{"id":"role-finance-reviewer:member-005","name":"倪兰芳","department":"财务部","position":"财务总监","mobile":"18800000109","cardNo":"DEMO-10009","certificateType":"第二代居民身份证","certificateNo":"420102**********09","status":"在职","staffId":"staff-009","scope":{"type":"organization","departments":[]},"memberId":"member-005","userId":"member-005"}' AS JSON),'seed-local','seed-local'),
+('role-member','role-finance-reviewer:member-006','1','role-finance-reviewer',5,CAST('{"id":"role-finance-reviewer:member-006","name":"丰晓亮","department":"财务部","position":"财务核算会计","mobile":"18800000103","cardNo":"DEMO-10003","certificateType":"第二代居民身份证","certificateNo":"420102**********03","status":"在职","staffId":"staff-003","scope":{"type":"department","departments":["dept-SET-01-0103"]},"memberId":"member-006","userId":"member-006"}' AS JSON),'seed-local','seed-local'),
+('role-member','role-cashier:member-007','1','role-cashier',6,CAST('{"id":"role-cashier:member-007","name":"李丽霞","department":"财务部","position":"财务经理助理","mobile":"18800000106","cardNo":"DEMO-10006","certificateType":"第二代居民身份证","certificateNo":"420102**********06","status":"在职","staffId":"staff-006","scope":{"type":"department","departments":["dept-SET-01-030101"]},"memberId":"member-007","userId":"member-007"}' AS JSON),'seed-local','seed-local'),
+('role-member','role-operator:member-008','1','role-operator',7,CAST('{"id":"role-operator:member-008","name":"王静","department":"财务部","position":"费用会计","mobile":"18800000110","cardNo":"DEMO-10010","certificateType":"第二代居民身份证","certificateNo":"420102**********10","status":"在职","staffId":"staff-010","scope":{"type":"department","departments":[]},"memberId":"member-008","userId":"member-008"}' AS JSON),'seed-local','seed-local'),
+('role-member','role-operator:member-009','1','role-operator',8,CAST('{"id":"role-operator:member-009","name":"陈琳","department":"门店拓展部","position":"行政专员","mobile":"18800000111","cardNo":"DEMO-10011","certificateType":"第二代居民身份证","certificateNo":"420102**********11","status":"在职","staffId":"staff-011","scope":{"type":"children","departments":[]},"memberId":"member-009","userId":"member-009"}' AS JSON),'seed-local','seed-local')
+ON DUPLICATE KEY UPDATE parent_id=VALUES(parent_id),sort_order=VALUES(sort_order),payload_json=VALUES(payload_json),updated_by=VALUES(updated_by),updated_at=CURRENT_TIMESTAMP(3);
+INSERT INTO feikong_resource(resource_type,resource_id,organization_id,parent_id,sort_order,payload_json,created_by,updated_by) VALUES
+('supplier','supplier-001','1',NULL,0,CAST('{"id":"supplier-001","code":"GYS001","name":"武汉威信达装饰工程有限公司","tax":"91420100MA4KX0001A","bank":"建设银行","acct":"6225 0210 8888 3101","contact":"王经理","phone":"13800000001","status":"启用"}' AS JSON),'seed-local','seed-local'),
+('supplier','supplier-002','1',NULL,1,CAST('{"id":"supplier-002","code":"GYS002","name":"武汉XX物业管理有限公司","tax":"91420100MA4KX0002B","bank":"招商银行","acct":"6225 0210 8888 3108","contact":"李经理","phone":"13800000002","status":"启用"}' AS JSON),'seed-local','seed-local'),
+('supplier','supplier-003','1',NULL,2,CAST('{"id":"supplier-003","code":"GYS003","name":"XX人力资源有限公司","tax":"91420100MA4KX0003C","bank":"工商银行","acct":"6225 0210 8888 3110","contact":"张经理","phone":"13800000003","status":"启用"}' AS JSON),'seed-local','seed-local'),
+('supplier','supplier-004','1',NULL,3,CAST('{"id":"supplier-004","code":"GYS004","name":"YY建设集团","tax":"91420100MA4KX0004D","bank":"建设银行","acct":"6225 0210 8888 3104","contact":"刘经理","phone":"13800000004","status":"启用"}' AS JSON),'seed-local','seed-local'),
+('supplier','supplier-005','1',NULL,4,CAST('{"id":"supplier-005","code":"GYS005","name":"XX文化传媒有限公司","tax":"91420100MA4KX0005E","bank":"中国银行","acct":"6225 0210 8888 3111","contact":"陈经理","phone":"13800000005","status":"停用"}' AS JSON),'seed-local','seed-local')
+ON DUPLICATE KEY UPDATE parent_id=VALUES(parent_id),sort_order=VALUES(sort_order),payload_json=VALUES(payload_json),updated_by=VALUES(updated_by),updated_at=CURRENT_TIMESTAMP(3);
+INSERT INTO feikong_resource(resource_type,resource_id,organization_id,parent_id,sort_order,payload_json,created_by,updated_by) VALUES
+('managed-project','managed-project-001','1',NULL,0,CAST('{"id":"managed-project-001","code":"XM001","name":"武昌店装修项目","dept":"门店工程部","owner":"周文松","start":"2026-03-01","end":"2026-09-30","status":"启用"}' AS JSON),'seed-local','seed-local'),
+('managed-project','managed-project-002','1',NULL,1,CAST('{"id":"managed-project-002","code":"XM002","name":"洪山门店·旗舰店","dept":"门店拓展部","owner":"陈磊","start":"2026-01-01","end":"2026-12-31","status":"启用"}' AS JSON),'seed-local','seed-local'),
+('managed-project','managed-project-003','1',NULL,2,CAST('{"id":"managed-project-003","code":"XM003","name":"汉口门店·江汉路","dept":"门店拓展部","owner":"陈磊","start":"2026-06-01","end":"2026-11-30","status":"启用"}' AS JSON),'seed-local','seed-local'),
+('managed-project','managed-project-004','1',NULL,3,CAST('{"id":"managed-project-004","code":"XM004","name":"东西湖仓储改造","dept":"门店工程部","owner":"周文松","start":"2026-02-01","end":"2026-08-31","status":"停用"}' AS JSON),'seed-local','seed-local'),
+('managed-project','managed-project-005','1',NULL,4,CAST('{"id":"managed-project-005","code":"XM005","name":"工厂直播间改造","dept":"门店工程部","owner":"周文松","start":"2026-04-01","end":"2026-07-31","status":"停用"}' AS JSON),'seed-local','seed-local')
+ON DUPLICATE KEY UPDATE parent_id=VALUES(parent_id),sort_order=VALUES(sort_order),payload_json=VALUES(payload_json),updated_by=VALUES(updated_by),updated_at=CURRENT_TIMESTAMP(3);
+INSERT INTO feikong_resource(resource_type,resource_id,organization_id,parent_id,sort_order,payload_json,created_by,updated_by) VALUES
+('lease','lease-001','1',NULL,0,CAST('{"id":"lease-001","contractNo":"HT-2026-018","storeName":"洪山门店·旗舰店","lessor":"武汉XX物业管理有限公司","address":"武汉市洪山区XX路88号","startDate":"2026-09-01","endDate":"2027-08-31","monthlyRent":7200,"propertyFee":1200,"invoiceMethod":"增值税专用发票","taxRate":"9%","invoiceUnit":"武汉XX物业管理有限公司","expectedInvoiceCount":1,"invoiceReturnStatus":"否","invoicePeriod":"2026-09 ~ 2027-02","invoiceIssuer":"出租方（武汉XX物业）","preapprovalNo":"SX-202611-000152","registrationNo":"QSP-2026-0002","preapprovalSummary":"洪山门店·旗舰店房租审批","accountSetCode":"SET-01","prepaymentDocumentNo":"YF-2026-0007","prepayments":[{"documentNo":"YF-2026-0007","summary":"洪山门店·旗舰店房租预付（50%）","amount":43200,"date":"2026-10-08","invoiceMethod":"增值税专用发票","taxRate":"9%","payeeName":"武汉XX物业管理有限公司","bankAccount":"6225 8810 **** 3668","status":"已付款"}],"paidAmount":43200,"contractStatus":"执行中","department":"发展部","negotiator":"陈磊","departmentManager":"王强","signDate":"2026-08-20","area":88,"deposit":21600,"unitRent":81.82,"rentIncrease":"每年递增5%","paymentMethod":"半年付","meterPower":"380V 40KW","rentNature":"房东直租","rentInvoice":"有","remark":"房东提供普通发票；如需提前退租，需提前一个月通知。","files":["租赁合同.pdf"],"historyContracts":[{"contractNo":"HT-2025-006","startDate":"2025-09-01","endDate":"2026-08-31","area":88,"monthlyRent":6800,"deposit":13600,"unitRent":77.27,"propertyFee":1000,"paymentMethod":"半年付","status":"已结清"}],"daysRemaining":278,"status":"执行中"}' AS JSON),'seed-local','seed-local'),
+('lease','lease-002','1',NULL,1,CAST('{"id":"lease-002","contractNo":"HT-2025-011","storeName":"武昌门店·中南路","lessor":"XX商业地产","address":"武汉市武昌区中南路XX号","startDate":"2025-10-19","endDate":"2026-10-18","monthlyRent":2000,"propertyFee":800,"invoiceMethod":"增值税专用发票","taxRate":"6%","invoiceUnit":"XX商业地产","expectedInvoiceCount":1,"invoiceReturnStatus":"是","invoicePeriod":"2025-10 ~ 2026-03","invoiceIssuer":"出租方（XX商业地产）","preapprovalNo":"SX-202611-000153","registrationNo":"QSP-2026-0003","preapprovalSummary":"武昌中南路门店房租审批","accountSetCode":"SET-01","prepaymentDocumentNo":"YF-2026-0008","prepayments":[{"documentNo":"YF-2026-0008","summary":"武昌中南路门店房租预付","amount":12000,"date":"2025-10-08","invoiceMethod":"增值税专用发票","taxRate":"6%","payeeName":"XX商业地产","bankAccount":"6225 8810 **** 1688","status":"已核销"}],"paidAmount":24000,"contractStatus":"执行中","department":"发展部","negotiator":"周敏","departmentManager":"王强","signDate":"2025-10-08","area":120,"deposit":4000,"unitRent":16.67,"rentIncrease":"不递增","paymentMethod":"季付","meterPower":"220V 20KW","rentNature":"房东直租","rentInvoice":"有","remark":"合同已到期，待决定是否续租。","files":["租赁合同.pdf","增值税专用发票.pdf"],"historyContracts":[{"contractNo":"HT-2024-021","startDate":"2024-10-19","endDate":"2025-10-18","area":120,"monthlyRent":1800,"deposit":3600,"unitRent":15,"propertyFee":700,"paymentMethod":"季付","status":"已结清"}],"daysRemaining":-39,"status":"已到期"}' AS JSON),'seed-local','seed-local'),
+('lease','lease-003','1',NULL,2,CAST('{"id":"lease-003","contractNo":"HT-2025-077","storeName":"光谷门店","lessor":"光谷联合置业","address":"武汉市东湖高新区XX路6号","startDate":"2025-10-01","endDate":"2026-09-30","monthlyRent":5000,"propertyFee":1000,"invoiceMethod":"增值税普通发票","taxRate":"5%","invoiceUnit":"光谷联合置业","expectedInvoiceCount":2,"invoiceReturnStatus":"部分回票","invoicePeriod":"2025-10 ~ 2026-09","invoiceIssuer":"出租方（光谷联合置业）","preapprovalNo":"SX-202611-000154","registrationNo":"QSP-2026-0008","preapprovalSummary":"光谷门店房租审批","accountSetCode":"SET-01","prepaymentDocumentNo":"YF-2026-0009","prepayments":[{"documentNo":"YF-2026-0009","summary":"光谷门店房租预付","amount":30000,"date":"2025-10-01","invoiceMethod":"增值税普通发票","taxRate":"5%","payeeName":"光谷联合置业","bankAccount":"6225 8810 **** 6088","status":"部分核销"}],"paidAmount":60000,"contractStatus":"执行中","department":"发展部","negotiator":"陈磊","departmentManager":"刘芳","signDate":"2025-09-18","area":260,"deposit":10000,"unitRent":19.23,"rentIncrease":"每年递增3%","paymentMethod":"年付","meterPower":"380V 60KW","rentNature":"房东直租","rentInvoice":"有","remark":"年付一次结清。","files":["租赁合同.pdf"],"historyContracts":[{"contractNo":"HT-2024-068","startDate":"2024-10-01","endDate":"2025-09-30","area":260,"monthlyRent":4600,"deposit":9200,"unitRent":17.69,"propertyFee":900,"paymentMethod":"年付","status":"已结清"}],"daysRemaining":-57,"status":"已到期"}' AS JSON),'seed-local','seed-local'),
+('lease','lease-004','1',NULL,3,CAST('{"id":"lease-004","contractNo":"HT-2026-033","storeName":"江汉门店·武广","lessor":"武汉中心百货","address":"武汉市江汉区解放大道XX号","startDate":"2026-03-01","endDate":"2027-02-28","monthlyRent":8000,"propertyFee":1500,"invoiceMethod":"增值税专用发票","taxRate":"9%","invoiceUnit":"武汉中心百货","expectedInvoiceCount":1,"invoiceReturnStatus":"是","invoicePeriod":"2026-03 ~ 2026-08","invoiceIssuer":"出租方（武汉中心百货）","preapprovalNo":"SX-202611-000155","registrationNo":"QSP-2026-0011","preapprovalSummary":"江汉门店·武广房租审批","accountSetCode":"SET-01","prepaymentDocumentNo":"YF-2026-0012","prepayments":[{"documentNo":"YF-2026-0012","summary":"江汉门店·武广房租预付（50%）","amount":44000,"date":"2026-08-25","invoiceMethod":"增值税专用发票","taxRate":"9%","payeeName":"武汉中心百货","bankAccount":"6225 8810 **** 2201","status":"已付款"}],"paidAmount":88000,"contractStatus":"执行中","department":"营运部","negotiator":"李强","departmentManager":"刘芳","signDate":"2026-02-15","area":150,"deposit":16000,"unitRent":53.33,"rentIncrease":"不递增","paymentMethod":"半年付","meterPower":"380V 40KW","rentNature":"房东直租","rentInvoice":"有","remark":"—","files":["租赁合同.pdf","增值税专用发票.pdf"],"historyContracts":[{"contractNo":"HT-2025-012","startDate":"2025-03-01","endDate":"2026-02-28","area":150,"monthlyRent":7200,"deposit":14400,"unitRent":48,"propertyFee":1300,"paymentMethod":"半年付","status":"已结清"}],"daysRemaining":94,"status":"执行中"}' AS JSON),'seed-local','seed-local'),
+('lease','lease-005','1',NULL,4,CAST('{"id":"lease-005","contractNo":"HT-2025-090","storeName":"汉口门店·江汉路","lessor":"江汉路置业","address":"武汉市江汉区江汉路XX号","startDate":"2025-10-05","endDate":"2026-10-04","monthlyRent":4000,"propertyFee":900,"invoiceMethod":"税务代开（我方承担税费）","taxRate":"9%","invoiceUnit":"我方税务代开（江汉路置业）","expectedInvoiceCount":1,"invoiceReturnStatus":"部分回票","invoicePeriod":"2025-10 ~ 2026-03","invoiceIssuer":"我方税务代开（江汉路置业）","preapprovalNo":"SX-202611-000156","registrationNo":"QSP-2026-0013","preapprovalSummary":"汉口门店·江汉路房租审批","accountSetCode":"SET-01","prepaymentDocumentNo":"YF-2026-0013","prepayments":[{"documentNo":"YF-2026-0013","summary":"汉口门店·江汉路房租代开预付（100%）","amount":24000,"date":"2026-06-18","invoiceMethod":"税务代开（我方承担税费）","taxRate":"9%","payeeName":"江汉路置业","bankAccount":"6225 8810 **** 9090","status":"已付款"}],"paidAmount":24000,"contractStatus":"执行中","department":"营运部","negotiator":"李强","departmentManager":"王强","signDate":"2025-09-25","area":200,"deposit":8000,"unitRent":20,"rentIncrease":"不递增","paymentMethod":"半年付","meterPower":"380V 30KW","rentNature":"房东直租","rentInvoice":"我方税务代开","remark":"出租方不开票，由我方税务代开并承担税费。","files":["租赁合同.pdf","完税证明.pdf"],"historyContracts":[{"contractNo":"HT-2024-079","startDate":"2024-10-05","endDate":"2025-10-04","area":200,"monthlyRent":3600,"deposit":7200,"unitRent":18,"propertyFee":800,"paymentMethod":"半年付","status":"已结清"}],"daysRemaining":-53,"status":"已到期"}' AS JSON),'seed-local','seed-local'),
+('lease','lease-006','1',NULL,5,CAST('{"id":"lease-006","contractNo":"HT-2025-099","storeName":"硚口门店","lessor":"硚口商业运营","address":"武汉市硚口区解放大道XX号","startDate":"2025-10-15","endDate":"2026-10-14","monthlyRent":7600,"propertyFee":0,"invoiceMethod":"增值税普通发票","taxRate":"5%","invoiceUnit":"硚口商业运营","expectedInvoiceCount":1,"invoiceReturnStatus":"否","invoicePeriod":"2025-10 ~ 2026-03","invoiceIssuer":"出租方（硚口商业运营）","preapprovalNo":"SX-202611-000157","registrationNo":"QSP-2026-0014","preapprovalSummary":"硚口门店房租审批","accountSetCode":"SET-01","prepaymentDocumentNo":"YF-2026-0014","prepayments":[{"documentNo":"YF-2026-0014","summary":"硚口门店房租预付（50%）","amount":22800,"date":"2026-07-02","invoiceMethod":"增值税普通发票","taxRate":"5%","payeeName":"硚口商业运营","bankAccount":"6225 8810 **** 4411","status":"已付款"}],"paidAmount":45600,"contractStatus":"执行中","department":"发展部","negotiator":"周敏","departmentManager":"刘芳","signDate":"2025-10-09","area":190,"deposit":15200,"unitRent":40,"rentIncrease":"每年递增3%","paymentMethod":"半年付","meterPower":"380V 40KW","rentNature":"房东直租","rentInvoice":"有","remark":"物业费由出租方承担。","files":["租赁合同.pdf"],"historyContracts":[{"contractNo":"HT-2024-088","startDate":"2024-10-15","endDate":"2025-10-14","area":190,"monthlyRent":6900,"deposit":13800,"unitRent":36.32,"propertyFee":0,"paymentMethod":"半年付","status":"已结清"}],"daysRemaining":-43,"status":"已到期"}' AS JSON),'seed-local','seed-local'),
+('lease','lease-007','1',NULL,6,CAST('{"id":"lease-007","contractNo":"HT-2026-021","storeName":"汉阳门店","lessor":"汉阳新城物业","address":"武汉市汉阳区龙阳大道XX号","startDate":"2026-02-10","endDate":"2027-02-09","monthlyRent":9000,"propertyFee":1600,"invoiceMethod":"增值税专用发票","taxRate":"9%","invoiceUnit":"汉阳新城物业","expectedInvoiceCount":2,"invoiceReturnStatus":"是","invoicePeriod":"2026-02 ~ 2027-01","invoiceIssuer":"出租方（汉阳新城物业）","preapprovalNo":"SX-202611-000158","registrationNo":"QSP-2026-0015","preapprovalSummary":"汉阳门店房租审批","accountSetCode":"SET-01","prepaymentDocumentNo":"YF-2026-0015","prepayments":[{"documentNo":"YF-2026-0015","summary":"汉阳门店房租预付（50%）","amount":54000,"date":"2026-08-12","invoiceMethod":"增值税专用发票","taxRate":"9%","payeeName":"汉阳新城物业","bankAccount":"6225 8810 **** 5533","status":"已付款"}],"paidAmount":108000,"contractStatus":"执行中","department":"发展部","negotiator":"陈磊","departmentManager":"王强","signDate":"2026-01-28","area":300,"deposit":18000,"unitRent":30,"rentIncrease":"每年递增5%","paymentMethod":"年付","meterPower":"380V 80KW","rentNature":"房东直租","rentInvoice":"有","remark":"年付一次结清。","files":["租赁合同.pdf","增值税专用发票.pdf"],"historyContracts":[{"contractNo":"HT-2025-030","startDate":"2025-02-10","endDate":"2026-02-09","area":300,"monthlyRent":8200,"deposit":16400,"unitRent":27.33,"propertyFee":1400,"paymentMethod":"年付","status":"已结清"},{"contractNo":"HT-2024-014","startDate":"2024-02-10","endDate":"2025-02-09","area":300,"monthlyRent":7500,"deposit":15000,"unitRent":25,"propertyFee":1200,"paymentMethod":"年付","status":"已结清"}],"daysRemaining":75,"status":"执行中"}' AS JSON),'seed-local','seed-local'),
+('lease','lease-008','1',NULL,7,CAST('{"id":"lease-008","contractNo":"HT-2026-007","storeName":"东西湖门店（仓储）","lessor":"东西湖物流园","address":"武汉市东西湖区吴家山XX号","startDate":"2026-01-01","endDate":"2026-12-31","monthlyRent":6000,"propertyFee":700,"invoiceMethod":"增值税专用发票","taxRate":"6%","invoiceUnit":"东西湖物流园","expectedInvoiceCount":1,"invoiceReturnStatus":"是","invoicePeriod":"2026-01 ~ 2026-06","invoiceIssuer":"出租方（东西湖物流园）","preapprovalNo":"SX-202611-000159","registrationNo":"QSP-2026-0016","preapprovalSummary":"东西湖仓储房租审批","accountSetCode":"SET-01","prepaymentDocumentNo":"YF-2026-0016","prepayments":[{"documentNo":"YF-2026-0016","summary":"东西湖仓储房租预付","amount":36000,"date":"2026-01-01","invoiceMethod":"增值税专用发票","taxRate":"6%","payeeName":"东西湖物流园","bankAccount":"6225 8810 **** 3310","status":"已付款"}],"paidAmount":72000,"contractStatus":"执行中","department":"仓储部","negotiator":"张伟","departmentManager":"刘芳","signDate":"2025-12-20","area":800,"deposit":12000,"unitRent":7.5,"rentIncrease":"不递增","paymentMethod":"半年付","meterPower":"380V 100KW","rentNature":"房东直租","rentInvoice":"有","remark":"仓储租赁首期合同。","files":["租赁合同.pdf"],"historyContracts":[],"daysRemaining":35,"status":"执行中"}' AS JSON),'seed-local','seed-local'),
+('lease','lease-009','1',NULL,8,CAST('{"id":"lease-009","contractNo":"HT-2025-065","storeName":"青山门店","lessor":"青山商场物业","address":"武汉市青山区和平大道XX号","startDate":"2025-09-25","endDate":"2026-09-24","monthlyRent":3000,"propertyFee":0,"invoiceMethod":"增值税普通发票","taxRate":"5%","invoiceUnit":"青山商场物业","expectedInvoiceCount":1,"invoiceReturnStatus":"否","invoicePeriod":"2025-09 ~ 2026-02","invoiceIssuer":"出租方（青山商场物业）","preapprovalNo":"SX-202611-000160","registrationNo":"QSP-2026-0017","preapprovalSummary":"青山门店房租审批","accountSetCode":"SET-01","prepaymentDocumentNo":"YF-2026-0017","prepayments":[{"documentNo":"YF-2026-0017","summary":"青山门店房租预付","amount":18000,"date":"2025-09-25","invoiceMethod":"增值税普通发票","taxRate":"5%","payeeName":"青山商场物业","bankAccount":"6225 8810 **** 7510","status":"已付款"}],"paidAmount":36000,"contractStatus":"执行中","department":"发展部","negotiator":"周敏","departmentManager":"王强","signDate":"2025-09-15","area":180,"deposit":6000,"unitRent":16.67,"rentIncrease":"不递增","paymentMethod":"半年付","meterPower":"380V 30KW","rentNature":"房东直租","rentInvoice":"有","remark":"合同已到期，待决定是否续租。","files":["租赁合同.pdf"],"historyContracts":[{"contractNo":"HT-2024-052","startDate":"2024-09-25","endDate":"2025-09-24","area":180,"monthlyRent":2800,"deposit":5600,"unitRent":15.56,"propertyFee":0,"paymentMethod":"半年付","status":"已结清"}],"daysRemaining":-63,"status":"已到期"}' AS JSON),'seed-local','seed-local'),
+('lease','lease-010','1',NULL,9,CAST('{"id":"lease-010","contractNo":"HT-2025-122","storeName":"南湖门店","lessor":"武汉南湖商业运营有限公司","address":"武汉市洪山区南湖大道XX号","startDate":"2025-12-16","endDate":"2026-12-15","monthlyRent":5200,"propertyFee":700,"invoiceMethod":"增值税专用发票","taxRate":"9%","invoiceUnit":"武汉南湖商业运营有限公司","expectedInvoiceCount":2,"invoiceReturnStatus":"部分回票","invoicePeriod":"2025-12 ~ 2026-10","invoiceIssuer":"出租方（武汉南湖商业运营）","preapprovalNo":"SX-202611-000161","registrationNo":"QSP-2026-0019","preapprovalSummary":"南湖门店房租审批","accountSetCode":"SET-01","prepaymentDocumentNo":"YF-2026-0018","prepayments":[{"documentNo":"YF-2026-0018","summary":"南湖门店房租预付","amount":31200,"date":"2025-12-16","invoiceMethod":"增值税专用发票","taxRate":"9%","payeeName":"武汉南湖商业运营有限公司","bankAccount":"6225 8810 **** 6418","status":"部分核销"}],"paidAmount":31200,"contractStatus":"执行中","department":"营运部","negotiator":"李强","departmentManager":"刘芳","signDate":"2025-12-05","area":210,"deposit":10400,"unitRent":24.76,"rentIncrease":"每年递增3%","paymentMethod":"半年付","meterPower":"380V 40KW","rentNature":"转租","rentInvoice":"有","remark":"预计续租前完成本期回票。","files":["租赁合同.pdf"],"historyContracts":[],"daysRemaining":19,"status":"30天内到期"}' AS JSON),'seed-local','seed-local'),
+('lease','lease-011','1',NULL,10,CAST('{"id":"lease-011","contractNo":"HT-2025-129","storeName":"循礼门门店","lessor":"武汉新世界物业有限公司","address":"武汉市江岸区京汉大道XX号","startDate":"2025-12-01","endDate":"2026-11-30","monthlyRent":4500,"propertyFee":600,"invoiceMethod":"增值税普通发票","taxRate":"6%","invoiceUnit":"武汉新世界物业有限公司","expectedInvoiceCount":1,"invoiceReturnStatus":"否","invoicePeriod":"2025-12 ~ 2026-05","invoiceIssuer":"出租方（武汉新世界物业）","preapprovalNo":"SX-202611-000162","registrationNo":"QSP-2026-0020","preapprovalSummary":"循礼门门店房租审批","accountSetCode":"SET-01","prepaymentDocumentNo":"YF-2026-0019","prepayments":[{"documentNo":"YF-2026-0019","summary":"循礼门门店房租预付","amount":27000,"date":"2025-12-01","invoiceMethod":"增值税普通发票","taxRate":"6%","payeeName":"武汉新世界物业有限公司","bankAccount":"6225 8810 **** 4622","status":"已付款"}],"paidAmount":27000,"contractStatus":"执行中","department":"营运部","negotiator":"周敏","departmentManager":"王强","signDate":"2025-11-20","area":160,"deposit":9000,"unitRent":28.13,"rentIncrease":"不递增","paymentMethod":"半年付","meterPower":"380V 40KW","rentNature":"房东直租","rentInvoice":"有","remark":"合同即将到期，请及时确认续租计划。","files":["租赁合同.pdf"],"historyContracts":[],"daysRemaining":4,"status":"7天内到期"}' AS JSON),'seed-local','seed-local'),
+('lease','lease-012','1',NULL,11,CAST('{"id":"lease-012","contractNo":"HT-2024-055","storeName":"洪山门店·街道口","lessor":"街道口商业管理","address":"武汉市洪山区珞喻路XX号","startDate":"2024-10-01","endDate":"2026-09-30","monthlyRent":4000,"propertyFee":1200,"invoiceMethod":"增值税专用发票","taxRate":"9%","invoiceUnit":"街道口商业管理","expectedInvoiceCount":3,"invoiceReturnStatus":"是","invoicePeriod":"2024-10 ~ 2026-09","invoiceIssuer":"出租方（街道口商业管理）","preapprovalNo":"SX-202611-000163","registrationNo":"QSP-2026-0018","preapprovalSummary":"洪山门店·街道口房租审批","accountSetCode":"SET-01","prepaymentDocumentNo":"YF-2026-0020","prepayments":[{"documentNo":"YF-2026-0020","summary":"洪山门店·街道口房租预付","amount":48000,"date":"2024-10-01","invoiceMethod":"增值税专用发票","taxRate":"9%","payeeName":"街道口商业管理","bankAccount":"6225 8810 **** 8200","status":"已核销"}],"paidAmount":96000,"contractStatus":"已结清","department":"发展部","negotiator":"陈磊","departmentManager":"王强","signDate":"2024-09-20","area":160,"deposit":8000,"unitRent":25,"rentIncrease":"每年递增5%","paymentMethod":"半年付","meterPower":"380V 40KW","rentNature":"房东直租","rentInvoice":"有","remark":"两年期合同，已结清退出。","files":["租赁合同.pdf","增值税专用发票.pdf","结算单.pdf"],"historyContracts":[{"contractNo":"HT-2023-041","startDate":"2023-10-01","endDate":"2024-09-30","area":160,"monthlyRent":3600,"deposit":7200,"unitRent":22.5,"propertyFee":1000,"paymentMethod":"半年付","status":"已结清"},{"contractNo":"HT-2022-033","startDate":"2022-10-01","endDate":"2023-09-30","area":160,"monthlyRent":3200,"deposit":6400,"unitRent":20,"propertyFee":900,"paymentMethod":"半年付","status":"已结清"}],"daysRemaining":-57,"status":"已结清"}' AS JSON),'seed-local','seed-local'),
+('lease','lease-013','1',NULL,12,CAST('{"id":"lease-013","contractNo":"HT-2025-138","storeName":"硚口门店·宝丰路","lessor":"武汉硚口商业管理有限公司","address":"武汉市硚口区宝丰一路XX号","startDate":"2025-12-12","endDate":"2026-12-11","monthlyRent":6800,"propertyFee":900,"invoiceMethod":"增值税专用发票","taxRate":"9%","invoiceUnit":"武汉硚口商业管理有限公司","expectedInvoiceCount":1,"invoiceReturnStatus":"部分回票","invoicePeriod":"2025-12 ~ 2026-10","invoiceIssuer":"出租方（武汉硚口商业管理）","preapprovalNo":"SX-202611-000164","registrationNo":"QSP-2026-0021","preapprovalSummary":"硚口门店·宝丰路租赁审批","accountSetCode":"SET-01","prepaymentDocumentNo":"YF-2026-0021","prepayments":[{"documentNo":"YF-2026-0021","summary":"硚口门店·宝丰路房租预付","amount":40800,"date":"2025-12-12","invoiceMethod":"增值税专用发票","taxRate":"9%","payeeName":"武汉硚口商业管理有限公司","bankAccount":"6225 8810 **** 6138","status":"部分核销"}],"paidAmount":40800,"contractStatus":"执行中","department":"营运部","negotiator":"陈磊","departmentManager":"王强","signDate":"2025-12-02","area":210,"deposit":13600,"unitRent":32.38,"rentIncrease":"不递增","paymentMethod":"半年付","meterPower":"380V 40KW","rentNature":"房东直租","rentInvoice":"有","remark":"合同即将到期，需确认续租安排。","files":["租赁合同.pdf"],"historyContracts":[],"daysRemaining":15,"status":"30天内到期"}' AS JSON),'seed-local','seed-local'),
+('lease','lease-014','1',NULL,13,CAST('{"id":"lease-014","contractNo":"HT-2025-141","storeName":"光谷门店·关山大道","lessor":"光谷新城商业运营","address":"武汉市东湖高新区关山大道XX号","startDate":"2025-11-28","endDate":"2026-11-27","monthlyRent":5600,"propertyFee":800,"invoiceMethod":"增值税普通发票","taxRate":"5%","invoiceUnit":"光谷新城商业运营","expectedInvoiceCount":2,"invoiceReturnStatus":"否","invoicePeriod":"2025-11 ~ 2026-05","invoiceIssuer":"出租方（光谷新城商业运营）","preapprovalNo":"SX-202611-000165","registrationNo":"QSP-2026-0022","preapprovalSummary":"光谷门店·关山大道租赁审批","accountSetCode":"SET-01","prepaymentDocumentNo":"YF-2026-0022","prepayments":[{"documentNo":"YF-2026-0022","summary":"光谷门店·关山大道房租预付","amount":33600,"date":"2025-11-28","invoiceMethod":"增值税普通发票","taxRate":"5%","payeeName":"光谷新城商业运营","bankAccount":"6225 8810 **** 7822","status":"已付款"}],"paidAmount":33600,"contractStatus":"执行中","department":"发展部","negotiator":"周敏","departmentManager":"刘芳","signDate":"2025-11-18","area":175,"deposit":11200,"unitRent":32,"rentIncrease":"每年递增3%","paymentMethod":"半年付","meterPower":"380V 30KW","rentNature":"房东直租","rentInvoice":"有","remark":"临近合同期满，请及时确认续租安排。","files":["租赁合同.pdf"],"historyContracts":[],"daysRemaining":1,"status":"7天内到期"}' AS JSON),'seed-local','seed-local')
+ON DUPLICATE KEY UPDATE parent_id=VALUES(parent_id),sort_order=VALUES(sort_order),payload_json=VALUES(payload_json),updated_by=VALUES(updated_by),updated_at=CURRENT_TIMESTAMP(3);
+INSERT INTO feikong_preapproval_doc(document_id,organization_id,document_no,form_id,business_type_id,form_version_id,document_type_name,summary,status,account_set_code,applicant_id,applicant_name,department,total_amount,form_data) VALUES
+('seed-pre-SX-202611-000152','1','SX-202611-000152','rent-preapproval','rent-preapproval',1,'租房事项审批','洪山门店·旗舰店房租审批','EFFECTIVE','SET-01','demo.applicant','演示申请人','发展部',86400,CAST('{"summary":"洪山门店·旗舰店房租审批","projectName":"洪山门店·旗舰店","projectType":"房屋租赁","projectCode":"HT-2026-018","amount":86400,"estimate":86400,"taxRate":"9%","invoiceType":"增值税专用发票","rentAddress":"武汉市洪山区XX路88号","contractNo":"HT-2026-018"}' AS JSON)),
+('seed-pre-SX-202611-000153','1','SX-202611-000153','rent-preapproval','rent-preapproval',1,'租房事项审批','武昌中南路门店房租审批','EFFECTIVE','SET-01','demo.applicant','演示申请人','发展部',24000,CAST('{"summary":"武昌中南路门店房租审批","projectName":"武昌门店·中南路","projectType":"房屋租赁","projectCode":"HT-2025-011","amount":24000,"estimate":24000,"taxRate":"6%","invoiceType":"增值税专用发票","rentAddress":"武汉市武昌区中南路XX号","contractNo":"HT-2025-011"}' AS JSON)),
+('seed-pre-SX-202611-000154','1','SX-202611-000154','rent-preapproval','rent-preapproval',1,'租房事项审批','光谷门店房租审批','EFFECTIVE','SET-01','demo.applicant','演示申请人','发展部',60000,CAST('{"summary":"光谷门店房租审批","projectName":"光谷门店","projectType":"房屋租赁","projectCode":"HT-2025-077","amount":60000,"estimate":60000,"taxRate":"5%","invoiceType":"增值税普通发票","rentAddress":"武汉市东湖高新区XX路6号","contractNo":"HT-2025-077"}' AS JSON)),
+('seed-pre-SX-202611-000155','1','SX-202611-000155','rent-preapproval','rent-preapproval',1,'租房事项审批','江汉门店·武广房租审批','EFFECTIVE','SET-01','demo.applicant','演示申请人','营运部',96000,CAST('{"summary":"江汉门店·武广房租审批","projectName":"江汉门店·武广","projectType":"房屋租赁","projectCode":"HT-2026-033","amount":96000,"estimate":96000,"taxRate":"9%","invoiceType":"增值税专用发票","rentAddress":"武汉市江汉区解放大道XX号","contractNo":"HT-2026-033"}' AS JSON)),
+('seed-pre-SX-202611-000156','1','SX-202611-000156','rent-preapproval','rent-preapproval',1,'租房事项审批','汉口门店·江汉路房租审批','EFFECTIVE','SET-01','demo.applicant','演示申请人','营运部',48000,CAST('{"summary":"汉口门店·江汉路房租审批","projectName":"汉口门店·江汉路","projectType":"房屋租赁","projectCode":"HT-2025-090","amount":48000,"estimate":48000,"taxRate":"9%","invoiceType":"税务代开（我方承担税费）","rentAddress":"武汉市江汉区江汉路XX号","contractNo":"HT-2025-090"}' AS JSON)),
+('seed-pre-SX-202611-000157','1','SX-202611-000157','rent-preapproval','rent-preapproval',1,'租房事项审批','硚口门店房租审批','EFFECTIVE','SET-01','demo.applicant','演示申请人','发展部',91200,CAST('{"summary":"硚口门店房租审批","projectName":"硚口门店","projectType":"房屋租赁","projectCode":"HT-2025-099","amount":91200,"estimate":91200,"taxRate":"5%","invoiceType":"增值税普通发票","rentAddress":"武汉市硚口区解放大道XX号","contractNo":"HT-2025-099"}' AS JSON)),
+('seed-pre-SX-202611-000158','1','SX-202611-000158','rent-preapproval','rent-preapproval',1,'租房事项审批','汉阳门店房租审批','EFFECTIVE','SET-01','demo.applicant','演示申请人','发展部',108000,CAST('{"summary":"汉阳门店房租审批","projectName":"汉阳门店","projectType":"房屋租赁","projectCode":"HT-2026-021","amount":108000,"estimate":108000,"taxRate":"9%","invoiceType":"增值税专用发票","rentAddress":"武汉市汉阳区龙阳大道XX号","contractNo":"HT-2026-021"}' AS JSON)),
+('seed-pre-SX-202611-000159','1','SX-202611-000159','rent-preapproval','rent-preapproval',1,'租房事项审批','东西湖仓储房租审批','EFFECTIVE','SET-01','demo.applicant','演示申请人','仓储部',72000,CAST('{"summary":"东西湖仓储房租审批","projectName":"东西湖门店（仓储）","projectType":"房屋租赁","projectCode":"HT-2026-007","amount":72000,"estimate":72000,"taxRate":"6%","invoiceType":"增值税专用发票","rentAddress":"武汉市东西湖区吴家山XX号","contractNo":"HT-2026-007"}' AS JSON)),
+('seed-pre-SX-202611-000160','1','SX-202611-000160','rent-preapproval','rent-preapproval',1,'租房事项审批','青山门店房租审批','EFFECTIVE','SET-01','demo.applicant','演示申请人','发展部',36000,CAST('{"summary":"青山门店房租审批","projectName":"青山门店","projectType":"房屋租赁","projectCode":"HT-2025-065","amount":36000,"estimate":36000,"taxRate":"5%","invoiceType":"增值税普通发票","rentAddress":"武汉市青山区和平大道XX号","contractNo":"HT-2025-065"}' AS JSON)),
+('seed-pre-SX-202611-000161','1','SX-202611-000161','rent-preapproval','rent-preapproval',1,'租房事项审批','南湖门店房租审批','EFFECTIVE','SET-01','demo.applicant','演示申请人','营运部',62400,CAST('{"summary":"南湖门店房租审批","projectName":"南湖门店","projectType":"房屋租赁","projectCode":"HT-2025-122","amount":62400,"estimate":62400,"taxRate":"9%","invoiceType":"增值税专用发票","rentAddress":"武汉市洪山区南湖大道XX号","contractNo":"HT-2025-122"}' AS JSON)),
+('seed-pre-SX-202611-000162','1','SX-202611-000162','rent-preapproval','rent-preapproval',1,'租房事项审批','循礼门门店房租审批','EFFECTIVE','SET-01','demo.applicant','演示申请人','营运部',54000,CAST('{"summary":"循礼门门店房租审批","projectName":"循礼门门店","projectType":"房屋租赁","projectCode":"HT-2025-129","amount":54000,"estimate":54000,"taxRate":"6%","invoiceType":"增值税普通发票","rentAddress":"武汉市江岸区京汉大道XX号","contractNo":"HT-2025-129"}' AS JSON)),
+('seed-pre-SX-202611-000163','1','SX-202611-000163','rent-preapproval','rent-preapproval',1,'租房事项审批','洪山门店·街道口房租审批','EFFECTIVE','SET-01','demo.applicant','演示申请人','发展部',48000,CAST('{"summary":"洪山门店·街道口房租审批","projectName":"洪山门店·街道口","projectType":"房屋租赁","projectCode":"HT-2024-055","amount":48000,"estimate":48000,"taxRate":"9%","invoiceType":"增值税专用发票","rentAddress":"武汉市洪山区珞喻路XX号","contractNo":"HT-2024-055"}' AS JSON)),
+('seed-pre-SX-202611-000164','1','SX-202611-000164','rent-preapproval','rent-preapproval',1,'租房事项审批','硚口门店·宝丰路租赁审批','EFFECTIVE','SET-01','demo.applicant','演示申请人','营运部',81600,CAST('{"summary":"硚口门店·宝丰路租赁审批","projectName":"硚口门店·宝丰路","projectType":"房屋租赁","projectCode":"HT-2025-138","amount":81600,"estimate":81600,"taxRate":"9%","invoiceType":"增值税专用发票","rentAddress":"武汉市硚口区宝丰一路XX号","contractNo":"HT-2025-138"}' AS JSON)),
+('seed-pre-SX-202611-000165','1','SX-202611-000165','rent-preapproval','rent-preapproval',1,'租房事项审批','光谷门店·关山大道租赁审批','EFFECTIVE','SET-01','demo.applicant','演示申请人','发展部',67200,CAST('{"summary":"光谷门店·关山大道租赁审批","projectName":"光谷门店·关山大道","projectType":"房屋租赁","projectCode":"HT-2025-141","amount":67200,"estimate":67200,"taxRate":"5%","invoiceType":"增值税普通发票","rentAddress":"武汉市东湖高新区关山大道XX号","contractNo":"HT-2025-141"}' AS JSON))
+ON DUPLICATE KEY UPDATE form_id=VALUES(form_id),business_type_id=VALUES(business_type_id),form_version_id=VALUES(form_version_id),document_type_name=VALUES(document_type_name),summary=VALUES(summary),status=VALUES(status),account_set_code=VALUES(account_set_code),applicant_id=VALUES(applicant_id),applicant_name=VALUES(applicant_name),department=VALUES(department),total_amount=VALUES(total_amount),form_data=VALUES(form_data),deleted=0,updated_at=CURRENT_TIMESTAMP(3);
+INSERT INTO feikong_advance_doc(document_id,organization_id,document_no,form_id,business_type_id,form_version_id,document_type_name,summary,status,account_set_code,applicant_id,applicant_name,department,total_amount,form_data) VALUES
+('seed-advance-YF-2026-0007','1','YF-2026-0007','rent-advance','rent-advance',1,'租金预付款申请单','洪山门店·旗舰店房租预付（50%）','APPROVED','SET-01','demo.applicant','演示申请人','发展部',43200,CAST('{"summary":"洪山门店·旗舰店房租预付（50%）","businessTypeName":"租金预付款申请单","sourcePreapprovalId":"SX-202611-000152","amount":43200,"payeeUnit":"武汉XX物业管理有限公司","bankAccount":"6225 8810 **** 3668","expectedPaymentDate":"2026-10-08"}' AS JSON)),
+('seed-advance-YF-2026-0008','1','YF-2026-0008','rent-advance','rent-advance',1,'租金预付款申请单','武昌中南路门店房租预付','APPROVED','SET-01','demo.applicant','演示申请人','发展部',12000,CAST('{"summary":"武昌中南路门店房租预付","businessTypeName":"租金预付款申请单","sourcePreapprovalId":"SX-202611-000153","amount":12000,"payeeUnit":"XX商业地产","bankAccount":"6225 8810 **** 1688","expectedPaymentDate":"2025-10-08"}' AS JSON)),
+('seed-advance-YF-2026-0009','1','YF-2026-0009','rent-advance','rent-advance',1,'租金预付款申请单','光谷门店房租预付','APPROVED','SET-01','demo.applicant','演示申请人','发展部',30000,CAST('{"summary":"光谷门店房租预付","businessTypeName":"租金预付款申请单","sourcePreapprovalId":"SX-202611-000154","amount":30000,"payeeUnit":"光谷联合置业","bankAccount":"6225 8810 **** 6088","expectedPaymentDate":"2025-10-01"}' AS JSON)),
+('seed-advance-YF-2026-0012','1','YF-2026-0012','rent-advance','rent-advance',1,'租金预付款申请单','江汉门店·武广房租预付（50%）','APPROVED','SET-01','demo.applicant','演示申请人','营运部',44000,CAST('{"summary":"江汉门店·武广房租预付（50%）","businessTypeName":"租金预付款申请单","sourcePreapprovalId":"SX-202611-000155","amount":44000,"payeeUnit":"武汉中心百货","bankAccount":"6225 8810 **** 2201","expectedPaymentDate":"2026-08-25"}' AS JSON)),
+('seed-advance-YF-2026-0013','1','YF-2026-0013','rent-advance','rent-advance',1,'租金预付款申请单','汉口门店·江汉路房租代开预付（100%）','APPROVED','SET-01','demo.applicant','演示申请人','营运部',24000,CAST('{"summary":"汉口门店·江汉路房租代开预付（100%）","businessTypeName":"租金预付款申请单","sourcePreapprovalId":"SX-202611-000156","amount":24000,"payeeUnit":"江汉路置业","bankAccount":"6225 8810 **** 9090","expectedPaymentDate":"2026-06-18"}' AS JSON)),
+('seed-advance-YF-2026-0014','1','YF-2026-0014','rent-advance','rent-advance',1,'租金预付款申请单','硚口门店房租预付（50%）','APPROVED','SET-01','demo.applicant','演示申请人','发展部',22800,CAST('{"summary":"硚口门店房租预付（50%）","businessTypeName":"租金预付款申请单","sourcePreapprovalId":"SX-202611-000157","amount":22800,"payeeUnit":"硚口商业运营","bankAccount":"6225 8810 **** 4411","expectedPaymentDate":"2026-07-02"}' AS JSON)),
+('seed-advance-YF-2026-0015','1','YF-2026-0015','rent-advance','rent-advance',1,'租金预付款申请单','汉阳门店房租预付（50%）','APPROVED','SET-01','demo.applicant','演示申请人','发展部',54000,CAST('{"summary":"汉阳门店房租预付（50%）","businessTypeName":"租金预付款申请单","sourcePreapprovalId":"SX-202611-000158","amount":54000,"payeeUnit":"汉阳新城物业","bankAccount":"6225 8810 **** 5533","expectedPaymentDate":"2026-08-12"}' AS JSON)),
+('seed-advance-YF-2026-0016','1','YF-2026-0016','rent-advance','rent-advance',1,'租金预付款申请单','东西湖仓储房租预付','APPROVED','SET-01','demo.applicant','演示申请人','仓储部',36000,CAST('{"summary":"东西湖仓储房租预付","businessTypeName":"租金预付款申请单","sourcePreapprovalId":"SX-202611-000159","amount":36000,"payeeUnit":"东西湖物流园","bankAccount":"6225 8810 **** 3310","expectedPaymentDate":"2026-01-01"}' AS JSON)),
+('seed-advance-YF-2026-0017','1','YF-2026-0017','rent-advance','rent-advance',1,'租金预付款申请单','青山门店房租预付','APPROVED','SET-01','demo.applicant','演示申请人','发展部',18000,CAST('{"summary":"青山门店房租预付","businessTypeName":"租金预付款申请单","sourcePreapprovalId":"SX-202611-000160","amount":18000,"payeeUnit":"青山商场物业","bankAccount":"6225 8810 **** 7510","expectedPaymentDate":"2025-09-25"}' AS JSON)),
+('seed-advance-YF-2026-0018','1','YF-2026-0018','rent-advance','rent-advance',1,'租金预付款申请单','南湖门店房租预付','APPROVED','SET-01','demo.applicant','演示申请人','营运部',31200,CAST('{"summary":"南湖门店房租预付","businessTypeName":"租金预付款申请单","sourcePreapprovalId":"SX-202611-000161","amount":31200,"payeeUnit":"武汉南湖商业运营有限公司","bankAccount":"6225 8810 **** 6418","expectedPaymentDate":"2025-12-16"}' AS JSON)),
+('seed-advance-YF-2026-0019','1','YF-2026-0019','rent-advance','rent-advance',1,'租金预付款申请单','循礼门门店房租预付','APPROVED','SET-01','demo.applicant','演示申请人','营运部',27000,CAST('{"summary":"循礼门门店房租预付","businessTypeName":"租金预付款申请单","sourcePreapprovalId":"SX-202611-000162","amount":27000,"payeeUnit":"武汉新世界物业有限公司","bankAccount":"6225 8810 **** 4622","expectedPaymentDate":"2025-12-01"}' AS JSON)),
+('seed-advance-YF-2026-0020','1','YF-2026-0020','rent-advance','rent-advance',1,'租金预付款申请单','洪山门店·街道口房租预付','APPROVED','SET-01','demo.applicant','演示申请人','发展部',48000,CAST('{"summary":"洪山门店·街道口房租预付","businessTypeName":"租金预付款申请单","sourcePreapprovalId":"SX-202611-000163","amount":48000,"payeeUnit":"街道口商业管理","bankAccount":"6225 8810 **** 8200","expectedPaymentDate":"2024-10-01"}' AS JSON)),
+('seed-advance-YF-2026-0021','1','YF-2026-0021','rent-advance','rent-advance',1,'租金预付款申请单','硚口门店·宝丰路房租预付','APPROVED','SET-01','demo.applicant','演示申请人','营运部',40800,CAST('{"summary":"硚口门店·宝丰路房租预付","businessTypeName":"租金预付款申请单","sourcePreapprovalId":"SX-202611-000164","amount":40800,"payeeUnit":"武汉硚口商业管理有限公司","bankAccount":"6225 8810 **** 6138","expectedPaymentDate":"2025-12-12"}' AS JSON)),
+('seed-advance-YF-2026-0022','1','YF-2026-0022','rent-advance','rent-advance',1,'租金预付款申请单','光谷门店·关山大道房租预付','APPROVED','SET-01','demo.applicant','演示申请人','发展部',33600,CAST('{"summary":"光谷门店·关山大道房租预付","businessTypeName":"租金预付款申请单","sourcePreapprovalId":"SX-202611-000165","amount":33600,"payeeUnit":"光谷新城商业运营","bankAccount":"6225 8810 **** 7822","expectedPaymentDate":"2025-11-28"}' AS JSON))
+ON DUPLICATE KEY UPDATE form_id=VALUES(form_id),business_type_id=VALUES(business_type_id),form_version_id=VALUES(form_version_id),document_type_name=VALUES(document_type_name),summary=VALUES(summary),status=VALUES(status),account_set_code=VALUES(account_set_code),applicant_id=VALUES(applicant_id),applicant_name=VALUES(applicant_name),department=VALUES(department),total_amount=VALUES(total_amount),form_data=VALUES(form_data),deleted=0,updated_at=CURRENT_TIMESTAMP(3);
+-- 按前端现有演示单据、审批与凭证数据生成的本地数据库测试记录
+-- 重新执行本段会重置这些 seed-* / demo-* 测试记录；不会改写配置中心默认配置
+DELETE FROM feikong_approval_cc WHERE organization_id='1' AND document_id IN ('demo-pre-008','demo-bx-126','demo-bx-124','demo-advance-021','demo-loan-013','demo-approval-128','demo-approval-131','demo-approval-042','demo-approval-112','demo-approval-119','seed-voucher-001','seed-voucher-036');
+DELETE FROM feikong_approval_log WHERE organization_id='1' AND document_id IN ('demo-pre-008','demo-bx-126','demo-bx-124','demo-advance-021','demo-loan-013','demo-approval-128','demo-approval-131','demo-approval-042','demo-approval-112','demo-approval-119','seed-voucher-001','seed-voucher-036');
+DELETE FROM feikong_approval_task WHERE organization_id='1' AND document_id IN ('demo-pre-008','demo-bx-126','demo-bx-124','demo-advance-021','demo-loan-013','demo-approval-128','demo-approval-131','demo-approval-042','demo-approval-112','demo-approval-119','seed-voucher-001','seed-voucher-036');
+DELETE FROM feikong_approval_instance WHERE organization_id='1' AND document_id IN ('demo-pre-008','demo-bx-126','demo-bx-124','demo-advance-021','demo-loan-013','demo-approval-128','demo-approval-131','demo-approval-042','demo-approval-112','demo-approval-119','seed-voucher-001','seed-voucher-036');
+DELETE FROM feikong_invoice_claim WHERE organization_id='1' AND document_id IN ('demo-pre-008','demo-bx-126','demo-bx-124','demo-advance-021','demo-loan-013','demo-approval-128','demo-approval-131','demo-approval-042','demo-approval-112','demo-approval-119','seed-voucher-001','seed-voucher-036');
+DELETE FROM feikong_voucher WHERE organization_id='1' AND document_id IN ('demo-pre-008','demo-bx-126','demo-bx-124','demo-advance-021','demo-loan-013','demo-approval-128','demo-approval-131','demo-approval-042','demo-approval-112','demo-approval-119','seed-voucher-001','seed-voucher-036');
+INSERT INTO feikong_reimbursement_doc(document_id,organization_id,document_no,form_id,business_type_id,form_version_id,document_type_name,summary,status,account_set_code,applicant_id,applicant_name,department,total_amount,form_data,created_at,updated_at,submitted_at) VALUES
+('demo-bx-126','1','BX-202611-000126','repair','repair',1,'修理费报销单','生活馆门店设备维修','DRAFT','SET-01','demo.applicant','王静','生活馆店(001店)',5680.00,CAST('{"summary":"生活馆门店设备维修","businessTypeName":"修理费报销单","amount":5680,"department":"生活馆店(001店)","description":"冷柜维修及配件更换","payeeName":"王静","payeeUnit":"武汉设备维修有限公司","bankName":"招商银行","bankAccount":"62258810****3668","paymentDetails":[{"payeeUnit":"武汉设备维修有限公司","bankAccount":"62258810****3668","amount":5680}],"expenseItems":[{"feeType":"维修费","invoiceNo":"INV-2026-6128","occurredAt":"2026-11-20","taxRate":"6%","amount":5680,"taxAmount":321.51,"netAmount":5358.49,"quantity":1,"memo":"冷柜维修"}]}' AS JSON),'2026-11-22 16:18:00','2026-11-22 16:18:00',NULL),
+('demo-bx-124','1','BX-202611-000124','travel','travel',1,'差旅费报销单','武汉至上海客户拜访差旅费','PENDING_APPROVAL','SET-01','demo.applicant','陈琳','行政综合部（食品）',3260.50,CAST('{"summary":"武汉至上海客户拜访差旅费","businessTypeName":"差旅费报销单","amount":3260.5,"department":"行政综合部（食品）","payeeUnit":"上海交通服务有限公司","bankAccount":"622202******8061","paymentDetails":[{"payeeUnit":"上海交通服务有限公司","bankAccount":"622202******8061","amount":3260.5}],"expenseItems":[{"feeType":"差旅费","invoiceNo":"INV-2026-6076","occurredAt":"2026-11-19","taxRate":"6%","amount":3260.5,"taxAmount":184.56,"netAmount":3075.94,"quantity":1,"memo":"交通及住宿"}]}' AS JSON),'2026-11-21 10:42:00','2026-11-21 10:42:00',NULL),
+('demo-approval-128','1','BX-202611-000128','water','water',1,'通用报销单','武昌店9月水电费','PENDING_APPROVAL','SET-01','demo.applicant','王静','营运部 · 门店运营',12800.00,CAST('{"summary":"武昌店9月水电费","businessTypeName":"通用报销单","amount":12800,"department":"营运部 · 门店运营","projectCode":"QSP-2026-0001","expenseItems":[{"feeType":"水电费","memo":"2026年9月门店水电费","occurredAt":"2026-09-01 ~ 2026-09-30","amount":12800,"taxAmount":1056.88,"netAmount":11743.12,"quantity":1,"invoiceNo":"0266","taxRate":"9%"}]}' AS JSON),'2026-11-16 09:14:00','2026-11-16 09:14:00','2026-11-16 09:14:00'),
+('demo-approval-131','1','BX-202611-000131','engineering-settlement','engineering-settlement',1,'工程决算报销单','武昌店装修工程决算','PENDING_APPROVAL','SET-01','demo.applicant','周文松','门店工程部',226000.00,CAST('{"summary":"武昌店装修工程决算","businessTypeName":"工程决算报销单","amount":226000,"department":"门店工程部","sourcePreapprovalId":"QSP-2026-0001","sourceAdvanceDocumentNo":"YF-2026-0006","offsetAmount":120000,"expenseItems":[{"feeType":"工程决算","memo":"装修工程决算","occurredAt":"2026-05-01 ~ 2026-08-30","amount":226000,"taxAmount":18660.55,"netAmount":207339.45,"quantity":1,"invoiceNo":"0312","taxRate":"9%"}]}' AS JSON),'2026-11-15 10:20:00','2026-11-15 10:20:00','2026-11-15 10:20:00'),
+('demo-approval-112','1','BX-202611-000112','general-reimbursement','general-reimbursement',1,'通用报销单','门店虫害消杀','APPROVED','SET-01','demo.applicant','王静','营运部 · 门店运营',800.00,CAST('{"summary":"门店虫害消杀","businessTypeName":"通用报销单","amount":800,"department":"营运部 · 门店运营","expenseItems":[{"feeType":"卫生费","memo":"门店虫害消杀","occurredAt":"2026-11-01 ~ 2026-11-10","amount":800,"taxAmount":0,"netAmount":800,"quantity":1,"invoiceNo":"0091","taxRate":"0%"}]}' AS JSON),'2026-11-13 11:20:00','2026-11-13 11:20:00','2026-11-13 09:00:00'),
+('demo-approval-119','1','BX-202611-000119','rent-invoice','rent-invoice',1,'租金、物业发票回收单','洪山门店9月房租回票','APPROVED','SET-01','demo.applicant','陈磊','发展部',43200.00,CAST('{"summary":"洪山门店9月房租回票","businessTypeName":"租金、物业发票回收单","amount":43200,"department":"发展部","sourcePreapprovalId":"QSP-2026-0002","sourceAdvanceDocumentNo":"YF-2026-0007","expenseItems":[{"feeType":"房租","memo":"洪山门店9月房租回票","occurredAt":"2026-09-01 ~ 2026-09-30","amount":43200,"taxAmount":3566.97,"netAmount":39633.03,"quantity":1,"invoiceNo":"0188","taxRate":"9%"}]}' AS JSON),'2026-11-14 09:02:00','2026-11-14 09:02:00','2026-11-13 15:20:00'),
+('seed-voucher-001','1','BX-202611-000108','generic-reimbursement','generic-reimbursement',1,'通用报销单','办公用品报销','APPROVED','SET-01','demo.applicant','王静','门店拓展部',860.00,CAST('{"summary":"办公用品报销","businessTypeName":"通用报销单","amount":860,"department":"门店拓展部"}' AS JSON),'2026-11-12 08:11:39','2026-11-12 08:11:39','2026-11-12 08:11:39')
+ON DUPLICATE KEY UPDATE document_no=VALUES(document_no),form_id=VALUES(form_id),business_type_id=VALUES(business_type_id),form_version_id=VALUES(form_version_id),document_type_name=VALUES(document_type_name),summary=VALUES(summary),status=VALUES(status),account_set_code=VALUES(account_set_code),applicant_id=VALUES(applicant_id),applicant_name=VALUES(applicant_name),department=VALUES(department),total_amount=VALUES(total_amount),form_data=VALUES(form_data),created_at=VALUES(created_at),updated_at=VALUES(updated_at),submitted_at=VALUES(submitted_at),deleted=0;
+INSERT INTO feikong_preapproval_doc(document_id,organization_id,document_no,form_id,business_type_id,form_version_id,document_type_name,summary,status,account_set_code,applicant_id,applicant_name,department,total_amount,form_data,created_at,updated_at,submitted_at) VALUES
+('demo-pre-008','1','SX-202611-000008','engineering-preapproval','engineering-preapproval',1,'工程项目审批','生活馆门店装修改造立项','EFFECTIVE','SET-01','demo.applicant','王静',NULL,280000.00,CAST('{"summary":"生活馆门店装修改造立项","businessTypeName":"工程项目审批","projectCode":"生活馆门店装修改造项目","projectType":"整体翻新","renovationEstimate":280000,"renovationTaxRate":"9%","renovationInvoiceType":"增值税专用发票","amount":280000,"reason":"门店局部改造及设备更新"}' AS JSON),'2026-11-18 09:26:00','2026-11-18 09:26:00',NULL)
+ON DUPLICATE KEY UPDATE document_no=VALUES(document_no),form_id=VALUES(form_id),business_type_id=VALUES(business_type_id),form_version_id=VALUES(form_version_id),document_type_name=VALUES(document_type_name),summary=VALUES(summary),status=VALUES(status),account_set_code=VALUES(account_set_code),applicant_id=VALUES(applicant_id),applicant_name=VALUES(applicant_name),department=VALUES(department),total_amount=VALUES(total_amount),form_data=VALUES(form_data),created_at=VALUES(created_at),updated_at=VALUES(updated_at),submitted_at=VALUES(submitted_at),deleted=0;
+INSERT INTO feikong_advance_doc(document_id,organization_id,document_no,form_id,business_type_id,form_version_id,document_type_name,summary,status,account_set_code,applicant_id,applicant_name,department,total_amount,form_data,created_at,updated_at,submitted_at) VALUES
+('demo-advance-021','1','YF-202611-000021','engineering-advance','engineering-advance',1,'工程预付款申请单','GC-2026-018 装修工程首期款','PENDING_APPROVAL','SET-01','demo.applicant','李明',NULL,84000.00,CAST('{"summary":"GC-2026-018 装修工程首期款","businessTypeName":"工程预付款申请单","sourcePreapprovalId":"SX-202611-000008","amount":84000,"expectedReturnDate":"2026-12-20","reason":"按合同支付首期工程款","payeeUnit":"武汉装修工程有限公司","bankAccount":"622202******3101","paymentDetails":[{"payeeUnit":"武汉装修工程有限公司","bankAccount":"622202******3101","amount":84000}]}' AS JSON),'2026-11-20 14:07:00','2026-11-20 14:07:00',NULL),
+('demo-approval-042','1','YF-202611-000042','engineering-advance','engineering-advance',1,'工程预付款申请单','汉口店硬装第二笔预付（40%）','PENDING_APPROVAL','SET-01','demo.applicant','李强','门店工程部',80000.00,CAST('{"summary":"汉口店硬装第二笔预付（40%）","businessTypeName":"工程预付款申请单","amount":80000,"department":"门店工程部","sourcePreapprovalId":"QSP-2026-0007","reason":"按工程进度支付第二笔款项","paymentDetails":[{"payeeUnit":"武汉威信达装饰工程有限公司","bankAccount":"6225 **** 1200","amount":80000}]}' AS JSON),'2026-11-16 14:05:00','2026-11-16 14:05:00','2026-11-16 14:05:00'),
+('seed-voucher-036','1','YF-202611-000036','engineering-advance','engineering-advance',1,'工程预付款申请单','武昌店硬装首笔预付（30%）','APPROVED','SET-01','demo.applicant','武汉威信达装饰工程有限公司','门店工程部',120000.00,CAST('{"summary":"武昌店硬装首笔预付（30%）","businessTypeName":"工程预付款申请单","amount":120000,"department":"门店工程部"}' AS JSON),'2026-11-14 10:12:46','2026-11-14 10:12:46','2026-11-14 10:12:46')
+ON DUPLICATE KEY UPDATE document_no=VALUES(document_no),form_id=VALUES(form_id),business_type_id=VALUES(business_type_id),form_version_id=VALUES(form_version_id),document_type_name=VALUES(document_type_name),summary=VALUES(summary),status=VALUES(status),account_set_code=VALUES(account_set_code),applicant_id=VALUES(applicant_id),applicant_name=VALUES(applicant_name),department=VALUES(department),total_amount=VALUES(total_amount),form_data=VALUES(form_data),created_at=VALUES(created_at),updated_at=VALUES(updated_at),submitted_at=VALUES(submitted_at),deleted=0;
+INSERT INTO feikong_loan_doc(document_id,organization_id,document_no,form_id,business_type_id,form_version_id,document_type_name,summary,status,account_set_code,applicant_id,applicant_name,department,total_amount,form_data,created_at,updated_at,submitted_at) VALUES
+('demo-loan-013','1','JK-202611-000013','personal-loan','personal-loan',1,'借支申请单（个人）','门店临时采购备用金','RETURNED','SET-01','demo.applicant','周敏',NULL,3000.00,CAST('{"summary":"门店临时采购备用金","businessTypeName":"借支申请单（个人）","amount":3000,"expectedReturnDate":"2026-12-15","reason":"请补充采购计划","payeeUnit":"周敏（个人）","bankAccount":"622202******8013","paymentDetails":[{"payeeUnit":"周敏（个人）","bankAccount":"622202******8013","amount":3000}]}' AS JSON),'2026-11-19 11:30:00','2026-11-19 11:30:00',NULL)
+ON DUPLICATE KEY UPDATE document_no=VALUES(document_no),form_id=VALUES(form_id),business_type_id=VALUES(business_type_id),form_version_id=VALUES(form_version_id),document_type_name=VALUES(document_type_name),summary=VALUES(summary),status=VALUES(status),account_set_code=VALUES(account_set_code),applicant_id=VALUES(applicant_id),applicant_name=VALUES(applicant_name),department=VALUES(department),total_amount=VALUES(total_amount),form_data=VALUES(form_data),created_at=VALUES(created_at),updated_at=VALUES(updated_at),submitted_at=VALUES(submitted_at),deleted=0;
+INSERT INTO feikong_approval_instance(instance_id,organization_id,document_type,document_id,flow_key,flow_version_id,flow_snapshot,current_step,status,created_at,completed_at) VALUES
+('seed-instance-demo-pre-008','1','PREAPPROVAL','demo-pre-008','engineering-preapproval',1,CAST('{"flow":{"id":"engineering-preapproval","flowVersionId":1,"nodes":[{"id":"seed-start","name":"提单人","type":"start"},{"id":"seed-node-1","name":"店长审批","type":"approver","role":"店长"},{"id":"seed-node-2","name":"财务复核","type":"approver","role":"财务复核"},{"id":"seed-node-3","name":"出纳付款","type":"approver","role":"出纳付款"},{"id":"seed-end","name":"完成","type":"end"}]},"steps":[{"id":"seed-node-1","name":"店长审批","type":"approver","role":"店长"},{"id":"seed-node-2","name":"财务复核","type":"approver","role":"财务复核"},{"id":"seed-node-3","name":"出纳付款","type":"approver","role":"出纳付款"}]}' AS JSON),2,'COMPLETED','2026-11-01 09:00:00','2026-11-26 10:00:00'),
+('seed-instance-demo-bx-126','1','REIMBURSEMENT','demo-bx-126','repair',1,CAST('{"flow":{"id":"repair","flowVersionId":1,"nodes":[{"id":"seed-start","name":"提单人","type":"start"},{"id":"seed-node-1","name":"店长审批","type":"approver","role":"店长"},{"id":"seed-node-2","name":"财务复核","type":"approver","role":"财务复核"},{"id":"seed-node-3","name":"出纳付款","type":"approver","role":"出纳付款"},{"id":"seed-end","name":"完成","type":"end"}]},"steps":[{"id":"seed-node-1","name":"店长审批","type":"approver","role":"店长"},{"id":"seed-node-2","name":"财务复核","type":"approver","role":"财务复核"},{"id":"seed-node-3","name":"出纳付款","type":"approver","role":"出纳付款"}]}' AS JSON),0,'CANCELLED','2026-11-01 09:00:00','2026-11-26 10:00:00'),
+('seed-instance-demo-bx-124','1','REIMBURSEMENT','demo-bx-124','travel',1,CAST('{"flow":{"id":"travel","flowVersionId":1,"nodes":[{"id":"seed-start","name":"提单人","type":"start"},{"id":"seed-node-1","name":"店长审批","type":"approver","role":"店长"},{"id":"seed-node-2","name":"财务复核","type":"approver","role":"财务复核"},{"id":"seed-node-3","name":"出纳付款","type":"approver","role":"出纳付款"},{"id":"seed-end","name":"完成","type":"end"}]},"steps":[{"id":"seed-node-1","name":"店长审批","type":"approver","role":"店长"},{"id":"seed-node-2","name":"财务复核","type":"approver","role":"财务复核"},{"id":"seed-node-3","name":"出纳付款","type":"approver","role":"出纳付款"}]}' AS JSON),0,'ACTIVE','2026-11-01 09:00:00',NULL),
+('seed-instance-demo-advance-021','1','ADVANCE','demo-advance-021','engineering-advance',1,CAST('{"flow":{"id":"engineering-advance","flowVersionId":1,"nodes":[{"id":"seed-start","name":"提单人","type":"start"},{"id":"seed-node-1","name":"店长审批","type":"approver","role":"店长"},{"id":"seed-node-2","name":"财务复核","type":"approver","role":"财务复核"},{"id":"seed-node-3","name":"出纳付款","type":"approver","role":"出纳付款"},{"id":"seed-end","name":"完成","type":"end"}]},"steps":[{"id":"seed-node-1","name":"店长审批","type":"approver","role":"店长"},{"id":"seed-node-2","name":"财务复核","type":"approver","role":"财务复核"},{"id":"seed-node-3","name":"出纳付款","type":"approver","role":"出纳付款"}]}' AS JSON),1,'ACTIVE','2026-11-01 09:00:00',NULL),
+('seed-instance-demo-loan-013','1','LOAN','demo-loan-013','personal-loan',1,CAST('{"flow":{"id":"personal-loan","flowVersionId":1,"nodes":[{"id":"seed-start","name":"提单人","type":"start"},{"id":"seed-node-1","name":"店长审批","type":"approver","role":"店长"},{"id":"seed-node-2","name":"财务复核","type":"approver","role":"财务复核"},{"id":"seed-node-3","name":"出纳付款","type":"approver","role":"出纳付款"},{"id":"seed-end","name":"完成","type":"end"}]},"steps":[{"id":"seed-node-1","name":"店长审批","type":"approver","role":"店长"},{"id":"seed-node-2","name":"财务复核","type":"approver","role":"财务复核"},{"id":"seed-node-3","name":"出纳付款","type":"approver","role":"出纳付款"}]}' AS JSON),0,'RETURNED','2026-11-01 09:00:00','2026-11-26 10:00:00'),
+('seed-instance-demo-approval-128','1','REIMBURSEMENT','demo-approval-128','water',1,CAST('{"flow":{"id":"water","flowVersionId":1,"nodes":[{"id":"seed-start","name":"提单人","type":"start"},{"id":"seed-node-1","name":"区域经理","type":"approver","role":"区域经理"},{"id":"seed-node-2","name":"财务核算会计","type":"approver","role":"财务核算会计"},{"id":"seed-node-3","name":"财务经理助理","type":"approver","role":"财务经理助理"},{"id":"seed-end","name":"完成","type":"end"}]},"steps":[{"id":"seed-node-1","name":"区域经理","type":"approver","role":"区域经理"},{"id":"seed-node-2","name":"财务核算会计","type":"approver","role":"财务核算会计"},{"id":"seed-node-3","name":"财务经理助理","type":"approver","role":"财务经理助理"}]}' AS JSON),0,'ACTIVE','2026-11-01 09:00:00',NULL),
+('seed-instance-demo-approval-131','1','REIMBURSEMENT','demo-approval-131','engineering-settlement',1,CAST('{"flow":{"id":"engineering-settlement","flowVersionId":1,"nodes":[{"id":"seed-start","name":"提单人","type":"start"},{"id":"seed-node-1","name":"门店工程装修","type":"approver","role":"门店工程装修"},{"id":"seed-node-2","name":"部门负责人","type":"approver","role":"部门负责人"},{"id":"seed-node-3","name":"财务核算会计","type":"approver","role":"财务核算会计"},{"id":"seed-node-4","name":"财务总监","type":"approver","role":"财务总监"},{"id":"seed-end","name":"完成","type":"end"}]},"steps":[{"id":"seed-node-1","name":"门店工程装修","type":"approver","role":"门店工程装修"},{"id":"seed-node-2","name":"部门负责人","type":"approver","role":"部门负责人"},{"id":"seed-node-3","name":"财务核算会计","type":"approver","role":"财务核算会计"},{"id":"seed-node-4","name":"财务总监","type":"approver","role":"财务总监"}]}' AS JSON),2,'ACTIVE','2026-11-01 09:00:00',NULL),
+('seed-instance-demo-approval-042','1','ADVANCE','demo-approval-042','engineering-advance',1,CAST('{"flow":{"id":"engineering-advance","flowVersionId":1,"nodes":[{"id":"seed-start","name":"提单人","type":"start"},{"id":"seed-node-1","name":"门店工程装修","type":"approver","role":"门店工程装修"},{"id":"seed-node-2","name":"部门负责人","type":"approver","role":"部门负责人"},{"id":"seed-node-3","name":"财务核算会计","type":"approver","role":"财务核算会计"},{"id":"seed-node-4","name":"财务总监","type":"approver","role":"财务总监"},{"id":"seed-end","name":"完成","type":"end"}]},"steps":[{"id":"seed-node-1","name":"门店工程装修","type":"approver","role":"门店工程装修"},{"id":"seed-node-2","name":"部门负责人","type":"approver","role":"部门负责人"},{"id":"seed-node-3","name":"财务核算会计","type":"approver","role":"财务核算会计"},{"id":"seed-node-4","name":"财务总监","type":"approver","role":"财务总监"}]}' AS JSON),0,'ACTIVE','2026-11-01 09:00:00',NULL),
+('seed-instance-demo-approval-112','1','REIMBURSEMENT','demo-approval-112','general-reimbursement',1,CAST('{"flow":{"id":"general-reimbursement","flowVersionId":1,"nodes":[{"id":"seed-start","name":"提单人","type":"start"},{"id":"seed-node-1","name":"店长审批","type":"approver","role":"店长"},{"id":"seed-node-2","name":"财务复核","type":"approver","role":"财务复核"},{"id":"seed-node-3","name":"出纳付款","type":"approver","role":"出纳付款"},{"id":"seed-end","name":"完成","type":"end"}]},"steps":[{"id":"seed-node-1","name":"店长审批","type":"approver","role":"店长"},{"id":"seed-node-2","name":"财务复核","type":"approver","role":"财务复核"},{"id":"seed-node-3","name":"出纳付款","type":"approver","role":"出纳付款"}]}' AS JSON),2,'COMPLETED','2026-11-01 09:00:00','2026-11-26 10:00:00'),
+('seed-instance-demo-approval-119','1','REIMBURSEMENT','demo-approval-119','rent-invoice',1,CAST('{"flow":{"id":"rent-invoice","flowVersionId":1,"nodes":[{"id":"seed-start","name":"提单人","type":"start"},{"id":"seed-node-1","name":"店长审批","type":"approver","role":"店长"},{"id":"seed-node-2","name":"财务复核","type":"approver","role":"财务复核"},{"id":"seed-node-3","name":"出纳付款","type":"approver","role":"出纳付款"},{"id":"seed-end","name":"完成","type":"end"}]},"steps":[{"id":"seed-node-1","name":"店长审批","type":"approver","role":"店长"},{"id":"seed-node-2","name":"财务复核","type":"approver","role":"财务复核"},{"id":"seed-node-3","name":"出纳付款","type":"approver","role":"出纳付款"}]}' AS JSON),2,'COMPLETED','2026-11-01 09:00:00','2026-11-26 10:00:00'),
+('seed-instance-seed-voucher-001','1','REIMBURSEMENT','seed-voucher-001','generic-reimbursement',1,CAST('{"flow":{"id":"generic-reimbursement","flowVersionId":1,"nodes":[{"id":"seed-start","name":"提单人","type":"start"},{"id":"seed-node-1","name":"店长审批","type":"approver","role":"店长"},{"id":"seed-node-2","name":"财务复核","type":"approver","role":"财务复核"},{"id":"seed-node-3","name":"出纳付款","type":"approver","role":"出纳付款"},{"id":"seed-end","name":"完成","type":"end"}]},"steps":[{"id":"seed-node-1","name":"店长审批","type":"approver","role":"店长"},{"id":"seed-node-2","name":"财务复核","type":"approver","role":"财务复核"},{"id":"seed-node-3","name":"出纳付款","type":"approver","role":"出纳付款"}]}' AS JSON),2,'COMPLETED','2026-11-01 09:00:00','2026-11-26 10:00:00'),
+('seed-instance-seed-voucher-036','1','ADVANCE','seed-voucher-036','engineering-advance',1,CAST('{"flow":{"id":"engineering-advance","flowVersionId":1,"nodes":[{"id":"seed-start","name":"提单人","type":"start"},{"id":"seed-node-1","name":"店长审批","type":"approver","role":"店长"},{"id":"seed-node-2","name":"财务复核","type":"approver","role":"财务复核"},{"id":"seed-node-3","name":"出纳付款","type":"approver","role":"出纳付款"},{"id":"seed-end","name":"完成","type":"end"}]},"steps":[{"id":"seed-node-1","name":"店长审批","type":"approver","role":"店长"},{"id":"seed-node-2","name":"财务复核","type":"approver","role":"财务复核"},{"id":"seed-node-3","name":"出纳付款","type":"approver","role":"出纳付款"}]}' AS JSON),2,'COMPLETED','2026-11-01 09:00:00','2026-11-26 10:00:00')
+ON DUPLICATE KEY UPDATE flow_key=VALUES(flow_key),flow_version_id=VALUES(flow_version_id),flow_snapshot=VALUES(flow_snapshot),current_step=VALUES(current_step),status=VALUES(status),created_at=VALUES(created_at),completed_at=VALUES(completed_at);
+INSERT INTO feikong_approval_task(task_id,organization_id,instance_id,document_type,document_id,step_index,node_id,node_name,assigned_role,assigned_user_id,assigned_user_name,task_status,arrived_at,handled_at) VALUES
+('task-demo-124','1','seed-instance-demo-bx-124','REIMBURSEMENT','demo-bx-124',0,'seed-node-1','店长审批','店长','demo.approver','开发审批人','PENDING','2026-11-21 10:42:00',NULL),
+('task-demo-021','1','seed-instance-demo-advance-021','ADVANCE','demo-advance-021',1,'seed-node-2','财务复核','财务复核','demo.finance','开发财务','PENDING','2026-11-20 14:07:00',NULL),
+('task-demo-128','1','seed-instance-demo-approval-128','REIMBURSEMENT','demo-approval-128',0,'seed-node-1','区域经理','区域经理','demo.approver','开发审批人','PENDING','2026-11-16 09:14:00',NULL),
+('task-demo-131','1','seed-instance-demo-approval-131','REIMBURSEMENT','demo-approval-131',2,'seed-node-3','财务核算会计','财务核算会计','demo.finance','开发财务','PENDING','2026-11-16 09:10:00',NULL),
+('seed-history-task-demo-approval-131-2','1','seed-instance-demo-approval-131','REIMBURSEMENT','demo-approval-131',1,'seed-history-node-2','部门负责人','部门负责人','demo.approver','李强','RETURNED','2026-11-15 09:10:00','2026-11-15 09:10:00'),
+('task-demo-042','1','seed-instance-demo-approval-042','ADVANCE','demo-approval-042',0,'seed-node-1','门店工程装修','门店工程装修','demo.approver','开发审批人','PENDING','2026-11-16 14:05:00',NULL),
+('seed-history-task-demo-approval-112-2','1','seed-instance-demo-approval-112','REIMBURSEMENT','demo-approval-112',0,'seed-history-node-1','店长审批','店长审批','demo.approver','区域经理','APPROVED','2026-11-13 10:30:00','2026-11-13 10:30:00'),
+('seed-history-task-demo-approval-112-3','1','seed-instance-demo-approval-112','REIMBURSEMENT','demo-approval-112',1,'seed-history-node-2','财务复核','财务复核','demo.finance','财务核算会计','APPROVED','2026-11-13 11:20:00','2026-11-13 11:20:00'),
+('seed-history-task-demo-approval-119-2','1','seed-instance-demo-approval-119','REIMBURSEMENT','demo-approval-119',0,'seed-history-node-1','店长审批','店长审批','demo.finance','财务总监','APPROVED','2026-11-14 09:02:00','2026-11-14 09:02:00')
+ON DUPLICATE KEY UPDATE instance_id=VALUES(instance_id),step_index=VALUES(step_index),node_id=VALUES(node_id),node_name=VALUES(node_name),assigned_role=VALUES(assigned_role),assigned_user_id=VALUES(assigned_user_id),assigned_user_name=VALUES(assigned_user_name),task_status=VALUES(task_status),arrived_at=VALUES(arrived_at),handled_at=VALUES(handled_at);
+INSERT INTO feikong_approval_log(organization_id,instance_id,document_type,document_id,task_id,step_index,node_name,actor_id,actor_name,action_code,action_label,opinion,created_at) VALUES
+('1','seed-instance-demo-pre-008','PREAPPROVAL','demo-pre-008',NULL,-1,'提单人','demo.applicant','王静','SUBMIT','提交申请','提交审批','2026-11-18 09:26:00'),
+('1','seed-instance-demo-bx-124','REIMBURSEMENT','demo-bx-124',NULL,-1,'提单人','demo.applicant','陈琳','SUBMIT','提交申请','提交审批','2026-11-21 10:42:00'),
+('1','seed-instance-demo-advance-021','ADVANCE','demo-advance-021',NULL,-1,'提单人','demo.applicant','李明','SUBMIT','提交申请','提交审批','2026-11-20 14:07:00'),
+('1','seed-instance-demo-loan-013','LOAN','demo-loan-013',NULL,-1,'提单人','demo.applicant','周敏','SUBMIT','提交申请','提交审批','2026-11-19 11:30:00'),
+('1','seed-instance-demo-approval-128','REIMBURSEMENT','demo-approval-128',NULL,-1,'提单人','demo.applicant','王静','SUBMIT','提交申请','提交审批，版本 V1','2026-11-16 09:14:00'),
+('1','seed-instance-demo-approval-131','REIMBURSEMENT','demo-approval-131',NULL,-1,'提单人','demo.applicant','周文松','SUBMIT','提交申请','提交审批，版本 V1','2026-11-14 16:02:00'),
+('1','seed-instance-demo-approval-131','REIMBURSEMENT','demo-approval-131','seed-history-task-demo-approval-131-2',1,'部门负责人','demo.approver','李强','RETURN','退回','决算金额与验收单不一致，请补充验收单','2026-11-15 09:10:00'),
+('1','seed-instance-demo-approval-131','REIMBURSEMENT','demo-approval-131',NULL,-1,'提单人','demo.applicant','周文松','RESUBMIT','重新提交','补充验收合格单，版本 V2','2026-11-15 10:20:00'),
+('1','seed-instance-demo-approval-042','ADVANCE','demo-approval-042',NULL,-1,'提单人','demo.applicant','李强','SUBMIT','提交申请','提交审批，版本 V1','2026-11-16 14:05:00'),
+('1','seed-instance-demo-approval-112','REIMBURSEMENT','demo-approval-112',NULL,-1,'提单人','demo.applicant','王静','SUBMIT','提交申请','提交审批，版本 V1','2026-11-13 09:00:00'),
+('1','seed-instance-demo-approval-112','REIMBURSEMENT','demo-approval-112','seed-history-task-demo-approval-112-2',0,'店长审批','demo.approver','区域经理','APPROVE','通过','同意','2026-11-13 10:30:00'),
+('1','seed-instance-demo-approval-112','REIMBURSEMENT','demo-approval-112','seed-history-task-demo-approval-112-3',1,'财务复核','demo.finance','财务核算会计','APPROVE','通过','票据无误','2026-11-13 11:20:00'),
+('1','seed-instance-demo-approval-119','REIMBURSEMENT','demo-approval-119',NULL,-1,'提单人','demo.applicant','陈磊','SUBMIT','提交申请','提交审批，版本 V1','2026-11-13 15:20:00'),
+('1','seed-instance-demo-approval-119','REIMBURSEMENT','demo-approval-119','seed-history-task-demo-approval-119-2',0,'店长审批','demo.finance','财务总监','APPROVE','通过','同意，转财务复核','2026-11-14 09:02:00'),
+('1','seed-instance-seed-voucher-001','REIMBURSEMENT','seed-voucher-001',NULL,-1,'提单人','demo.applicant','王静','SUBMIT','提交申请','提交审批','2026-11-12 08:11:39'),
+('1','seed-instance-seed-voucher-036','ADVANCE','seed-voucher-036',NULL,-1,'提单人','demo.applicant','武汉威信达装饰工程有限公司','SUBMIT','提交申请','提交审批','2026-11-14 10:12:46')
+;
+INSERT INTO feikong_approval_cc(organization_id,instance_id,document_type,document_id,user_id,user_name,created_at) VALUES('1','seed-instance-demo-approval-131','REIMBURSEMENT','demo-approval-131','demo.approver','开发审批人','2026-11-16 09:10');
+INSERT IGNORE INTO feikong_invoice_claim(organization_id,invoice_no,document_type,document_id,invoice_json,claim_status) VALUES
+('1','INV-2026-6076','REIMBURSEMENT','demo-bx-124',CAST('{"feeType":"差旅费","invoiceNo":"INV-2026-6076","occurredAt":"2026-11-19","taxRate":"6%","amount":3260.5,"taxAmount":184.56,"netAmount":3075.94,"quantity":1,"memo":"交通及住宿"}' AS JSON),'CLAIMED'),
+('1','0266','REIMBURSEMENT','demo-approval-128',CAST('{"feeType":"水电费","memo":"2026年9月门店水电费","occurredAt":"2026-09-01 ~ 2026-09-30","amount":12800,"taxAmount":1056.88,"netAmount":11743.12,"quantity":1,"invoiceNo":"0266","taxRate":"9%"}' AS JSON),'CLAIMED'),
+('1','0312','REIMBURSEMENT','demo-approval-131',CAST('{"feeType":"工程决算","memo":"装修工程决算","occurredAt":"2026-05-01 ~ 2026-08-30","amount":226000,"taxAmount":18660.55,"netAmount":207339.45,"quantity":1,"invoiceNo":"0312","taxRate":"9%"}' AS JSON),'CLAIMED'),
+('1','0091','REIMBURSEMENT','demo-approval-112',CAST('{"feeType":"卫生费","memo":"门店虫害消杀","occurredAt":"2026-11-01 ~ 2026-11-10","amount":800,"taxAmount":0,"netAmount":800,"quantity":1,"invoiceNo":"0091","taxRate":"0%"}' AS JSON),'CLAIMED'),
+('1','0188','REIMBURSEMENT','demo-approval-119',CAST('{"feeType":"房租","memo":"洪山门店9月房租回票","occurredAt":"2026-09-01 ~ 2026-09-30","amount":43200,"taxAmount":3566.97,"netAmount":39633.03,"quantity":1,"invoiceNo":"0188","taxRate":"9%"}' AS JSON),'CLAIMED');
+INSERT INTO feikong_voucher(voucher_id,organization_id,document_type,document_id,document_no,push_status,voucher_json,pushed_at) VALUES
+('voucher-001','1','REIMBURSEMENT','seed-voucher-001','BX-202611-000108','GENERATED',CAST('{"id":"voucher-001","documentNo":"BX-202611-000108","documentTypeName":"通用报销单","summary":"办公用品报销","department":"门店拓展部","amount":860,"status":"已生成","voucherNo":"记-202611-0088","accountSetCode":"SET-01","payeeName":"王静","bankAccount":"6222 **** 0021","bankName":"招商银行","paymentChannel":"代发","bankTransactionNo":"2026111208110022367","paymentCompletedAt":"2026-11-12 08:11:39","ukeyReviewer":"李丽霞","attachmentCount":2,"preparer":"财务核算","reviewer":"李丽霞","lines":[{"summary":"办公用品报销","subject":"管理费用┆办公费用｜行政管理部┆总经办┆综合办公室","subjectCode":"660207|0|0|010103|0|0|0|0","auxiliaryAccounting":"部门 行政管理部┆总经办┆综合办公室","cashFlowName":"支付的其他与经营活动有关的现金","debitAmount":860,"creditAmount":0},{"summary":"办公用品报销","subject":"银行存款┆基本帐户｜兴业银行基本户8698","subjectCode":"100201|0|0|0|0|0|416220100100028698|0","auxiliaryAccounting":"银行账号 兴业银行基本户8698","cashFlowName":"支付的其他与经营活动有关的现金","debitAmount":0,"creditAmount":860}],"documentId":"seed-voucher-001","documentType":"REIMBURSEMENT"}' AS JSON),NULL),
+('voucher-124','1','REIMBURSEMENT','demo-bx-124','BX-202611-000124','GENERATED',CAST('{"id":"voucher-124","documentNo":"BX-202611-000124","summary":"武汉至上海客户拜访差旅费","amount":3260.5,"documentId":"demo-bx-124","documentType":"REIMBURSEMENT","documentTypeName":"差旅费报销单","department":"门店拓展部","status":"已生成","voucherNo":"记-202611-0124","voucherType":"差旅费报销凭证","accountSetCode":"SET-01","attachmentCount":3,"preparer":"财务核算","reviewer":"（待终审）","payeeName":"王静","bankAccount":"6222 **** 0021","bankName":"招商银行","paymentChannel":"银企直联","bankTransactionNo":"2026111315200098123","paymentCompletedAt":"2026-11-13 15:20:41","ukeyReviewer":"张燕","lines":[{"summary":"武汉至上海客户拜访差旅费","subject":"管理费用┆差旅费｜行政管理部┆总经办┆综合办公室","subjectCode":"660209|0|0|010103|0|0|0|0","auxiliaryAccounting":"部门 行政管理部┆总经办┆综合办公室","cashFlowName":"—","debitAmount":3075.94,"creditAmount":0},{"summary":"武汉至上海客户拜访差旅费","subject":"应交税费┆应交增值税┆进项税额","subjectCode":"22210101|0|0|0|0|0|0|0","auxiliaryAccounting":"—","cashFlowName":"—","debitAmount":184.56,"creditAmount":0},{"summary":"武汉至上海客户拜访差旅费","subject":"银行存款┆基本帐户｜兴业银行基本户8698","subjectCode":"100201|0|0|0|0|0|416220100100028698|0","auxiliaryAccounting":"银行账号 兴业银行基本户8698","cashFlowName":"支付的其他与经营活动有关的现金","debitAmount":0,"creditAmount":3260.5}]}' AS JSON),NULL),
+('voucher-021','1','ADVANCE','demo-advance-021','YF-202611-000021','GENERATED',CAST('{"id":"voucher-021","documentNo":"YF-202611-000021","summary":"GC-2026-018 装修工程首期款","amount":84000,"documentId":"demo-advance-021","documentType":"ADVANCE","documentTypeName":"工程预付款申请单","department":"门店工程部","status":"已生成","voucherNo":"记-202611-0021","voucherType":"工程预付款凭证","accountSetCode":"SET-01","attachmentCount":1,"preparer":"财务核算","reviewer":"（待终审）","payeeName":"武汉威信达装饰工程有限公司","bankAccount":"6225 **** 1200","bankName":"建设银行","paymentChannel":"银企直联","bankTransactionNo":"2026111410120045871","paymentCompletedAt":"2026-11-14 10:12:46","ukeyReviewer":"张燕","lines":[{"summary":"GC-2026-018 装修工程首期款","subject":"预付账款┆工程款｜武汉威信达装饰工程有限公司","subjectCode":"112306|0|0901032|0|0|0|0|0","auxiliaryAccounting":"供应商 武汉威信达装饰工程有限公司","cashFlowName":"—","debitAmount":84000,"creditAmount":0},{"summary":"GC-2026-018 装修工程首期款","subject":"银行存款┆基本帐户｜兴业银行基本户8698","subjectCode":"100201|0|0|0|0|0|416220100100028698|0","auxiliaryAccounting":"银行账号 兴业银行基本户8698","cashFlowName":"购建固定资产、无形资产和其他长期资产所支付的现金","debitAmount":0,"creditAmount":84000}]}' AS JSON),NULL),
+('voucher-036','1','ADVANCE','seed-voucher-036','YF-202611-000036','PUSHED',CAST('{"id":"voucher-036","documentNo":"YF-202611-000036","documentTypeName":"工程预付款申请单","summary":"武昌店硬装首笔预付（30%）","department":"门店工程部","amount":120000,"status":"已推送","pushTime":"2026-11-14 10:15:02","voucherNo":"记-202611-0001","accountSetCode":"SET-01","payeeName":"武汉威信达装饰工程有限公司","bankAccount":"6225 **** 1200","bankName":"建设银行","paymentChannel":"银企直联","bankTransactionNo":"2026111410120045871","paymentCompletedAt":"2026-11-14 10:12:46","ukeyReviewer":"张燕","attachmentCount":1,"preparer":"财务核算","reviewer":"张燕","lines":[{"summary":"武昌店硬装首笔预付（30%）","subject":"预付账款┆工程款｜武汉威信达装饰工程有限公司","subjectCode":"112306|0|0901032|0|0|0|0|0","auxiliaryAccounting":"供应商 武汉威信达装饰工程有限公司","cashFlowName":"购建固定资产、无形资产和其他长期资产所支付的现金","debitAmount":120000,"creditAmount":0},{"summary":"武昌店硬装首笔预付（30%）","subject":"银行存款┆基本帐户｜兴业银行基本户8698","subjectCode":"100201|0|0|0|0|0|416220100100028698|0","auxiliaryAccounting":"银行账号 兴业银行基本户8698","cashFlowName":"购建固定资产、无形资产和其他长期资产所支付的现金","debitAmount":0,"creditAmount":120000}],"documentId":"seed-voucher-036","documentType":"ADVANCE"}' AS JSON),'2026-11-14 10:15:02'),
+('voucher-112','1','REIMBURSEMENT','demo-approval-112','BX-202611-000112','FAILED',CAST('{"id":"voucher-112","documentNo":"BX-202611-000112","documentTypeName":"通用报销单","summary":"门店虫害消杀","department":"门店拓展部","amount":800,"status":"推送失败","pushTime":"2026-11-13 15:22:18","voucherNo":"记-202611-0002","accountSetCode":"SET-01","payeeName":"王静","bankAccount":"6222 **** 0021","bankName":"招商银行","paymentChannel":"银企直联","bankTransactionNo":"2026111315200098123","paymentCompletedAt":"2026-11-13 15:20:41","ukeyReviewer":"张燕","attachmentCount":1,"preparer":"财务核算","reviewer":"张燕","lines":[{"summary":"门店虫害消杀","subject":"销售费用┆营运费用┆其他营运费用｜营销中心┆门店运营┆门店运营本部","subjectCode":"66013099|0|0|030101|0|0|0|0","auxiliaryAccounting":"部门 营销中心┆门店运营┆门店运营本部","cashFlowName":"支付的其他与经营活动有关的现金","debitAmount":800,"creditAmount":0},{"summary":"门店虫害消杀","subject":"银行存款┆基本帐户｜兴业银行基本户8698","subjectCode":"100201|0|0|0|0|0|416220100100028698|0","auxiliaryAccounting":"银行账号 兴业银行基本户8698","cashFlowName":"支付的其他与经营活动有关的现金","debitAmount":0,"creditAmount":800}],"documentId":"demo-approval-112","documentType":"REIMBURSEMENT"}' AS JSON),'2026-11-13 15:22:18')
+ON DUPLICATE KEY UPDATE document_no=VALUES(document_no),push_status=VALUES(push_status),voucher_json=VALUES(voucher_json),pushed_at=VALUES(pushed_at);
 COMMIT;

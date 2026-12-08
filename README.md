@@ -28,12 +28,10 @@ expense-management/
 
 ```text
 sql/schema-oceanbase-mysql.sql
-sql/seed-config-defaults.sql
-sql/seed-ledger-subjects.sql
-sql/seed-local.sql
+sql/insert-all-data.sql
 ```
 
-标准组织、表单和流程默认值由 `seed-config-defaults.sql` 写入数据库；`seed-ledger-subjects.sql` 根据费用科目辅助核算规则表第二个工作表写入科目编码、名称、可用辅助核算、余额方向和科目属性；人员、角色、租房和单据演示数据由 `seed-local.sql` 写入数据库。已有三列版科目表的数据库需先执行一次 `sql/upgrade-ledger-subjects-five-fields.sql`。
+`schema-oceanbase-mysql.sql` 创建业务表；`insert-all-data.sql` 导入标准配置、五字段账簿科目、基础资料和本地演示数据。需要重置数据库时执行 `sql/drop-all-tables.sql`，该脚本会删除 `my_app` 中全部表结构和数据。
 
 ## 本地启动
 
