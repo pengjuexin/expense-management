@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- 员工基础资料相关 SQL 映射。 -->
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.crown.expense.dao.resource.StaffMapper">
+  <sql id="staffColumns">
+    staff_id AS id, staff_name AS name, department, position, mobile, card_no AS cardNo,
+    certificate_type AS certificateType, certificate_no AS certificateNo, status,
+    account_set_code AS accountSetCode, department_id AS departmentId
+  </sql>
+  <sql id="filters">
+    <if test="keyword != null and keyword != ''">AND (staff_name LIKE CONCAT('%',#{keyword},'%') OR department LIKE CONCAT('%',#{keyword},'%') OR position LIKE CONCAT('%',#{keyword},'%') OR mobile LIKE CONCAT('%',#{keyword},'%') OR card_no LIKE CONCAT('%',#{keyword},'%') OR certificate_no LIKE CONCAT('%',#{keyword},'%'))</if>
+    <if test="status != null and status != ''">AND status = #{status}</if>
+    <if test="department != null and department != ''">AND department = #{department}</if>
+  </sql>
+  <select id="selectAll" resultType="com.crown.expense.pojo.resource.Staff">
+    SELECT <include refid="staffColumns"/> FROM feikong_resource_staff
+    WHERE organization_id = #{organizationId}
+    ORDER BY staff_id
+  </select>
+  <select id="count" resultType="long">
+    SELECT COUNT(*) FROM feikong_resource_staff WHERE organization_id = #{organizationId}
+    <include refid="filters"/>
+  </select>
+  <select id="page" resultType="com.crown.expense.pojo.resource.Staff">
+    SELECT <include refid="staffColumns"/> FROM feikong_resource_staff
+    WHERE organization_id = #{organizationId}
+    <include refid="filters"/>
+    ORDER BY staff_id LIMIT #{limit} OFFSET #{offset}
+  </select>
+  <select id="selectOne" resultType="com.crown.expense.pojo.resource.Staff">
+    SELECT <include refid="staffColumns"/> FROM feikong_resource_staff
+    WHERE organization_id = #{organizationId} AND staff_id = #{id}
+  </select>
+  <insert id="upsert">
+    INSERT INTO feikong_resource_staff(staff_id, organization_id, staff_name, department, position, mobile, card_no,
+      certificate_type, certificate_no, status, account_set_code, department_id, created_by, updated_by)
+    VALUES(#{staff.id}, #{organizationId}, #{staff.name}, #{staff.department}, #{staff.position}, #{staff.mobile},
+      #{staff.cardNo}, #{staff.certificateType}, #{staff.certificateNo}, #{staff.status}, #{staff.accountSetCode},
+      #{staff.departmentId}, #{actorId}, #{actorId})
+    ON DUPLICATE KEY UPDATE staff_name=VALUES(staff_name), department=VALUES(department), position=VALUES(position),
+      mobile=VALUES(mobile), card_no=VALUES(card_no), certificate_type=VALUES(certificate_type),
+      certificate_no=VALUES(certificate_no), status=VALUES(status), account_set_code=VALUES(account_set_code),
+      department_id=VALUES(department_id), updated_by=VALUES(updated_by)
+  </insert>
+  <delete id="delete">
+    DELETE FROM feikong_resource_staff
+    WHERE organization_id = #{organizationId} AND staff_id = #{id}
+  </delete>
+</mapper>

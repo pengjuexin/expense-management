@@ -58,6 +58,12 @@ function employeeNumberOf(row) {
   return row.employeeNo || row.employeeNumber || row.jobNo || row.jobNumber || row.staffNo || '';
 }
 
+/** 状态展示：1 在职、0 离职，兼容历史中文值。 */
+function statusLabelOf(row) {
+  const status = String(row.status ?? '');
+  return status === '0' || status === '离职' ? '离职' : '在职';
+}
+
 export default function Staff() {
   const [rows, setRows] = useState([]);
   const [accounts, setAccounts] = useState([]);
@@ -178,6 +184,7 @@ export default function Staff() {
     { title: '岗位', dataIndex: 'position', width: 140, render: (value, row) => value || row.positionName || '—' },
     { title: '手机号码', dataIndex: 'mobile', width: 140, render: (value, row) => value || row.phone || '—' },
     { title: '卡号', dataIndex: 'cardNo', width: 140, render: (value) => value || '—' },
+    { title: '状态', dataIndex: 'status', width: 70, render: (value) => statusLabelOf(value) || '—' }
   ];
 
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
@@ -196,7 +203,7 @@ export default function Staff() {
 
   const exportRows = filteredRows.map((row) => [
     employeeNumberOf(row), rowNameOf(row), departmentNameOf(row, departmentsById), row.position || row.positionName || '',
-    row.mobile || row.phone || '', row.cardNo || '',
+    row.mobile || row.phone || '', row.cardNo || '', statusLabelOf(row),
   ]);
 
   return <>
@@ -204,7 +211,7 @@ export default function Staff() {
       <Typography.Title level={3}>部门与人员管理</Typography.Title>
       <div className="staff-page-actions">
         <Button icon={<DownloadOutlined />} onClick={() => downloadExcel('员工信息.xlsx', [
-          ['工号', '姓名', '部门', '岗位', '手机号', '卡号'],
+          ['工号', '姓名', '部门', '岗位', '手机号', '卡号', '状态'],
           ...exportRows,
         ])}>导出</Button>
         <Button type="primary" icon={<SyncOutlined />} loading={syncing} onClick={sync}>同步</Button>

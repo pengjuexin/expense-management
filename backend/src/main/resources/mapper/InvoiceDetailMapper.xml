@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- 发票明细及查验结果 SQL 映射。 -->
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.crown.expense.dao.invoice.InvoiceDetailMapper">
+  <sql id="detailColumns">
+    invoice_detail_id AS invoiceDetailId,
+    invoice_code AS invoiceCode,
+    invoice_no AS invoiceNo,
+    tax_rate AS taxRate,
+    DATE_FORMAT(invoice_date,'%Y-%m-%d') AS invoiceDate,
+    amount AS amount,
+    tax_amount AS taxAmount,
+    net_amount AS netAmount,
+    check_code AS checkCode,
+    verify_status AS verifyStatus,
+    verify_message AS verifyMessage,
+    DATE_FORMAT(verified_at,'%Y-%m-%d %H:%i:%s') AS verifiedAt
+  </sql>
+
+  <select id="byDocument" resultType="map">
+    SELECT <include refid="detailColumns"/>
+    FROM feikong_invoice_detail
+    WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId}
+    ORDER BY created_at, invoice_no
+  </select>
+
+  <select id="findByDocumentAndInvoiceNo" resultType="map">
+    SELECT <include refid="detailColumns"/>
+    FROM feikong_invoice_detail
+    WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId}
+      AND UPPER(invoice_no)=#{invoiceNo}
+    LIMIT 1
+  </select>
+
+  <select id="passedByInvoiceNo" resultType="map">
+    SELECT <include refid="detailColumns"/>
+    FROM feikong_invoice_detail
+    WHERE organization_id=#{organizationId} AND UPPER(invoice_no)=#{invoiceNo} AND verify_status='PASSED'
+    <if test="documentId != null and documentId != ''">AND document_id&lt;&gt;#{documentId}</if>
+    LIMIT 1
+  </select>
+
+  <delete id="deleteById">DELETE FROM feikong_invoice_detail WHERE invoice_detail_id=#{invoiceDetailId}</delete>
+
+  <delete id="deleteByDocument">
+    DELETE FROM feikong_invoice_detail
+    WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId}
+  </delete>
+
+  <insert id="upsert">
+    INSERT INTO feikong_invoice_detail(
+      invoice_detail_id, organization_id, document_type, document_id,
+      invoice_code, invoice_no, tax_rate, invoice_date, amount, tax_amount, net_amount, check_code,
+      verify_status, verify_message, verified_at
+    ) VALUES (
+      #{invoiceDetailId}, #{organizationId}, #{type}, #{documentId},
+      #{invoiceCode}, #{invoiceNo}, #{taxRate}, NULLIF(#{invoiceDate},''), #{amount}, #{taxAmount}, #{netAmount}, #{checkCode},
+      #{verifyStatus}, #{verifyMessage}, IF(#{verifyStatus}='PENDING', NULL, CURRENT_TIMESTAMP(3))
+    )
+    ON DUPLICATE KEY UPDATE
+      invoice_code=VALUES(invoice_code),
+      tax_rate=VALUES(tax_rate),
+      invoice_date=VALUES(invoice_date),
+      amount=VALUES(amount),
+      tax_amount=VALUES(tax_amount),
+      net_amount=VALUES(net_amount),
+      check_code=VALUES(check_code),
+      verify_status=VALUES(verify_status),
+      verify_message=VALUES(verify_message),
+      verified_at=VALUES(verified_at)
+  </insert>
+</mapper>

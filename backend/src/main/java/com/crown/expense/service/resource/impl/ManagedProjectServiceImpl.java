@@ -1,0 +1,65 @@
+/**
+ * 基于独立表的项目管理基础资料业务实现。
+ */
+package com.crown.expense.service.resource.impl;
+
+import com.crown.expense.common.PageResult;
+import com.crown.expense.dao.resource.ManagedProjectMapper;
+import com.crown.expense.pojo.resource.ManagedProject;
+import com.crown.expense.security.Actor;
+import com.crown.expense.service.resource.ManagedProjectService;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.UUID;
+
+@Service
+public class ManagedProjectServiceImpl implements ManagedProjectService {
+    private final ManagedProjectMapper mapper;
+
+    public ManagedProjectServiceImpl(ManagedProjectMapper mapper) {
+        this.mapper = mapper;
+    }
+
+    @Override
+    public List<ManagedProject> list(Actor actor) {
+        return mapper.selectAll(actor.organizationId());
+    }
+
+    @Override
+    public PageResult<ManagedProject> page(int pageNum, int pageSize, String keyword, Actor actor) {
+        int safePage = Math.max(1, pageNum);
+        int safeSize = Math.min(100, Math.max(1, pageSize));
+        long total = mapper.count(actor.organizationId(), keyword);
+        long offset = (long) (safePage - 1) * safeSize;
+        List<ManagedProject> records = mapper.page(actor.organizationId(), keyword, safeSize, offset);
+        return new PageResult<>(safePage, safeSize, total, records);
+    }
+
+    @Override
+    public ManagedProject get(String id, Actor actor) {
+        return mapper.selectOne(actor.organizationId(), id);
+    }
+
+    @Override
+    public ManagedProject save(String id, ManagedProject body, Actor actor) {
+        ManagedProject project = body == null ? new ManagedProject() : body;
+        String requested = id != null ? id : project.getId();
+        project.setId(requested == null || requested.isBlank() ? UUID.randomUUID().toString() : requested);
+        project.setCode(emptyIfNull(project.getCode()));
+        project.setName(emptyIfNull(project.getName()));
+        project.setOrganization(emptyIfNull(project.getOrganization()));
+        project.setManager(emptyIfNull(project.getManager()));
+        mapper.upsert(project, actor.organizationId(), actor.id());
+        return mapper.selectOne(actor.organizationId(), project.getId());
+    }
+
+    @Override
+    public void delete(String id, Actor actor) {
+        mapper.delete(actor.organizationId(), id);
+    }
+
+    private static String emptyIfNull(String value) {
+        return value == null ? "" : value;
+    }
+}

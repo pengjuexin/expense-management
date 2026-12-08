@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- 供应商基础资料相关 SQL 映射。 -->
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.crown.expense.dao.resource.SupplierMapper">
+  <sql id="supplierColumns">
+    supplier_id AS id, supplier_code AS code, supplier_name AS name, short_name AS shortName,
+    category, region, industry, office_address AS address, language
+  </sql>
+  <sql id="filters">
+    <if test="keyword != null and keyword != ''">AND (supplier_code LIKE CONCAT('%',#{keyword},'%') OR supplier_name LIKE CONCAT('%',#{keyword},'%') OR short_name LIKE CONCAT('%',#{keyword},'%') OR category LIKE CONCAT('%',#{keyword},'%') OR region LIKE CONCAT('%',#{keyword},'%') OR industry LIKE CONCAT('%',#{keyword},'%') OR office_address LIKE CONCAT('%',#{keyword},'%') OR language LIKE CONCAT('%',#{keyword},'%'))</if>
+  </sql>
+  <select id="selectAll" resultType="com.crown.expense.pojo.resource.Supplier">
+    SELECT <include refid="supplierColumns"/> FROM feikong_resource_supplier
+    WHERE organization_id = #{organizationId}
+    ORDER BY supplier_code
+  </select>
+  <select id="count" resultType="long">
+    SELECT COUNT(*) FROM feikong_resource_supplier WHERE organization_id = #{organizationId}
+    <include refid="filters"/>
+  </select>
+  <select id="page" resultType="com.crown.expense.pojo.resource.Supplier">
+    SELECT <include refid="supplierColumns"/> FROM feikong_resource_supplier
+    WHERE organization_id = #{organizationId}
+    <include refid="filters"/>
+    ORDER BY supplier_code LIMIT #{limit} OFFSET #{offset}
+  </select>
+  <select id="selectOne" resultType="com.crown.expense.pojo.resource.Supplier">
+    SELECT <include refid="supplierColumns"/> FROM feikong_resource_supplier
+    WHERE organization_id = #{organizationId} AND supplier_id = #{id}
+  </select>
+  <insert id="upsert">
+    INSERT INTO feikong_resource_supplier(supplier_id, organization_id, supplier_code, supplier_name, short_name,
+      category, region, industry, office_address, language, created_by, updated_by)
+    VALUES(#{supplier.id}, #{organizationId}, #{supplier.code}, #{supplier.name}, #{supplier.shortName},
+      #{supplier.category}, #{supplier.region}, #{supplier.industry}, #{supplier.address}, #{supplier.language},
+      #{actorId}, #{actorId})
+    ON DUPLICATE KEY UPDATE supplier_code=VALUES(supplier_code), supplier_name=VALUES(supplier_name),
+      short_name=VALUES(short_name), category=VALUES(category), region=VALUES(region),
+      industry=VALUES(industry), office_address=VALUES(office_address), language=VALUES(language),
+      updated_by=VALUES(updated_by)
+  </insert>
+  <delete id="delete">
+    DELETE FROM feikong_resource_supplier
+    WHERE organization_id = #{organizationId} AND supplier_id = #{id}
+  </delete>
+</mapper>

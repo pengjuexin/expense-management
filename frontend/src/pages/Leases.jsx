@@ -589,7 +589,7 @@ export default function Leases() {
       okText="进入回票处理" cancelText="取消" onOk={finishInvoiceProcess} destroyOnClose>
       {invoiceRow && <>
         <Alert type="info" showIcon className="lease-invoice-alert"
-          message={'将为 ' + invoiceRow.storeName + ' 创建「租金、物业发票回收单」'}
+          message={'将为 ' + invoiceRow.storeName + ' 创建「未租金回票」'}
           description={'合同 ' + invoiceRow.contractNo + ' · 发票所属月份 ' + (invoiceRow.invoicePeriod || '—') + ' · 应开发票 ' + (invoiceRow.expectedInvoiceCount || 0) + ' 张。已自动匹配该租赁合同的预付款，可在回收单中补充发票明细。'} />
         <div className="lease-invoice-selector"><label>关联预付款单</label>
           <Select value={selectedPrepaymentNo} onChange={setSelectedPrepaymentNo} style={{ width: '100%' }}>

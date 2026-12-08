@@ -335,6 +335,7 @@ export default function Rules() {
   const canInherit = (selectedRef?.ancestors?.length || 0) > 1;
   const otherOptions = [
     ...(['ADVANCE', 'LOAN'].includes(configFamily) ? [] : [['needDetail', configFamily === 'REIMBURSEMENT' ? '关联付款' : '启用付款明细']]),
+    ...(configFamily === 'REIMBURSEMENT' ? [['needApplicationContent', '申请内容']] : []),
     ['needInvoice', '发票校验'], ['requirePreapproval', '关联事前审批'], ['projectBudgetControl', '启用立项预算控制'],
   ];
   /** 转换或呈现数据；无输入参数。 */
@@ -417,8 +418,10 @@ export default function Rules() {
             </div></Tabs.TabPane>
             <Tabs.TabPane tab="其他配置" key="other"><div className="config-section">
               <div className="config-other-list">{otherOptions.map(([key, label]) => <div className="config-other-row" key={key}>
-                <div><b>{label}</b><span>{key === 'needDetail' ? configFamily === 'REIMBURSEMENT' ? '开启后可关联已启用付款明细的事前审批单；报销单付款区域显示为“付款详情”' : '开启后，审批单可填写付款明细，供关联该审批单的报销单使用' : key === 'needInvoice' ? '控制单据中的发票校验、OCR识读及发票验真' : key === 'requirePreapproval' ? '必须关联已生效的事前审批单，可进一步限定可关联的审批类型' : node.other?.requirePreapproval ? '超出关联立项额度时拦截提交，并要求先完成补充审批' : '请先开启“关联事前审批”'}</span></div>
-                <Switch checked={key === 'projectBudgetControl' ? !!node.other?.requirePreapproval && !!node.other?.[key] : !!node.other?.[key]}
+                <div><b>{label}</b><span>{key === 'needDetail' ? configFamily === 'REIMBURSEMENT' ? '开启后可关联已启用付款明细的事前审批单；报销单付款区域显示为“付款详情”' : '开启后，审批单可填写付款明细，供关联该审批单的报销单使用' : key === 'needApplicationContent' ? '关闭后，报销单不显示自定义申请内容表单；费用明细仍可按发票校验和科目映射填写' : key === 'needInvoice' ? '控制单据中的发票校验、OCR识读及发票验真' : key === 'requirePreapproval' ? '必须关联已生效的事前审批单，可进一步限定可关联的审批类型' : node.other?.requirePreapproval ? '超出关联立项额度时拦截提交，并要求先完成补充审批' : '请先开启“关联事前审批”'}</span></div>
+                <Switch checked={key === 'projectBudgetControl'
+                  ? !!node.other?.requirePreapproval && !!node.other?.[key]
+                  : key === 'needApplicationContent' ? node.other?.[key] !== false : !!node.other?.[key]}
                   disabled={key === 'projectBudgetControl' && !node.other?.requirePreapproval}
                   onChange={(checked) => changeOtherOption(key, checked)} />
                 {key === 'requirePreapproval' && node.other?.requirePreapproval && <div className="config-other-followup">

@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -32,10 +33,17 @@ public class ConfigServiceImpl implements ConfigService {
 
     /** 执行业务处理；关键参数：active。 */
     @Override
+    @Transactional
     public JsonNode catalog(boolean active) {
-        List<String> values = mapper.selectCatalog(active);
-        if (values.isEmpty()) return defaultCatalog();
-        return jsons.parse(values.get(0));
+        List<Map<String, Object>> rows = mapper.selectCatalogNodes();
+        if (rows.isEmpty()) {
+            // Import the previous JSON tree once, so existing installations keep their configuration.
+            List<String> legacy = mapper.selectLegacyCatalog(active);
+            JsonNode initial = legacy.isEmpty() ? defaultCatalog() : jsons.parse(legacy.get(0));
+            saveCatalogRows(initial);
+            rows = mapper.selectCatalogNodes();
+        }
+        return buildCatalog(rows, mapper.selectAccountMappings());
     }
 
     @Transactional
@@ -43,7 +51,7 @@ public class ConfigServiceImpl implements ConfigService {
     @Override
     public JsonNode saveCatalog(JsonNode catalog, Actor actor) {
         JsonNode normalized = catalog == null || !catalog.isArray() ? jsons.mapper().createArrayNode() : catalog;
-        mapper.saveCatalog(jsons.write(normalized), actor.id());
+        saveCatalogRows(normalized);
         return normalized;
     }
 
@@ -51,8 +59,8 @@ public class ConfigServiceImpl implements ConfigService {
     /** 执行业务处理；关键参数：actor。 */
     @Override
     public long activateCatalog(Actor actor) {
-        mapper.activateCatalog(jsons.write(defaultCatalog()), actor.id());
-        return mapper.catalogRevision();
+        // The normalized catalog has a single current tree; saving it makes changes effective immediately.
+        return 1L;
     }
 
     /** 仅更新请求指定的单条映射，目录读取与合并在后端完成。 */
@@ -63,18 +71,12 @@ public class ConfigServiceImpl implements ConfigService {
         JsonNode catalog = catalog(false);
         Match match = find(catalog, formId, new ArrayList<>());
         if (match == null || !"form".equals(match.node().path("kind").asText())) throw ApiException.notFound("单据表单不存在");
-        ObjectNode form = (ObjectNode) match.node();
-        ArrayNode mappings = jsons.array(form.path("accountMappings"));
         ObjectNode saved = jsons.object(mapping);
         saved.put("id", mappingId);
-        saved.put("feeType", form.path("name").asText());
-        int existingIndex = -1;
-        for (int i = 0; i < mappings.size(); i++) {
-            if (mappingId.equals(mappings.get(i).path("id").asText())) { existingIndex = i; break; }
-        }
-        if (existingIndex < 0) mappings.add(saved); else mappings.set(existingIndex, saved);
-        form.set("accountMappings", mappings);
-        persistCatalog(catalog, actor);
+        saved.put("feeType", match.node().path("name").asText());
+        Map<String, Object> row = mappingRow(saved, formId, 0);
+        mapper.deleteAccountMapping(formId, mappingId);
+        mapper.insertAccountMapping(row);
         return saved;
     }
 
@@ -85,20 +87,126 @@ public class ConfigServiceImpl implements ConfigService {
         JsonNode catalog = catalog(false);
         Match match = find(catalog, formId, new ArrayList<>());
         if (match == null || !"form".equals(match.node().path("kind").asText())) throw ApiException.notFound("单据表单不存在");
-        ObjectNode form = (ObjectNode) match.node();
-        ArrayNode mappings = jsons.array(form.path("accountMappings"));
-        boolean removed = false;
-        for (int i = mappings.size() - 1; i >= 0; i--) {
-            if (mappingId.equals(mappings.get(i).path("id").asText())) { mappings.remove(i); removed = true; }
-        }
-        if (!removed) throw ApiException.notFound("科目映射不存在");
-        form.set("accountMappings", mappings);
-        persistCatalog(catalog, actor);
+        if (mapper.deleteAccountMapping(formId, mappingId) == 0) throw ApiException.notFound("科目映射不存在");
     }
 
-    private void persistCatalog(JsonNode catalog, Actor actor) {
-        mapper.saveCatalog(jsons.write(catalog), actor.id());
-        mapper.activateCatalog(jsons.write(defaultCatalog()), actor.id());
+    /** 将接口收到的树拆成节点行和科目映射行后整体保存。 */
+    private void saveCatalogRows(JsonNode catalog) {
+        mapper.deleteCatalogNodes();
+        if (catalog != null && catalog.isArray()) {
+            for (JsonNode node : catalog) insertNode(node, null, 0);
+        }
+        // Keep an empty legacy row as a migration marker so an intentionally empty tree stays empty.
+        mapper.markCatalogNormalized();
+    }
+
+    private void insertNode(JsonNode source, String parentId, int order) {
+        String id = jsons.text(source, "id", null);
+        if (id == null) throw ApiException.badRequest("菜单或表单节点缺少 id");
+        JsonNode other = source.path("other");
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("nodeId", id); row.put("parentNodeId", parentId);
+        row.put("nodeName", jsons.text(source, "name", id));
+        row.put("nodeKind", "form".equals(source.path("kind").asText()) ? "FORM" : "FOLDER");
+        row.put("documentFamily", jsons.text(source, "family", null));
+        row.put("formConfigId", nullableLong(source.path("formConfigId")));
+        row.put("flowConfigId", nullableLong(source.path("flowConfigId")));
+        row.put("sortOrder", order); row.put("enabled", source.path("enabled").asBoolean(true) ? 1 : 0);
+        row.put("publishStatus", jsons.text(source, "status", null));
+        row.put("ownForm", source.path("ownForm").asBoolean(true) ? 1 : 0);
+        row.put("ownFlow", source.path("ownFlow").asBoolean(true) ? 1 : 0);
+        row.put("needInvoice", other.path("needInvoice").asBoolean(false) ? 1 : 0);
+        row.put("needPaymentDetail", other.path("needDetail").asBoolean(false) ? 1 : 0);
+        row.put("needApplicationContent", other.path("needApplicationContent").asBoolean(true) ? 1 : 0);
+        row.put("requirePreapproval", other.path("requirePreapproval").asBoolean(false) ? 1 : 0);
+        row.put("projectBudgetControl", other.path("projectBudgetControl").asBoolean(false) ? 1 : 0);
+        row.put("preapprovalFormIdsJson", jsons.write(source.path("preapprovalFormIds").isArray() ? source.path("preapprovalFormIds") : jsons.mapper().createArrayNode()));
+        mapper.insertCatalogNode(row);
+        if ("FORM".equals(row.get("nodeKind"))) {
+            JsonNode mappings = source.path("accountMappings");
+            for (int i = 0; mappings.isArray() && i < mappings.size(); i++) {
+                mapper.insertAccountMapping(mappingRow(mappings.get(i), id, i));
+            }
+        }
+        JsonNode children = source.path("children");
+        for (int i = 0; children.isArray() && i < children.size(); i++) insertNode(children.get(i), id, i);
+    }
+
+    private Map<String, Object> mappingRow(JsonNode source, String formId, int order) {
+        JsonNode auxiliary = source.path("auxiliaryAccounting").isArray() ? source.path("auxiliaryAccounting") : source.path("auxiliary");
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("mappingId", jsons.text(source, "id", java.util.UUID.randomUUID().toString()));
+        row.put("formNodeId", formId); row.put("accountSetCode", jsons.text(source, "accountSetCode", null));
+        row.put("departmentFeeCategory", jsons.text(source, "departmentFeeCategory", ""));
+        row.put("subjectCode", jsons.text(source, "subjectCode", "")); row.put("subjectName", jsons.text(source, "subjectName", ""));
+        row.put("auxiliaryPerson", hasAux(auxiliary, "个人") ? 1 : 0); row.put("auxiliaryDepartment", hasAux(auxiliary, "部门") ? 1 : 0);
+        row.put("auxiliaryProject", hasAux(auxiliary, "项目") ? 1 : 0); row.put("auxiliarySupplier", hasAux(auxiliary, "供应商") ? 1 : 0);
+        row.put("auxiliaryContract", hasAux(auxiliary, "合同") ? 1 : 0); row.put("auxiliaryBankCard", hasAux(auxiliary, "银行卡") ? 1 : 0);
+        row.put("auxiliaryBusinessPerson", hasAux(auxiliary, "业务员") ? 1 : 0); row.put("sortOrder", order);
+        return row;
+    }
+
+    private boolean hasAux(JsonNode values, String expected) {
+        if (!values.isArray()) return false;
+        for (JsonNode value : values) if (expected.equals(value.asText())) return true;
+        return false;
+    }
+
+    private JsonNode buildCatalog(List<Map<String, Object>> nodes, List<Map<String, Object>> mappings) {
+        Map<String, ObjectNode> byId = new LinkedHashMap<>();
+        Map<String, ArrayNode> mappingsByNode = new LinkedHashMap<>();
+        for (Map<String, Object> row : mappings) {
+            ObjectNode item = jsons.mapper().createObjectNode();
+            item.put("id", value(row, "mapping_id")); item.put("accountSetCode", value(row, "account_set_code"));
+            item.put("departmentFeeCategory", value(row, "department_fee_category"));
+            item.put("subjectCode", value(row, "subject_code")); item.put("subjectName", value(row, "subject_name"));
+            ArrayNode auxiliary = item.putArray("auxiliaryAccounting");
+            addAux(auxiliary, row, "auxiliary_person", "个人"); addAux(auxiliary, row, "auxiliary_department", "部门");
+            addAux(auxiliary, row, "auxiliary_project", "项目"); addAux(auxiliary, row, "auxiliary_supplier", "供应商");
+            addAux(auxiliary, row, "auxiliary_contract", "合同"); addAux(auxiliary, row, "auxiliary_bank_card", "银行卡");
+            addAux(auxiliary, row, "auxiliary_business_person", "业务员");
+            mappingsByNode.computeIfAbsent(value(row, "form_node_id"), ignored -> jsons.mapper().createArrayNode()).add(item);
+        }
+        for (Map<String, Object> row : nodes) {
+            ObjectNode node = jsons.mapper().createObjectNode();
+            String id = value(row, "node_id"); String kind = "FORM".equals(value(row, "node_kind")) ? "form" : "folder";
+            node.put("id", id); node.put("name", value(row, "node_name")); node.put("kind", kind);
+            node.put("enabled", bool(row, "enabled")); node.put("ownForm", bool(row, "own_form")); node.put("ownFlow", bool(row, "own_flow"));
+            String family = value(row, "document_family"); if (family != null) node.put("family", family);
+            String status = value(row, "publish_status"); if (status != null) node.put("status", status);
+            String formConfigId = value(row, "form_config_id"); if (formConfigId != null) node.put("formConfigId", Long.valueOf(formConfigId));
+            String flowConfigId = value(row, "flow_config_id"); if (flowConfigId != null) node.put("flowConfigId", Long.valueOf(flowConfigId));
+            if ("form".equals(kind)) {
+                node.put("formId", id);
+                ObjectNode other = node.putObject("other");
+                other.put("needInvoice", bool(row, "need_invoice")); other.put("needDetail", bool(row, "need_payment_detail"));
+                other.put("needApplicationContent", bool(row, "need_application_content"));
+                other.put("requirePreapproval", bool(row, "require_preapproval")); other.put("projectBudgetControl", bool(row, "project_budget_control"));
+                node.set("preapprovalFormIds", parseJsonArray(row.get("preapproval_form_ids_json")));
+                ArrayNode nodeMappings = mappingsByNode.getOrDefault(id, jsons.mapper().createArrayNode());
+                for (JsonNode mapping : nodeMappings) ((ObjectNode) mapping).put("feeType", node.path("name").asText());
+                node.set("accountMappings", nodeMappings);
+            } else node.putArray("children");
+            byId.put(id, node);
+        }
+        ArrayNode roots = jsons.mapper().createArrayNode();
+        for (Map<String, Object> row : nodes) {
+            ObjectNode node = byId.get(value(row, "node_id")); String parent = value(row, "parent_node_id");
+            if (parent == null || !byId.containsKey(parent)) roots.add(node);
+            else byId.get(parent).withArray("children").add(node);
+        }
+        return roots;
+    }
+
+    private void addAux(ArrayNode output, Map<String, Object> row, String key, String label) {
+        if (bool(row, key)) output.add(label);
+    }
+    private boolean bool(Map<String, Object> row, String key) { Object value = row.get(key); return value instanceof Boolean b ? b : value != null && ((Number) value).intValue() != 0; }
+    private String value(Map<String, Object> row, String key) { Object value = row.get(key); return value == null ? null : value.toString(); }
+    private ArrayNode parseJsonArray(Object value) { return value == null ? jsons.mapper().createArrayNode() : jsons.array(jsons.parse(value.toString())); }
+    private Long nullableLong(JsonNode value) {
+        if (value == null || value.isNull() || value.asText().isBlank()) return null;
+        try { return Long.valueOf(value.asText()); } catch (NumberFormatException ignored) { return null; }
     }
 
     /** 执行业务处理；关键参数：key、version。 */
@@ -133,10 +241,8 @@ public class ConfigServiceImpl implements ConfigService {
 
     /** 执行业务处理；关键参数：key、kind。 */
     private JsonNode ownConfig(String key, String kind) {
-        Match match = find(catalog(true), key, new ArrayList<>());
-        String configKey = match == null ? key : jsons.text(match.node(), "formId", match.node().path("id").asText(key));
-        String versionField = "form".equals(kind) ? "activeFormVersionId" : "activeFlowVersionId";
-        long version = match == null ? 1L : match.node().path(versionField).asLong(1L);
+        String configKey = resolveConfigKey(key, kind);
+        long version = activeVersionId(key, kind);
         JsonNode row = version == 1L ? null : byVersion(kind, configKey, version);
         if (row != null) return row;
         return "form".equals(kind) ? defaultFormForNode(configKey, familyOf(key)) : defaultFlow(configKey, configKey);
@@ -210,17 +316,14 @@ public class ConfigServiceImpl implements ConfigService {
     /** 执行业务处理；关键参数：requested、kind。 */
     private long activeVersionId(String requested, String kind) {
         Match match = find(catalog(true), requested, new ArrayList<>());
-        if (match == null) return 1L;
         String versionField = "form".equals(kind) ? "activeFormVersionId" : "activeFlowVersionId";
-        if (!inheritsFromParent(match, kind)) return match.node().path(versionField).asLong(1L);
-        String ownField = "form".equals(kind) ? "ownForm" : "ownFlow";
-        for (int i = match.ancestors().size() - 2; i >= 0; i--) {
-            JsonNode ancestor = match.ancestors().get(i);
-            if (ancestor.path(ownField).asBoolean(false)) return ancestor.path(versionField).asLong(1L);
-        }
-        // A node may retain a stale version id after switching back to inheritance.
-        // If no ancestor owns a version, resolve to the standard default instead.
-        return 1L;
+        // Older JSON catalogs may still carry an explicit version reference.
+        if (match != null && match.node().hasNonNull(versionField)) return match.node().path(versionField).asLong(1L);
+        // The normalized tree does not store version ids; use the latest published configuration.
+        String configKey = resolveConfigKey(requested, kind);
+        JsonNode latest = latest(kind, configKey);
+        String configVersionField = "form".equals(kind) ? "formVersionId" : "flowVersionId";
+        return latest == null ? 1L : latest.path(configVersionField).asLong(1L);
     }
 
     /** 执行业务处理；无输入参数。 */

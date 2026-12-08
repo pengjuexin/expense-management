@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- 角色与角色成员相关 SQL 映射。 -->
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.crown.expense.dao.resource.RoleMapper">
+  <sql id="roleColumns">
+    role_id AS id, role_code AS code, role_name AS name, description, enabled
+  </sql>
+  <sql id="roleFilters">
+    <if test="keyword != null and keyword != ''">AND (role_code LIKE CONCAT('%',#{keyword},'%') OR role_name LIKE CONCAT('%',#{keyword},'%') OR description LIKE CONCAT('%',#{keyword},'%'))</if>
+    <if test="status != null and status != ''">AND enabled = #{status}</if>
+  </sql>
+  <sql id="memberColumns">
+    role_member_id AS id, role_id AS roleId, member_id AS memberId, user_id AS userId, staff_id AS staffId,
+    member_name AS name, department, position, mobile, card_no AS cardNo, certificate_type AS certificateType,
+    certificate_no AS certificateNo, status, scope_type AS scopeType,
+    scope_departments AS scopeDepartments
+  </sql>
+  <select id="selectRoles" resultType="com.crown.expense.pojo.resource.Role">
+    SELECT <include refid="roleColumns"/> FROM feikong_resource_role
+    WHERE organization_id = #{organizationId}
+    ORDER BY role_id
+  </select>
+  <select id="countRoles" resultType="long">
+    SELECT COUNT(*) FROM feikong_resource_role WHERE organization_id = #{organizationId}
+    <include refid="roleFilters"/>
+  </select>
+  <select id="pageRoles" resultType="com.crown.expense.pojo.resource.Role">
+    SELECT <include refid="roleColumns"/> FROM feikong_resource_role
+    WHERE organization_id = #{organizationId}
+    <include refid="roleFilters"/>
+    ORDER BY role_id LIMIT #{limit} OFFSET #{offset}
+  </select>
+  <select id="selectRole" resultType="com.crown.expense.pojo.resource.Role">
+    SELECT <include refid="roleColumns"/> FROM feikong_resource_role
+    WHERE organization_id = #{organizationId} AND role_id = #{id}
+  </select>
+  <insert id="upsertRole">
+    INSERT INTO feikong_resource_role(role_id, organization_id, role_code, role_name, description, enabled, created_by, updated_by)
+    VALUES(#{role.id}, #{organizationId}, #{role.code}, #{role.name}, #{role.description}, #{role.enabled},
+      #{actorId}, #{actorId})
+    ON DUPLICATE KEY UPDATE role_code=VALUES(role_code), role_name=VALUES(role_name), description=VALUES(description),
+      enabled=VALUES(enabled), updated_by=VALUES(updated_by)
+  </insert>
+  <delete id="deleteRole">
+    DELETE FROM feikong_resource_role
+    WHERE organization_id = #{organizationId} AND role_id = #{id}
+  </delete>
+  <select id="selectMembers" resultType="com.crown.expense.pojo.resource.RoleMember">
+    SELECT <include refid="memberColumns"/> FROM feikong_resource_role_member
+    WHERE organization_id = #{organizationId} AND role_id = #{roleId}
+    ORDER BY role_member_id
+  </select>
+  <select id="selectMember" resultType="com.crown.expense.pojo.resource.RoleMember">
+    SELECT <include refid="memberColumns"/> FROM feikong_resource_role_member
+    WHERE organization_id = #{organizationId} AND role_member_id = #{id}
+  </select>
+  <insert id="upsertMember">
+    INSERT INTO feikong_resource_role_member(role_member_id, organization_id, role_id, member_id, user_id, staff_id,
+      member_name, department, position, mobile, card_no, certificate_type, certificate_no, status,
+      scope_type, scope_departments, created_by, updated_by)
+    VALUES(#{member.id}, #{organizationId}, #{member.roleId}, #{member.memberId}, #{member.userId}, #{member.staffId},
+      #{member.name}, #{member.department}, #{member.position}, #{member.mobile}, #{member.cardNo},
+      #{member.certificateType}, #{member.certificateNo}, #{member.status}, #{member.scopeType},
+      #{member.scopeDepartments}, #{actorId}, #{actorId})
+    ON DUPLICATE KEY UPDATE role_id=VALUES(role_id), member_id=VALUES(member_id), user_id=VALUES(user_id),
+      staff_id=VALUES(staff_id), member_name=VALUES(member_name), department=VALUES(department),
+      position=VALUES(position), mobile=VALUES(mobile), card_no=VALUES(card_no),
+      certificate_type=VALUES(certificate_type), certificate_no=VALUES(certificate_no), status=VALUES(status),
+      scope_type=VALUES(scope_type), scope_departments=VALUES(scope_departments),
+      updated_by=VALUES(updated_by)
+  </insert>
+  <delete id="deleteMember">
+    DELETE FROM feikong_resource_role_member
+    WHERE organization_id = #{organizationId} AND role_member_id = #{id}
+  </delete>
+  <delete id="deleteMembersByRole">
+    DELETE FROM feikong_resource_role_member
+    WHERE organization_id = #{organizationId} AND role_id = #{roleId}
+  </delete>
+</mapper>

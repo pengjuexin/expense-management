@@ -37,9 +37,36 @@ app:
   auth:
     allow-development-headers: false
     default-organization-id: ${DEFAULT_ORG_ID:1}
+  invoice:
+    verify:
+      # 生产环境接入爱信诺开放平台发票查验服务；本地 profile 默认使用模拟查验。
+      mock: ${INVOICE_VERIFY_MOCK:false}
+      base-url: ${INVOICE_VERIFY_BASE_URL:https://digi.51fapiao.cn}
+      # 开放平台统一网关地址与令牌接口地址；留空时按 base-url 自动拼接。
+      gateway-url: ${INVOICE_VERIFY_GATEWAY_URL:}
+      token-url: ${INVOICE_VERIFY_TOKEN_URL:}
+      user-name: ${INVOICE_VERIFY_USER_NAME:}
+      taxpayer-id: ${INVOICE_VERIFY_TAXPAYER_ID:}
+      terminal-id: ${INVOICE_VERIFY_TERMINAL_ID:0}
+      authorization-code: ${INVOICE_VERIFY_AUTHORIZATION_CODE:}
+      registration-code: ${INVOICE_VERIFY_REGISTRATION_CODE:}
+      sign-type: ${INVOICE_VERIFY_SIGN_TYPE:HMacSHA256}
+      call-type: ${INVOICE_VERIFY_CALL_TYPE:1}
+      # 加密类型：2 CA 标准加密（依赖 CA 动态库），3 CA 通用加密，5 SM2 加密。
+      encrypt-code: ${INVOICE_VERIFY_ENCRYPT_CODE:5}
+      # 压缩标识：0 不压缩，2 GZip 压缩；报文大于 10k 时自动使用 2。
+      zip-code: ${INVOICE_VERIFY_ZIP_CODE:2}
+      sm2-public-key: ${INVOICE_VERIFY_SM2_PUBLIC_KEY:}
+      sm2-private-key: ${INVOICE_VERIFY_SM2_PRIVATE_KEY:}
+      ca-server-cert-path: ${INVOICE_VERIFY_CA_SERVER_CERT_PATH:}
+      ca-client-pfx-path: ${INVOICE_VERIFY_CA_CLIENT_PFX_PATH:}
+      ca-client-pfx-password: ${INVOICE_VERIFY_CA_CLIENT_PFX_PASSWORD:}
+      ca-dll-path: ${INVOICE_VERIFY_CA_DLL_PATH:}
+      poll-interval-ms: ${INVOICE_VERIFY_POLL_INTERVAL_MS:1000}
+      poll-timeout-ms: ${INVOICE_VERIFY_POLL_TIMEOUT_MS:20000}
 
 mybatis:
-  mapper-locations: classpath:/mapper/*.xml
+  mapper-locations: classpath:/mapper/**/*.xml
   configuration:
     map-underscore-to-camel-case: true
 
@@ -57,6 +84,10 @@ spring:
 app:
   auth:
     allow-development-headers: true
+  invoice:
+    verify:
+      # 本地未配置税局查验凭证时使用模拟结果，避免无法提交报销单。
+      mock: ${INVOICE_VERIFY_MOCK:true}
 logging:
   level:
     com.crown.expense: INFO

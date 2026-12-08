@@ -5,11 +5,13 @@ package com.crown.expense.service.finance.impl;
 
 import com.crown.expense.dao.finance.FinanceMapper;
 import com.crown.expense.integration.finance.U9VoucherGateway;
+import com.crown.expense.integration.invoice.InvoiceVerifyGateway;
 import com.crown.expense.common.ApiException;
 import com.crown.expense.common.PageResult;
 import com.crown.expense.common.Jsons;
 import com.crown.expense.service.document.DocumentService;
 import com.crown.expense.service.finance.FinanceService;
+import com.crown.expense.service.invoice.InvoiceDetailService;
 import com.crown.expense.security.Actor;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -21,6 +23,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -36,12 +40,17 @@ public class FinanceServiceImpl implements FinanceService {
     private final Jsons jsons;
     private final DocumentService documents;
     private final U9VoucherGateway u9;
+    private final InvoiceDetailService invoiceDetails;
+    private final InvoiceVerifyGateway invoiceGateway;
 
-    public FinanceServiceImpl(FinanceMapper mapper, Jsons jsons, DocumentService documents, U9VoucherGateway u9) {
+    public FinanceServiceImpl(FinanceMapper mapper, Jsons jsons, DocumentService documents, U9VoucherGateway u9,
+                              InvoiceDetailService invoiceDetails, InvoiceVerifyGateway invoiceGateway) {
         this.mapper = mapper;
         this.jsons = jsons;
         this.documents = documents;
         this.u9 = u9;
+        this.invoiceDetails = invoiceDetails;
+        this.invoiceGateway = invoiceGateway;
     }
 
     /** 执行业务处理；关键参数：actor。 */
@@ -154,27 +163,151 @@ public class FinanceServiceImpl implements FinanceService {
         return result;
     }
 
-    /** 执行业务处理；关键参数：body、actor。 */
+    /**
+     * 发票查验：校验发票要素，调用税局查验接口（或本地模拟），并把查验结果写入发票明细表。
+     * 发票号码是判重条件；已查验通过的发票不能被其他单据重复使用。
+     */
+    @Transactional
     @Override
     public JsonNode verifyInvoices(JsonNode body, Actor actor) {
         ArrayNode invoices = jsons.array(body.path("invoices"));
-        String documentId = jsons.text(body, "documentId", "");
-        Set<String> seen = new HashSet<>();
-        List<ObjectNode> results = new ArrayList<>();
-        boolean allValid = true;
-        for (JsonNode invoice : invoices) {
-            String invoiceNo = jsons.text(invoice, "invoiceNo", "").trim();
-            String normalized = invoiceNo.toUpperCase();
-            boolean duplicateInRequest = !normalized.isBlank() && !seen.add(normalized);
-            Integer claims = normalized.isBlank() ? 0 : mapper.invoiceClaimCount(actor.organizationId(), normalized, documentId);
-            boolean duplicateClaim = claims != null && claims > 0;
-            boolean valid = !invoiceNo.isBlank() && !duplicateInRequest && !duplicateClaim;
-            ObjectNode result = jsons.mapper().createObjectNode(); result.put("invoiceNo", invoiceNo); result.put("valid", valid);
-            result.put("message", valid ? "验真通过" : duplicateInRequest || duplicateClaim ? "该发票已重复报销" : "发票号码不能为空");
-            results.add(result); allValid &= valid;
+        if (invoices.isEmpty()) throw ApiException.badRequest("请至少提供一张发票");
+        String documentId = jsons.text(body, "documentId", "").trim();
+        String documentType = jsons.text(body, "documentType", "REIMBURSEMENT").trim().toUpperCase();
+        if (!documentId.isBlank()) {
+            documents.table(documentType);
+            JsonNode document = documents.findRaw(documentType, documentId);
+            if (!actor.organizationId().equals(document.path("organizationId").asText())
+                    || !actor.id().equals(document.path("applicantId").asText())) {
+                throw new ApiException(HttpStatus.FORBIDDEN, "仅申请人可以查验此单据的发票");
+            }
+            if (!List.of("DRAFT", "RETURNED").contains(document.path("status").asText())) {
+                throw ApiException.conflict("当前单据状态不允许查验发票");
+            }
         }
-        ObjectNode result = jsons.mapper().createObjectNode(); result.put("valid", allValid); result.set("results", jsons.mapper().valueToTree(results));
-        result.put("message", allValid ? "发票验真通过" : "存在重复或无效发票"); return result;
+
+        int size = invoices.size();
+        List<InvoiceDetailService.InvoiceRow> rows = new ArrayList<>(size);
+        Map<String, Integer> invoiceNoCounts = new HashMap<>();
+        for (JsonNode invoice : invoices) {
+            InvoiceDetailService.InvoiceRow row = InvoiceDetailService.row(invoice);
+            rows.add(row);
+            if (!row.invoiceNo().isBlank()) {
+                invoiceNoCounts.put(row.invoiceNo(), invoiceNoCounts.getOrDefault(row.invoiceNo(), 0) + 1);
+            }
+        }
+
+        boolean[] valid = new boolean[size];
+        boolean[] reused = new boolean[size];
+        String[] messages = new String[size];
+        List<Integer> verifyIndexes = new ArrayList<>();
+        List<InvoiceVerifyGateway.InvoiceQuery> queries = new ArrayList<>();
+        for (int index = 0; index < size; index++) {
+            InvoiceDetailService.InvoiceRow row = rows.get(index);
+            String error = validateInvoiceRow(row);
+            if (error == null && invoiceNoCounts.getOrDefault(row.invoiceNo(), 0) > 1) {
+                error = "本次提交中发票号码重复：" + row.invoiceNo();
+            }
+            if (error == null && !documentId.isBlank()) {
+                InvoiceDetailService.InvoiceDetail own = invoiceDetails.findByDocumentAndInvoiceNo(
+                        actor.organizationId(), documentType, documentId, row.invoiceNo());
+                if (own != null && own.passed() && InvoiceDetailService.sameInvoice(own, row)) {
+                    valid[index] = true;
+                    reused[index] = true;
+                    messages[index] = "该发票已查验通过，无需重复查验";
+                    continue;
+                }
+                InvoiceDetailService.InvoiceDetail other = invoiceDetails.findPassedByInvoiceNo(
+                        actor.organizationId(), row.invoiceNo(), documentId);
+                if (other != null) error = "该发票已被其他单据查验通过，不能重复使用";
+            }
+            if (error == null) {
+                Integer claims = mapper.invoiceClaimCount(actor.organizationId(), row.invoiceNo(), documentId);
+                if (claims != null && claims > 0) error = "该发票已被其他单据报销使用";
+            }
+            if (error != null) {
+                valid[index] = false;
+                messages[index] = error;
+            } else {
+                verifyIndexes.add(index);
+                queries.add(new InvoiceVerifyGateway.InvoiceQuery(row.invoiceCode(), row.invoiceNo(),
+                        row.invoiceDate(), row.amount().toPlainString(), row.checkCode()));
+            }
+        }
+
+        if (!queries.isEmpty()) {
+            List<InvoiceVerifyGateway.Outcome> outcomes = invoiceGateway.verify(queries);
+            for (int offset = 0; offset < verifyIndexes.size(); offset++) {
+                int index = verifyIndexes.get(offset);
+                if (offset < outcomes.size()) {
+                    valid[index] = outcomes.get(offset).passed();
+                    messages[index] = outcomes.get(offset).message();
+                } else {
+                    valid[index] = false;
+                    messages[index] = "未获取到查验结果";
+                }
+            }
+        }
+
+        if (!documentId.isBlank()) {
+            // 同一单据内同一发票号码只保留一条明细（重复项已在结果中标记失败）。
+            Set<String> persisted = new HashSet<>();
+            for (int index = 0; index < size; index++) {
+                // 已查验通过且信息未变化的发票保留原查验结果和查验时间。
+                if (reused[index]) continue;
+                String invoiceNo = rows.get(index).invoiceNo();
+                if (invoiceNo.isBlank() || !persisted.add(invoiceNo)) continue;
+                invoiceDetails.upsertVerification(actor.organizationId(), documentType, documentId, rows.get(index),
+                        valid[index] ? "PASSED" : "FAILED", messages[index]);
+            }
+        }
+
+        boolean allValid = true;
+        ArrayNode results = jsons.mapper().createArrayNode();
+        for (int index = 0; index < size; index++) {
+            ObjectNode result = results.addObject();
+            result.put("invoiceCode", rows.get(index).invoiceCode());
+            result.put("invoiceNo", rows.get(index).invoiceNo());
+            result.put("valid", valid[index]);
+            result.put("verifyStatus", valid[index] ? "PASSED" : "FAILED");
+            result.put("message", messages[index]);
+            allValid &= valid[index];
+        }
+        ObjectNode result = jsons.mapper().createObjectNode();
+        result.put("valid", allValid);
+        result.set("results", results);
+        result.put("message", allValid ? "发票查验通过" : "存在未通过查验的发票");
+        return result;
+    }
+
+    /** 校验单张发票的必填要素、长度、日期格式和金额精度。 */
+    private String validateInvoiceRow(InvoiceDetailService.InvoiceRow row) {
+        if (row.invoiceCode().isBlank()) return "发票代码不能为空";
+        if (row.invoiceCode().length() > 32) return "发票代码长度不能超过32个字符";
+        if (row.invoiceNo().isBlank()) return "发票号码不能为空";
+        if (row.invoiceNo().length() > 64) return "发票号码长度不能超过64个字符";
+        if (row.taxRate().isBlank()) return "税率不能为空";
+        if (row.taxRate().length() > 32) return "税率长度不能超过32个字符";
+        if (row.checkCode().length() > 64) return "校验码长度不能超过64个字符";
+        if (row.invoiceDate().isBlank()) return "开票日期不能为空";
+        try {
+            LocalDate.parse(row.invoiceDate());
+        } catch (DateTimeParseException exception) {
+            return "开票日期格式应为 yyyy-MM-dd";
+        }
+        String amountError = validateInvoiceAmount(row.amount(), "金额(含税)");
+        if (amountError != null) return amountError;
+        String taxError = validateInvoiceAmount(row.taxAmount(), "税额");
+        if (taxError != null) return taxError;
+        return validateInvoiceAmount(row.netAmount(), "不含税金额");
+    }
+
+    private String validateInvoiceAmount(BigDecimal amount, String label) {
+        if (amount == null) return label + "不能为空";
+        if (amount.signum() < 0) return label + "不能为负数";
+        if (amount.scale() > 2) return label + "最多保留两位小数";
+        if (amount.compareTo(new BigDecimal("9999999999999999.99")) > 0) return label + "超出允许范围";
+        return null;
     }
 
     /** 执行业务处理；关键参数：body、actor。 */

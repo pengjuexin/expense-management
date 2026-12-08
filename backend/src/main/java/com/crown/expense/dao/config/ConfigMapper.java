@@ -4,16 +4,21 @@
 package com.crown.expense.dao.config;
 
 import org.apache.ibatis.annotations.Mapper;
+
 import org.apache.ibatis.annotations.Param;
 import java.util.List;
 import java.util.Map;
 
 @Mapper
 public interface ConfigMapper {
-    List<String> selectCatalog(@Param("active") boolean active);
-    int saveCatalog(@Param("json") String json, @Param("actorId") String actorId);
-    int activateCatalog(@Param("defaultJson") String defaultJson, @Param("actorId") String actorId);
-    Long catalogRevision();
+    List<Map<String, Object>> selectCatalogNodes();
+    List<Map<String, Object>> selectAccountMappings();
+    List<String> selectLegacyCatalog(@Param("active") boolean active);
+    int markCatalogNormalized();
+    int deleteCatalogNodes();
+    int deleteAccountMapping(@Param("formId") String formId, @Param("mappingId") String mappingId);
+    int insertCatalogNode(@Param("node") Map<String, Object> node);
+    int insertAccountMapping(@Param("mapping") Map<String, Object> mapping);
     Integer nextVersion(@Param("kind") String kind, @Param("key") String key);
     int insertVersion(@Param("kind") String kind, @Param("key") String key, @Param("version") int version, @Param("json") String json, @Param("actorId") String actorId);
     Long lastInsertId();
