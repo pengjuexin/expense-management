@@ -84,7 +84,7 @@ export default function Rules() {
   const [catalog, setCatalog] = useState([]);
   const [templates, setTemplates] = useState([]);
   const [roles, setRoles] = useState([]);
-  const [accountSubjects, setAccountSubjects] = useState([]);
+  const [ledgerSubjects, setLedgerSubjects] = useState([]);
   const [selectedId, setSelectedId] = useState('');
   const [tab, setTab] = useState('basic');
   const [search, setSearch] = useState('');
@@ -123,10 +123,10 @@ export default function Rules() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([api.getConfigCatalog(), api.listConfigTemplates(), api.listRoles(), api.getAccountSubjects()])
+    Promise.all([api.getConfigCatalog(), api.listConfigTemplates(), api.listRoles(), api.getLedgerSubjects()])
       .then(([tree, formTemplates, roleRows, subjectRows]) => {
         if (!active) return;
-        setCatalog(tree || []); setTemplates(formTemplates || []); setRoles(roleRows || []); setAccountSubjects(subjectRows || []);
+        setCatalog(tree || []); setTemplates(formTemplates || []); setRoles(roleRows || []); setLedgerSubjects(subjectRows || []);
         const forms = flattenConfigForms(tree || []); setSelectedId(forms[0]?.id || tree?.[0]?.id || '');
         loaded.current = true;
       })
@@ -315,10 +315,12 @@ export default function Rules() {
       <Button type="text" size="small" className="config-tree-menu" onClick={(event) => event.stopPropagation()}>···</Button>
     </Dropdown>
   </div>, children: treeData(item.children) }));
+  const ledgerSubjectByCode = new Map(ledgerSubjects.map((subject) => [subject.code, subject]));
   const accountMappingRows = (node?.accountMappings || []).map((item, index) => ({
     ...item,
     id: item.id || item.mappingId || item.subjectCode + '-' + index,
     sourceIndex: index,
+    subjectName: ledgerSubjectByCode.get(item.subjectCode)?.name || item.subjectName || '',
     departmentFeeCategory: item.departmentFeeCategory || item.departmentCategory || '',
     auxiliaryAccounting: item.auxiliaryAccounting || item.auxiliary || [],
   }));
@@ -327,7 +329,7 @@ export default function Rules() {
     mapping.subjectCode, mapping.subjectName, mapping.departmentFeeCategory,
   ].some((value) => String(value || '').toLowerCase().includes(normalizedMappingQuery)));
   const subjectSearch = subjectQuery.trim().toLowerCase();
-  const subjectOptions = subjectSearch ? accountSubjects.filter((subject) => (
+  const subjectOptions = subjectSearch ? ledgerSubjects.filter((subject) => (
     subject.code.toLowerCase().startsWith(subjectSearch) || subject.name.toLowerCase().includes(subjectSearch)
   )).slice(0, 40).map((subject) => ({ value: subject.code, label: subject.code + ' · ' + subject.name })) : [];
   const canInherit = (selectedRef?.ancestors?.length || 0) > 1;
@@ -473,7 +475,7 @@ export default function Rules() {
       feeType: node?.name || mapping.feeType || undefined,
       departmentFeeCategory: mapping.departmentFeeCategory || mapping.departmentCategory || (index === null ? '管理部门' : ''),
       subjectCode: mapping.subjectCode || '',
-      subjectName: mapping.subjectName || accountSubjects.find((item) => item.code === mapping.subjectCode)?.name || '',
+      subjectName: ledgerSubjectByCode.get(mapping.subjectCode)?.name || mapping.subjectName || '',
       auxiliaryAccounting: mapping.auxiliaryAccounting || mapping.auxiliary || [],
     });
     setEditingMappingIndex(index);
@@ -519,11 +521,8 @@ export default function Rules() {
 
   /** 处理用户操作；关键参数：code。 */
   function onMappingSubjectChange(code) {
-    const subject = accountSubjects.find((item) => item.code === code);
-    mappingForm.setFieldsValue({
-      subjectName: subject?.name || '',
-      auxiliaryAccounting: subject?.auxiliaryAccounting || [],
-    });
+    const subject = ledgerSubjectByCode.get(code);
+    mappingForm.setFieldsValue({ subjectName: subject?.name || '' });
     setSubjectQuery(code || '');
   }
 
@@ -533,8 +532,8 @@ export default function Rules() {
     try { values = await mappingForm.validateFields(); } catch { return; }
     const mappings = node.accountMappings || [];
     const existing = editingMappingIndex === null ? null : mappings[editingMappingIndex];
-    const subject = accountSubjects.find((item) => item.code === values.subjectCode);
-    if (!subject && (!existing || existing.subjectCode !== values.subjectCode)) { message.error('请选择 U9 科目目录中的科目'); return; }
+    const subject = ledgerSubjectByCode.get(values.subjectCode);
+    if (!subject && (!existing || existing.subjectCode !== values.subjectCode)) { message.error('请选择账簿科目表中的科目'); return; }
     const duplicate = mappings.some((item, index) => index !== editingMappingIndex &&
       (item.departmentFeeCategory || item.departmentCategory || '') === (values.departmentFeeCategory || '') &&
       item.subjectCode === values.subjectCode);
@@ -561,6 +560,12 @@ export default function Rules() {
       setDirty(false);
       closeMappingDialog();
       message.success(wasEditing ? '科目映射已更新' : '科目映射已添加');
+      try {
+        const refreshedCatalog = await api.getConfigCatalog();
+        setCatalog(refreshedCatalog || nextCatalog);
+      } catch (refreshFailure) {
+        reportRequestError(refreshFailure, '科目映射已保存，但页面刷新失败');
+      }
     } catch (failure) {
       reportRequestError(failure, '科目映射保存失败');
     } finally {

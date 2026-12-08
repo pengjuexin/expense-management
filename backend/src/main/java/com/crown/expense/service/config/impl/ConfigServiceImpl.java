@@ -16,7 +16,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class ConfigServiceImpl implements ConfigService {
@@ -235,8 +237,29 @@ public class ConfigServiceImpl implements ConfigService {
 
     /** 执行业务处理；无输入参数。 */
     @Override
-    public JsonNode accountSubjects() {
-        return standardDefault("subjects", "u9-chart");
+    public JsonNode ledgerSubjects() {
+        List<Map<String, Object>> rows = mapper.ledgerSubjects();
+        Map<String, String> namesByCode = new HashMap<>();
+        for (Map<String, Object> row : rows) {
+            namesByCode.put(String.valueOf(row.get("code")), String.valueOf(row.get("name")));
+        }
+
+        ArrayNode result = jsons.mapper().createArrayNode();
+        for (Map<String, Object> row : rows) {
+            String code = String.valueOf(row.get("code"));
+            String name = String.valueOf(row.get("name"));
+            for (int parentLength = code.length() - 2; parentLength >= 4; parentLength -= 2) {
+                String parentName = namesByCode.get(code.substring(0, parentLength));
+                if (parentName != null && !parentName.isBlank()) name = parentName + "┆" + name;
+            }
+            ObjectNode subject = result.addObject();
+            subject.put("code", code);
+            subject.put("name", name);
+            subject.put("availableAuxiliaryAccounting", String.valueOf(row.get("availableAuxiliaryAccounting")));
+            subject.put("balanceDirection", String.valueOf(row.get("balanceDirection")));
+            subject.put("subjectAttributeName", String.valueOf(row.get("subjectAttributeName")));
+        }
+        return result;
     }
 
     @Transactional

@@ -6,6 +6,7 @@ package com.crown.expense.dao.config;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import java.util.List;
+import java.util.Map;
 
 @Mapper
 public interface ConfigMapper {
@@ -26,4 +27,5 @@ public interface ConfigMapper {
     int deleteTemplates();
     int insertTemplate(@Param("id") String id, @Param("json") String json, @Param("actorId") String actorId);
     List<String> standardDefault(@Param("kind") String kind, @Param("key") String key);
+    List<Map<String, Object>> ledgerSubjects();
 }

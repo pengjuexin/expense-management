@@ -15,6 +15,7 @@ public interface FinanceMapper {
     List<Map<String,Object>> pageVouchers(@Param("organizationId") String organizationId, @Param("limit") int limit, @Param("offset") long offset);
     List<String> voucherForDocument(@Param("organizationId") String organizationId, @Param("type") String type, @Param("documentId") String documentId);
     List<Map<String,Object>> voucherByIdOrNumber(@Param("organizationId") String organizationId, @Param("id") String id);
+    int updateVoucherJson(@Param("organizationId") String organizationId, @Param("id") String id, @Param("json") String json);
     int markVoucherPushed(@Param("response") String response, @Param("id") String id);
     int invoiceClaimCount(@Param("organizationId") String organizationId, @Param("invoiceNo") String invoiceNo, @Param("documentId") String documentId);
     int deleteInvoiceClaims(@Param("organizationId") String organizationId, @Param("type") String type, @Param("documentId") String documentId);

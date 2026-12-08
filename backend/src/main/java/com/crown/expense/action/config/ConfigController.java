@@ -57,10 +57,10 @@ public class ConfigController {
         return ApiEnvelope.ok(null);
     }
 
-    @GetMapping("/config/defaults/subjects")
+    @GetMapping("/config/ledger-subjects")
     /** 执行业务处理；关键参数：request。 */
-    public ApiEnvelope<JsonNode> accountSubjects(HttpServletRequest request) {
-        actors.current(request); return ApiEnvelope.ok(configService.accountSubjects());
+    public ApiEnvelope<JsonNode> ledgerSubjects(HttpServletRequest request) {
+        actors.current(request); return ApiEnvelope.ok(configService.ledgerSubjects());
     }
 
     @GetMapping("/config/templates")

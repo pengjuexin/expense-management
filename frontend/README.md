@@ -9,10 +9,11 @@ React 18、Dva 2、Ant Design 4、Webpack 5。页面由 React 组件渲染，生
 ```text
 ../sql/schema-oceanbase-mysql.sql
 ../sql/seed-config-defaults.sql
+../sql/seed-ledger-subjects.sql
 ../sql/seed-local.sql
 ```
 
-其中 `seed-config-defaults.sql` 写入标准默认目录、单据和文件夹表单、审批流程、分组模板、U9 科目目录，以及原型 v09_2 中的组织架构（4 个账套及完整部门编码层级）；`seed-local.sql` 写入本地演示人员、角色、租房和单据等测试数据。标准默认值由数据库提供，前端不再内置 mock 数据。
+其中 `seed-config-defaults.sql` 写入标准默认目录、单据和文件夹表单、审批流程、分组模板，以及原型 v09_2 中的组织架构（4 个账套及完整部门编码层级）；`seed-ledger-subjects.sql` 从费用科目辅助核算规则表的第二个工作表导入五个科目字段；`seed-local.sql` 写入本地演示人员、角色、租房和单据等数据。前端不内置科目目录 mock 数据。
 
 ```bash
 npm ci
@@ -32,9 +33,9 @@ npm run build
 - `GET /api/config/forms/{formId}/active`、`GET /api/config/forms/{formId}/versions/{versionId}`
 - `GET /api/config/flows/{formId}/active`
 - `GET/PUT /api/config/templates`
-- `GET /api/config/defaults/subjects`
+- `GET /api/config/ledger-subjects`（读取账簿科目表，并返回按编码逐级拼接的科目名称）
 
-标准默认数据保存在 `feikong_config_default`，目录及用户保存的表单、流程、模板修改分别保存在配置业务表中。文件夹默认表单按业务类别提供申请内容组件；新增单据会读取当前生效版本，历史单据按保存的版本展示。
+标准默认目录、表单、流程和模板保存在 `feikong_config_default`；账簿科目单独保存在 `feikong_ledger_subject`。目录及用户保存的表单、流程、模板修改分别保存在配置业务表中。文件夹默认表单按业务类别提供申请内容组件；新增单据会读取当前生效版本，历史单据按保存的版本展示。
 
 ## 项目位置
 

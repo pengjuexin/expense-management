@@ -30,4 +30,9 @@
   <delete id="deleteTemplates">DELETE FROM feikong_config_template</delete>
   <insert id="insertTemplate">INSERT INTO feikong_config_template(template_id,template_json,updated_by) VALUES(#{id},CAST(#{json} AS JSON),#{actorId})</insert>
   <select id="standardDefault" resultType="string">SELECT config_json FROM feikong_config_default WHERE config_kind=#{kind} AND config_key=#{key}</select>
+  <select id="ledgerSubjects" resultType="map">
+    SELECT subject_code AS code,subject_name AS name,available_auxiliary_accounting AS availableAuxiliaryAccounting,
+           balance_direction AS balanceDirection,subject_attribute_name AS subjectAttributeName
+    FROM feikong_ledger_subject ORDER BY subject_code
+  </select>
 </mapper>

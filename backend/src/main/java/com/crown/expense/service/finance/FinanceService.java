@@ -17,8 +17,11 @@ public interface FinanceService {
     /** 执行业务处理；关键参数：type、id、actor。 */
     JsonNode preview(String type, String id, Actor actor);
 
-    /** 执行业务处理；关键参数：id、actor。 */
-    JsonNode push(String id, Actor actor);
+    /** 保存凭证分录确认内容；关键参数：id、voucher、actor。 */
+    JsonNode saveVoucher(String id, JsonNode voucher, Actor actor);
+
+    /** 执行业务处理；关键参数：id、allowWithoutWireFee、actor。 */
+    JsonNode push(String id, boolean allowWithoutWireFee, Actor actor);
 
     /** 执行业务处理；关键参数：body、actor。 */
     JsonNode verifyInvoices(JsonNode body, Actor actor);

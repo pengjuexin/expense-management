@@ -52,11 +52,14 @@ export const api = {
     method: 'POST', body: JSON.stringify(payload),
   }),
   listFinanceVouchers: (params = {}) => request('/finance/vouchers?' + new URLSearchParams(params).toString()),
-  pushFinanceVoucher: (id) => request('/finance/vouchers/' + encodeURIComponent(id) + '/actions', {
-    method: 'POST', body: JSON.stringify({ action: 'push' }),
+  saveFinanceVoucher: (id, data) => request('/finance/vouchers/' + encodeURIComponent(id), {
+    method: 'PUT', body: JSON.stringify(data),
+  }),
+  pushFinanceVoucher: (id, allowWithoutWireFee = false) => request('/finance/vouchers/' + encodeURIComponent(id) + '/actions', {
+    method: 'POST', body: JSON.stringify({ action: 'push', allowWithoutWireFee }),
   }),
   getConfigCatalog: () => request('/config/catalog'),
-  getAccountSubjects: () => request('/config/defaults/subjects'),
+  getLedgerSubjects: () => request('/config/ledger-subjects'),
   getPublishedConfigCatalog: () => request('/config/catalog/active'),
   listConfigTemplates: () => request('/config/templates'),
   saveConfigTemplates: (templates) => request('/config/templates', { method: 'PUT', body: JSON.stringify(templates) }),

@@ -1,6 +1,7 @@
 -- 配置中心默认值初始化数据。
 SET NAMES utf8mb4;
--- 标准配置目录、表单、审批流程、分组模板、U9 科目目录及原型 v09_2 的组织架构
+-- 标准配置目录、表单、审批流程、分组模板、历史 U9 科目 JSON 及原型 v09_2 的组织架构
+-- 科目映射改为读取 feikong_ledger_subject，不再读取历史 U9 科目 JSON
 -- 标准默认值只读，用户修改后的配置保存在独立配置表中
 START TRANSACTION;
 INSERT INTO feikong_config_default(config_kind,config_key,sort_order,config_json) VALUES

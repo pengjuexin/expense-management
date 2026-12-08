@@ -52,7 +52,7 @@ public interface ConfigService {
     List<JsonNode> templates();
 
     /** 执行业务处理；无输入参数。 */
-    JsonNode accountSubjects();
+    JsonNode ledgerSubjects();
 
     /** 创建或保存数据；关键参数：values、actor。 */
     void saveTemplates(JsonNode values, Actor actor);

@@ -20,9 +20,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -84,14 +87,67 @@ public class FinanceServiceImpl implements FinanceService {
 
     @Transactional
     @Override
+    /** 保存凭证分录确认内容；仅允许保存未推送凭证。 */
+    public JsonNode saveVoucher(String id, JsonNode changes, Actor actor) {
+        JsonNode lines = changes == null ? null : changes.path("lines");
+        if (lines == null || !lines.isArray()) {
+            throw ApiException.badRequest("凭证分录格式无效");
+        }
+        if (hasWireFeeLines(lines) && !hasWireFeePair(lines)) {
+            throw ApiException.badRequest("电汇手续费分录不完整或借贷金额不一致");
+        }
+        if (!changes.path("wireFeeConfirmed").asBoolean(false)) {
+            throw ApiException.badRequest("请确认电汇手续费分录");
+        }
+        List<Map<String, Object>> rows = mapper.voucherByIdOrNumber(actor.organizationId(), id);
+        if (rows.isEmpty()) throw ApiException.notFound("凭证不存在");
+        Map<String, Object> record = rows.get(0);
+        if ("PUSHED".equals(String.valueOf(record.get("pushStatus")))) throw ApiException.conflict("凭证已推送，不能再修改");
+
+        ObjectNode voucher = jsons.object(jsons.parse((String) record.get("voucherJson")));
+        ArrayNode savedLines = jsons.array(lines);
+        voucher.set("lines", savedLines);
+        voucher.put("wireFeeConfirmed", true);
+        voucher.put("debitTotal", totalOf(savedLines, "debitAmount", "debit"));
+        voucher.put("creditTotal", totalOf(savedLines, "creditAmount", "credit"));
+        String voucherId = String.valueOf(record.get("voucherId"));
+        if (mapper.updateVoucherJson(actor.organizationId(), voucherId, jsons.write(voucher)) == 0) {
+            List<Map<String, Object>> current = mapper.voucherByIdOrNumber(actor.organizationId(), voucherId);
+            if (current.isEmpty()) throw ApiException.notFound("凭证不存在");
+            if ("PUSHED".equals(String.valueOf(current.get(0).get("pushStatus")))) {
+                throw ApiException.conflict("凭证已推送，不能再修改");
+            }
+        }
+        return voucher;
+    }
+
+    @Transactional
+    @Override
     /** 执行业务处理；关键参数：id、actor。 */
-    public JsonNode push(String id, Actor actor) {
+    public JsonNode push(String id, boolean allowWithoutWireFee, Actor actor) {
         List<java.util.Map<String,Object>> rows = mapper.voucherByIdOrNumber(actor.organizationId(), id);
         if (rows.isEmpty()) throw ApiException.notFound("凭证不存在");
         java.util.Map<String,Object> row = rows.get(0);
         if ("PUSHED".equals(row.get("pushStatus").toString())) throw ApiException.conflict("凭证已推送");
+        JsonNode voucher = jsons.parse((String) row.get("voucherJson"));
+        if (!voucher.path("wireFeeConfirmed").asBoolean(false) && !allowWithoutWireFee) {
+            throw ApiException.conflict("电汇手续费尚未确认，请先确认或选择直接推送 U9");
+        }
+        if (hasWireFeeLines(voucher.path("lines")) && !hasWireFeePair(voucher.path("lines"))) {
+            throw ApiException.conflict("电汇手续费分录不完整或借贷金额不一致");
+        }
         log.info("推送凭证至 U9 voucherId={} actor={}", row.get("voucherId"), actor.id());
-        JsonNode response = u9.push(jsons.parse((String) row.get("voucherJson")));
+        ObjectNode payload = jsons.object(voucher);
+        payload.remove("wireFeeConfirmed");
+        for (JsonNode line : payload.path("lines")) {
+            if (line.isObject()) {
+                ObjectNode entry = (ObjectNode) line;
+                entry.remove("wireFee");
+                entry.remove("wireFeePairId");
+                entry.remove("wireFeeSide");
+            }
+        }
+        JsonNode response = u9.push(payload);
         mapper.markVoucherPushed(response == null ? null : jsons.write(response), (String) row.get("voucherId"));
         log.info("凭证推送完成 voucherId={}", row.get("voucherId"));
         ObjectNode result = jsons.object(response); result.put("voucherId", row.get("voucherId").toString()); result.put("pushStatus", "PUSHED");
@@ -171,6 +227,49 @@ public class FinanceServiceImpl implements FinanceService {
         body.put("documentNo", document.path("documentNo").asText());
         mapper.saveVoucher(id, organizationId, type, documentId, document.path("documentNo").asText(), jsons.write(body));
         return body;
+    }
+
+    private boolean hasWireFeePair(JsonNode lines) {
+        if (lines == null || !lines.isArray()) return false;
+        Map<String, List<JsonNode>> pairs = new HashMap<>();
+        for (JsonNode line : lines) {
+            String pairId = line.path("wireFeePairId").asText("");
+            if (!line.path("wireFee").asBoolean(false) || pairId.isBlank()) continue;
+            pairs.computeIfAbsent(pairId, ignored -> new ArrayList<>()).add(line);
+        }
+        return !pairs.isEmpty() && pairs.values().stream().allMatch(pair -> {
+            if (pair.size() != 2) return false;
+            JsonNode debit = pair.stream().filter(line -> "debit".equals(line.path("wireFeeSide").asText())).findFirst().orElse(null);
+            JsonNode credit = pair.stream().filter(line -> "credit".equals(line.path("wireFeeSide").asText())).findFirst().orElse(null);
+            return debit != null && credit != null && lineAmount(debit, "debitAmount", "debit")
+                    .compareTo(lineAmount(credit, "creditAmount", "credit")) == 0;
+        });
+    }
+
+    private boolean hasWireFeeLines(JsonNode lines) {
+        if (lines == null || !lines.isArray()) return false;
+        for (JsonNode line : lines) {
+            if (line.path("wireFee").asBoolean(false) || !line.path("wireFeePairId").asText("").isBlank()) return true;
+        }
+        return false;
+    }
+
+    private BigDecimal totalOf(JsonNode lines, String field, String fallback) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (JsonNode line : lines) total = total.add(lineAmount(line, field, fallback));
+        return total;
+    }
+
+    private BigDecimal lineAmount(JsonNode line, String field, String fallback) {
+        JsonNode value = line.path(field);
+        if (value.isMissingNode() || value.isNull() || value.asText().isBlank()) value = line.path(fallback);
+        String text = value.asText("0").replace(",", "").trim();
+        if (text.isBlank()) return BigDecimal.ZERO;
+        try {
+            return new BigDecimal(text);
+        } catch (NumberFormatException ignored) {
+            return BigDecimal.ZERO;
+        }
     }
 
     /** 执行业务处理；关键参数：status。 */

@@ -51,12 +51,18 @@ public class FinanceController {
         return ApiEnvelope.ok(finance.preview(documentType.toUpperCase(), documentId, actors.current(request)));
     }
 
+    @PutMapping("/finance/vouchers/{id}")
+    /** 保存凭证分录确认内容。 */
+    public ApiEnvelope<JsonNode> saveVoucher(@PathVariable String id, @RequestBody JsonNode body, HttpServletRequest request) {
+        return ApiEnvelope.ok(finance.saveVoucher(id, body, actors.current(request)));
+    }
+
     @PostMapping("/finance/vouchers/{id}/actions")
     /** 执行业务处理；关键参数：id、body、request。 */
     public ApiEnvelope<JsonNode> voucherAction(@PathVariable String id, @RequestBody JsonNode body, HttpServletRequest request) {
         Actor actor = actors.current(request);
         if (!"push".equalsIgnoreCase(body.path("action").asText())) throw ApiException.badRequest("不支持的凭证操作");
-        return ApiEnvelope.ok(finance.push(id, actor));
+        return ApiEnvelope.ok(finance.push(id, body.path("allowWithoutWireFee").asBoolean(false), actor));
     }
 
     @PostMapping(value = "/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
