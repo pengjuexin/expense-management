@@ -29,6 +29,9 @@ public interface FinanceService {
     /** 执行业务处理；关键参数：body、actor。 */
     JsonNode recognizeInvoice(JsonNode body, Actor actor);
 
+    /** 查询发票 OCR 识别结果；关键参数：body、actor。 */
+    JsonNode queryInvoiceOcr(JsonNode body, Actor actor);
+
     /** 执行业务处理；关键参数：type、documentId、actor。 */
     void claimInvoices(String type, String documentId, Actor actor);
 

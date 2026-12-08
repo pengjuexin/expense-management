@@ -70,6 +70,9 @@ export const api = {
   recognizeInvoice: (attachmentId) => request('/finance/invoices/recognize', {
     method: 'POST', body: JSON.stringify({ attachmentId }),
   }),
+  getInvoiceOcrTasks: (attachmentIds) => request('/finance/invoices/ocr-tasks', {
+    method: 'POST', body: JSON.stringify({ attachmentIds }),
+  }),
   verifyInvoices: (data) => request('/finance/invoices/verify', {
     method: 'POST', body: JSON.stringify(data),
   }),

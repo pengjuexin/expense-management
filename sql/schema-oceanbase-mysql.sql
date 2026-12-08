@@ -380,6 +380,7 @@ CREATE TABLE IF NOT EXISTS feikong_invoice_detail (
   organization_id VARCHAR(64) NOT NULL DEFAULT '1' COMMENT '组织/租户隔离标识',
   document_type VARCHAR(32) NOT NULL COMMENT '关联单据类型编码',
   document_id VARCHAR(64) NOT NULL COMMENT '关联单据唯一标识',
+  invoice_type VARCHAR(8) NULL COMMENT '发票类型编码，如 01 增值税专用发票',
   invoice_code VARCHAR(32) NULL COMMENT '发票代码',
   invoice_no VARCHAR(64) NOT NULL COMMENT '发票号码，重复查验判重条件',
   tax_rate VARCHAR(32) NULL COMMENT '税率',
@@ -397,6 +398,23 @@ CREATE TABLE IF NOT EXISTS feikong_invoice_detail (
   KEY idx_invoice_detail_no (organization_id, invoice_no, verify_status),
   KEY idx_invoice_detail_document (document_type, document_id)
 ) COMMENT='单据发票明细及查验结果';
+
+-- 发票 OCR 识别任务表：上传发票时写入 SUBMITTED，后台定时查询结果后回填。
+CREATE TABLE IF NOT EXISTS feikong_invoice_ocr_task (
+  ocr_task_id VARCHAR(64) NOT NULL PRIMARY KEY COMMENT 'OCR 任务唯一标识',
+  organization_id VARCHAR(64) NOT NULL DEFAULT '1' COMMENT '组织/租户隔离标识',
+  attachment_id VARCHAR(64) NOT NULL COMMENT '发票附件唯一标识',
+  status VARCHAR(16) NOT NULL DEFAULT 'SUBMITTED' COMMENT '任务状态：SUBMITTED 已提交待查询，PASSED 识别成功，FAILED 识别失败',
+  result_json JSON NULL COMMENT 'OCR 识别结果（发票字段数组）',
+  message VARCHAR(500) NULL COMMENT '识别结果说明',
+  submitted_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '识别请求提交时间',
+  queried_at DATETIME(3) NULL COMMENT '最近一次查询结果时间',
+  completed_at DATETIME(3) NULL COMMENT '识别完成时间',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '记录创建时间',
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '记录最后更新时间',
+  UNIQUE KEY uk_invoice_ocr_attachment (organization_id, attachment_id),
+  KEY idx_invoice_ocr_status (status, submitted_at)
+) COMMENT='发票 OCR 识别任务';
 
 CREATE TABLE IF NOT EXISTS feikong_voucher (
   voucher_id VARCHAR(64) NOT NULL PRIMARY KEY COMMENT '凭证唯一标识',

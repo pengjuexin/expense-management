@@ -116,7 +116,7 @@ SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 - `AisinoInvoiceVerifyGateway` 按爱信诺开放平台对接流程调用发票查验、批量查验申请和批量结果查询：先按 `userName+taxpayerId+terminalId+signtype+authorizationCode+timestamp` 规则申请 `access_token`，再把内层业务报文按 `encryptCode/zipCode` 加密为 `datagram`，最后按 `interfaceCode+zipCode+encryptCode+access_token+datagram+signtype` 计算 HMacSHA256 外层签名并调用网关；响应 `datagram` 解密后再解析查验结果。批量申请或结果查询失败时自动回退为逐张查验。
 - 发票查验配置：`INVOICE_VERIFY_USER_NAME`、`INVOICE_VERIFY_TAXPAYER_ID`、`INVOICE_VERIFY_AUTHORIZATION_CODE`、`INVOICE_VERIFY_REGISTRATION_CODE` 为令牌和签名必填项；`INVOICE_VERIFY_ENCRYPT_CODE` 支持 `2`（CA 标准加密，需要 CA 动态库）、`3`（CA 通用加密）、`5`（SM2 加密，默认）；`INVOICE_VERIFY_ZIP_CODE` 默认 `2`（GZip）。SM2 通过 `INVOICE_VERIFY_SM2_PUBLIC_KEY`、`INVOICE_VERIFY_SM2_PRIVATE_KEY` 配置十六进制密钥；CA 通过 `INVOICE_VERIFY_CA_SERVER_CERT_PATH`、`INVOICE_VERIFY_CA_CLIENT_PFX_PATH`、`INVOICE_VERIFY_CA_CLIENT_PFX_PASSWORD`、`INVOICE_VERIFY_CA_DLL_PATH` 配置证书、私钥和动态库。网关和令牌地址默认 `https://digi.51fapiao.cn` 下对应路径，可用 `INVOICE_VERIFY_GATEWAY_URL`、`INVOICE_VERIFY_TOKEN_URL` 覆盖。
 - CA 加解密厂商 JAR（`aisinoEnc`/`ca.api`）不随项目分发，放入 `backend/libs/` 后由 Gradle 自动加载；未引入时选择加密类型 2/3 会返回明确的 503 配置提示。`local` profile 默认 `INVOICE_VERIFY_MOCK=true`，使用本地模拟查验结果，不调用税局接口；其他环境默认 `false`，未配置凭证时查验接口返回 503。
-- 发票 OCR 当前返回 501；批量上传发票后需手工补录发票要素，再点击“批量查验”。接入 OCR 服务后可自动带入发票字段。
+- 发票 OCR 当前为本地 mock：上传时写入 `feikong_invoice_ocr_task`，Quartz 每 5 秒查询已提交未返回结果的任务并回填模拟发票字段；没有待查询任务时不调用外部接口。手动填写的发票无需 OCR，可直接查验。
 - 凭证预览只读取 `feikong_voucher` 已保存的数据。凭证分录规则暂未实现或臆造；规则确认后接入财务生成器并调用 `FinanceService.saveGeneratedVoucher(...)` 保存结果。
 - 附件当前采用本地文件系统，生产应替换为对象存储适配器。银行直联、回调验签、支付查询和降级导出需要银行/BBIP 的具体协议后再实现；当前前端没有这些接口契约。
 - SQL 已建事务 outbox 表，SofaMQ/Redis 尚未启用。部署时按 BBIP/SofaMQ 版本、消息主题和重试策略补充 publisher/consumer。

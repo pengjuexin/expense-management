@@ -19,7 +19,7 @@ public interface InvoiceDetailService {
     DateTimeFormatter COMPACT_DATE = DateTimeFormatter.BASIC_ISO_DATE;
 
     /** 发票业务字段，发票号码统一使用大写判重。 */
-    record InvoiceRow(String invoiceCode, String invoiceNo, String taxRate, String invoiceDate,
+    record InvoiceRow(String invoiceType, String invoiceCode, String invoiceNo, String taxRate, String invoiceDate,
                       BigDecimal amount, BigDecimal taxAmount, BigDecimal netAmount, String checkCode) {
         public boolean empty() {
             return blank(invoiceCode) && blank(invoiceNo) && amount == null && blank(invoiceDate);
@@ -29,7 +29,7 @@ public interface InvoiceDetailService {
     }
 
     /** 发票明细及查验结果。 */
-    record InvoiceDetail(String invoiceDetailId, String invoiceCode, String invoiceNo, String taxRate,
+    record InvoiceDetail(String invoiceDetailId, String invoiceType, String invoiceCode, String invoiceNo, String taxRate,
                          String invoiceDate, BigDecimal amount, BigDecimal taxAmount, BigDecimal netAmount,
                          String checkCode, String verifyStatus, String verifyMessage, String verifiedAt) {
         public boolean passed() { return "PASSED".equals(verifyStatus); }
@@ -55,6 +55,7 @@ public interface InvoiceDetailService {
     /** 从请求/表单行解析发票字段。 */
     static InvoiceRow row(JsonNode node) {
         return new InvoiceRow(
+                text(node, "invoiceType", "invoice_type"),
                 text(node, "invoiceCode", "invoice_code", "fpdm"),
                 normalizeInvoiceNo(text(node, "invoiceNo", "invoice_no", "fphm")),
                 text(node, "taxRate", "tax_rate", "rate"),
@@ -67,7 +68,8 @@ public interface InvoiceDetailService {
 
     /** 查验结果是否仍然对应当前发票字段；任一关键字段变化都需要重新查验。 */
     static boolean sameInvoice(InvoiceDetail detail, InvoiceRow row) {
-        return Objects.equals(detail.invoiceCode(), row.invoiceCode())
+        return Objects.equals(detail.invoiceType(), row.invoiceType())
+                && Objects.equals(detail.invoiceCode(), row.invoiceCode())
                 && Objects.equals(detail.taxRate(), row.taxRate())
                 && Objects.equals(detail.invoiceDate(), row.invoiceDate())
                 && Objects.equals(detail.checkCode(), row.checkCode())

@@ -4,6 +4,7 @@
 <mapper namespace="com.crown.expense.dao.invoice.InvoiceDetailMapper">
   <sql id="detailColumns">
     invoice_detail_id AS invoiceDetailId,
+    invoice_type AS invoiceType,
     invoice_code AS invoiceCode,
     invoice_no AS invoiceNo,
     tax_rate AS taxRate,
@@ -50,14 +51,15 @@
   <insert id="upsert">
     INSERT INTO feikong_invoice_detail(
       invoice_detail_id, organization_id, document_type, document_id,
-      invoice_code, invoice_no, tax_rate, invoice_date, amount, tax_amount, net_amount, check_code,
+      invoice_type, invoice_code, invoice_no, tax_rate, invoice_date, amount, tax_amount, net_amount, check_code,
       verify_status, verify_message, verified_at
     ) VALUES (
       #{invoiceDetailId}, #{organizationId}, #{type}, #{documentId},
-      #{invoiceCode}, #{invoiceNo}, #{taxRate}, NULLIF(#{invoiceDate},''), #{amount}, #{taxAmount}, #{netAmount}, #{checkCode},
+      #{invoiceType}, #{invoiceCode}, #{invoiceNo}, #{taxRate}, NULLIF(#{invoiceDate},''), #{amount}, #{taxAmount}, #{netAmount}, #{checkCode},
       #{verifyStatus}, #{verifyMessage}, IF(#{verifyStatus}='PENDING', NULL, CURRENT_TIMESTAMP(3))
     )
     ON DUPLICATE KEY UPDATE
+      invoice_type=VALUES(invoice_type),
       invoice_code=VALUES(invoice_code),
       tax_rate=VALUES(tax_rate),
       invoice_date=VALUES(invoice_date),
