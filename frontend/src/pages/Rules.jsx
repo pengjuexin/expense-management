@@ -216,13 +216,13 @@ export default function Rules() {
     clearTimeout(saveTimer.current);
     const isForm = kind === 'form';
     const configId = target.formId || target.id;
-    const versionKey = isForm ? 'activeFormVersionId' : 'activeFlowVersionId';
+    const pointerKey = isForm ? 'formConfigId' : 'flowConfigId';
     const result = await request('/admin/config/' + (isForm ? 'forms' : 'flows') + '/' + encodeURIComponent(configId) + '/publish', {
       method: 'POST', body: JSON.stringify(value),
     });
     const next = updateNode(catalog, targetId, (current) => ({
       ...current,
-      [versionKey]: result?.versionId ?? current[versionKey],
+      [pointerKey]: result?.versionId ?? current[pointerKey],
       ...(isForm && current.kind === 'form' ? { status: '已发布' } : {}),
       formDraft: undefined,
       flowDraft: undefined,
@@ -238,9 +238,14 @@ export default function Rules() {
   /** 处理用户操作；关键参数：kind、inherit。 */
   const handleInheritance = async (kind, inherit) => {
     const ownKey = kind === 'form' ? 'ownForm' : 'ownFlow';
+    const pointerKey = kind === 'form' ? 'formConfigId' : 'flowConfigId';
     setSavingConfig(true);
     try {
-      const next = updateNode(catalog, node.id, (current) => ({ ...current, [ownKey]: !inherit }));
+      const next = updateNode(catalog, node.id, (current) => ({
+        ...current,
+        [ownKey]: !inherit,
+        ...(inherit ? { [pointerKey]: null } : {}),
+      }));
       const revision = ++catalogRevision.current;
       await saveCatalogImmediately(next);
       if (revision === catalogRevision.current) { setCatalog(next); setDirty(false); }

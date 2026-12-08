@@ -62,6 +62,19 @@ CREATE TABLE IF NOT EXISTS feikong_config_account_mapping (
     REFERENCES feikong_config_catalog_node (node_id) ON DELETE CASCADE
 ) COMMENT='报销表单科目映射及辅助核算设置';
 
+-- 表单允许关联的事前审批类型。替代原 preapproval_form_ids_json 数组字段。
+CREATE TABLE IF NOT EXISTS feikong_config_node_preapproval_form (
+  node_id VARCHAR(128) NOT NULL COMMENT '表单节点标识',
+  preapproval_node_id VARCHAR(128) NOT NULL COMMENT '允许关联的事前审批表单节点标识',
+  sort_order INT NOT NULL DEFAULT 0 COMMENT '显示顺序',
+  PRIMARY KEY (node_id, preapproval_node_id),
+  KEY idx_npf_preapproval (preapproval_node_id),
+  CONSTRAINT fk_npf_node FOREIGN KEY (node_id)
+    REFERENCES feikong_config_catalog_node (node_id) ON DELETE CASCADE,
+  CONSTRAINT fk_npf_preapproval FOREIGN KEY (preapproval_node_id)
+    REFERENCES feikong_config_catalog_node (node_id)
+) COMMENT='表单允许关联的事前审批类型';
+
 CREATE TABLE IF NOT EXISTS feikong_config_default (
   config_kind VARCHAR(32) NOT NULL COMMENT '标准配置类别，如 catalog、form、folder-form、flow、template 或 subjects',
   config_key VARCHAR(128) NOT NULL COMMENT '标准配置唯一键',
@@ -84,16 +97,182 @@ CREATE TABLE IF NOT EXISTS feikong_ledger_subject (
 
 CREATE TABLE IF NOT EXISTS feikong_config_version (
   version_id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY COMMENT '配置版本全局主键',
-  config_kind VARCHAR(16) NOT NULL COMMENT '配置类型，例如 form 或 flow',
+  config_kind VARCHAR(16) NOT NULL COMMENT '配置类型：form、folder-form 或 flow',
   config_key VARCHAR(128) NOT NULL COMMENT '表单或流程配置标识',
   version_no INT NOT NULL COMMENT '同一配置下的递增版本序号',
-  config_json JSON NOT NULL COMMENT '该版本的完整配置 JSON 快照',
+  config_json JSON NOT NULL COMMENT '迁移期原始 JSON 快照，关系表生效后只作回滚依据',
+  version_status VARCHAR(16) NOT NULL DEFAULT 'PUBLISHED' COMMENT 'DRAFT、PUBLISHED 或 ARCHIVED',
+  is_system TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否从标准默认值迁移的系统配置',
+  published_at DATETIME(3) NULL COMMENT '发布时间',
+  published_by VARCHAR(100) NULL COMMENT '发布人用户标识',
+  legacy_json JSON NULL COMMENT '迁移期原始 JSON 副本，校验通过后删除',
   created_by VARCHAR(100) NOT NULL COMMENT '版本创建人用户标识',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '版本创建时间',
   UNIQUE KEY uk_config_version (config_kind, config_key, version_no),
   KEY idx_config_active_lookup (config_kind, config_key, version_no)
-) COMMENT='表单和审批流程的不可变版本快照';
+) COMMENT='表单和审批流程的不可变版本头';
 ALTER TABLE feikong_config_version AUTO_INCREMENT = 2;
+
+-- 表单版本的分组、字段、选项、表格列和业务规则。
+CREATE TABLE IF NOT EXISTS feikong_form_group (
+  form_group_id BIGINT NOT NULL AUTO_INCREMENT,
+  form_version_id BIGINT NOT NULL COMMENT '所属配置版本',
+  group_key VARCHAR(128) NOT NULL COMMENT '原 groups[].id',
+  group_name VARCHAR(160) NOT NULL COMMENT '原 groups[].name',
+  sort_order INT NOT NULL DEFAULT 0 COMMENT '同一版本内的分组顺序',
+  PRIMARY KEY (form_group_id),
+  UNIQUE KEY uk_form_group_key (form_version_id, group_key),
+  UNIQUE KEY uk_form_group_version_pair (form_version_id, form_group_id),
+  KEY idx_form_group_order (form_version_id, sort_order),
+  CONSTRAINT fk_form_group_version FOREIGN KEY (form_version_id)
+    REFERENCES feikong_config_version (version_id)
+) COMMENT='表单分组';
+
+CREATE TABLE IF NOT EXISTS feikong_form_field (
+  form_field_id BIGINT NOT NULL AUTO_INCREMENT,
+  form_version_id BIGINT NOT NULL COMMENT '所属配置版本',
+  form_group_id BIGINT NULL COMMENT '所属分组；为空表示未分组字段',
+  field_key VARCHAR(128) NOT NULL COMMENT '绑定字段名，原 field.key',
+  field_label VARCHAR(160) NOT NULL COMMENT '字段显示名，原 field.label',
+  component_type VARCHAR(24) NOT NULL COMMENT 'text/textarea/number/amount/date/select/file/table',
+  value_type VARCHAR(16) NULL COMMENT 'String/Number/Date/Boolean',
+  is_required TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否必填',
+  grid_width TINYINT NOT NULL DEFAULT 12 COMMENT '24 栅格宽度',
+  placeholder VARCHAR(255) NULL COMMENT '占位提示',
+  data_source VARCHAR(16) NULL COMMENT 'static/dictionary',
+  dictionary_key VARCHAR(64) NULL COMMENT '数据字典标识',
+  show_when_linked TINYINT(1) NOT NULL DEFAULT 0 COMMENT '关联立项时是否展示',
+  sort_order INT NOT NULL DEFAULT 0 COMMENT '组内或未分组字段顺序',
+  max_length INT NULL COMMENT '最大长度',
+  min_value DECIMAL(18,4) NULL COMMENT '最小值',
+  max_value DECIMAL(18,4) NULL COMMENT '最大值',
+  default_value VARCHAR(500) NULL COMMENT '默认值',
+  PRIMARY KEY (form_field_id),
+  UNIQUE KEY uk_form_field_key (form_version_id, field_key),
+  KEY idx_form_field_group (form_group_id, sort_order),
+  KEY idx_form_field_version (form_version_id, sort_order),
+  CONSTRAINT fk_form_field_version FOREIGN KEY (form_version_id)
+    REFERENCES feikong_config_version (version_id),
+  CONSTRAINT fk_form_field_group FOREIGN KEY (form_version_id, form_group_id)
+    REFERENCES feikong_form_group (form_version_id, form_group_id)
+) COMMENT='表单字段';
+
+CREATE TABLE IF NOT EXISTS feikong_form_field_option (
+  form_field_option_id BIGINT NOT NULL AUTO_INCREMENT,
+  form_field_id BIGINT NOT NULL,
+  option_value VARCHAR(255) NOT NULL COMMENT '选项值',
+  option_label VARCHAR(255) NOT NULL COMMENT '选项显示名',
+  sort_order INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (form_field_option_id),
+  UNIQUE KEY uk_form_field_option (form_field_id, option_value),
+  KEY idx_form_field_option_order (form_field_id, sort_order),
+  CONSTRAINT fk_form_field_option FOREIGN KEY (form_field_id)
+    REFERENCES feikong_form_field (form_field_id) ON DELETE CASCADE
+) COMMENT='表单静态下拉选项';
+
+CREATE TABLE IF NOT EXISTS feikong_form_field_column (
+  form_field_column_id BIGINT NOT NULL AUTO_INCREMENT,
+  form_field_id BIGINT NOT NULL,
+  column_key VARCHAR(128) NOT NULL COMMENT '表格列标识',
+  column_label VARCHAR(160) NOT NULL COMMENT '表格列显示名',
+  column_type VARCHAR(24) NULL COMMENT '列数据类型',
+  sort_order INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (form_field_column_id),
+  UNIQUE KEY uk_form_field_column (form_field_id, column_key),
+  KEY idx_form_field_column_order (form_field_id, sort_order),
+  CONSTRAINT fk_form_field_column FOREIGN KEY (form_field_id)
+    REFERENCES feikong_form_field (form_field_id) ON DELETE CASCADE
+) COMMENT='表单表格控件列定义';
+
+CREATE TABLE IF NOT EXISTS feikong_form_version_setting (
+  form_version_id BIGINT NOT NULL PRIMARY KEY,
+  amount_min DECIMAL(18,2) NULL COMMENT '原 rules.amountMin',
+  amount_max DECIMAL(18,2) NULL COMMENT '金额上限',
+  amount_allow_negative TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否允许负数金额',
+  CONSTRAINT fk_form_setting_version FOREIGN KEY (form_version_id)
+    REFERENCES feikong_config_version (version_id)
+) COMMENT='表单级业务规则';
+
+-- 流程版本的节点、角色和条件。
+CREATE TABLE IF NOT EXISTS feikong_flow_node (
+  flow_node_id BIGINT NOT NULL AUTO_INCREMENT,
+  flow_version_id BIGINT NOT NULL COMMENT '所属配置版本',
+  node_key VARCHAR(128) NOT NULL COMMENT '原 nodes[].id',
+  node_name VARCHAR(160) NOT NULL COMMENT '原 nodes[].name',
+  node_type VARCHAR(16) NOT NULL COMMENT 'START/APPROVER/SIGN/CONDITION/END',
+  sort_order INT NOT NULL DEFAULT 0 COMMENT '流程节点顺序',
+  sign_rule VARCHAR(8) NULL COMMENT '会签规则 ALL/ANY',
+  condition_logic VARCHAR(8) NULL COMMENT '条件关系 AND/OR',
+  yes_route_label VARCHAR(64) NULL COMMENT '条件满足分支名称',
+  no_route_label VARCHAR(64) NULL COMMENT '条件不满足分支名称',
+  PRIMARY KEY (flow_node_id),
+  UNIQUE KEY uk_flow_node_key (flow_version_id, node_key),
+  KEY idx_flow_node_order (flow_version_id, sort_order),
+  CONSTRAINT fk_flow_node_version FOREIGN KEY (flow_version_id)
+    REFERENCES feikong_config_version (version_id)
+) COMMENT='流程节点';
+
+CREATE TABLE IF NOT EXISTS feikong_flow_node_role (
+  flow_node_role_id BIGINT NOT NULL AUTO_INCREMENT,
+  flow_node_id BIGINT NOT NULL,
+  assignment_type VARCHAR(16) NOT NULL COMMENT 'APPROVER/SIGN/YES/NO',
+  role_key VARCHAR(128) NOT NULL COMMENT '角色资源标识，例如 role-store-manager',
+  role_name_snapshot VARCHAR(160) NOT NULL COMMENT '发布时角色名称快照',
+  sort_order INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (flow_node_role_id),
+  UNIQUE KEY uk_flow_node_role (flow_node_id, assignment_type, role_key),
+  KEY idx_flow_node_role_order (flow_node_id, assignment_type, sort_order),
+  CONSTRAINT fk_flow_node_role FOREIGN KEY (flow_node_id)
+    REFERENCES feikong_flow_node (flow_node_id) ON DELETE CASCADE
+) COMMENT='流程节点角色';
+
+CREATE TABLE IF NOT EXISTS feikong_flow_condition (
+  flow_condition_id BIGINT NOT NULL AUTO_INCREMENT,
+  flow_node_id BIGINT NOT NULL,
+  field_code VARCHAR(64) NOT NULL COMMENT 'document_amount/document_department/document_account_set/form_fee_type/form.<key>',
+  field_label_snapshot VARCHAR(160) NOT NULL COMMENT '发布时条件字段显示名',
+  operator_code VARCHAR(16) NOT NULL COMMENT 'GT/GTE/LT/LTE/EQ/NE/CONTAINS',
+  compare_value VARCHAR(500) NOT NULL COMMENT '条件值',
+  value_type VARCHAR(16) NULL COMMENT 'NUMBER/TEXT/DATE',
+  sort_order INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (flow_condition_id),
+  KEY idx_flow_condition_order (flow_node_id, sort_order),
+  CONSTRAINT fk_flow_condition_node FOREIGN KEY (flow_node_id)
+    REFERENCES feikong_flow_node (flow_node_id) ON DELETE CASCADE
+) COMMENT='流程条件';
+
+-- 可复用的表单分组模板。
+CREATE TABLE IF NOT EXISTS feikong_form_template (
+  template_id VARCHAR(128) NOT NULL PRIMARY KEY,
+  template_name VARCHAR(160) NOT NULL,
+  form_key VARCHAR(128) NULL COMMENT '适用表单标识；为空表示通用',
+  sort_order INT NOT NULL DEFAULT 0,
+  updated_by VARCHAR(100) NOT NULL,
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+    ON UPDATE CURRENT_TIMESTAMP(3)
+) COMMENT='表单分组模板';
+
+CREATE TABLE IF NOT EXISTS feikong_form_template_field (
+  template_field_id BIGINT NOT NULL AUTO_INCREMENT,
+  template_id VARCHAR(128) NOT NULL,
+  field_key VARCHAR(128) NOT NULL,
+  field_label VARCHAR(160) NOT NULL,
+  component_type VARCHAR(24) NOT NULL,
+  is_required TINYINT(1) NOT NULL DEFAULT 0,
+  grid_width TINYINT NOT NULL DEFAULT 12,
+  show_when_linked TINYINT(1) NOT NULL DEFAULT 0,
+  sort_order INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (template_field_id),
+  UNIQUE KEY uk_form_template_field (template_id, field_key),
+  KEY idx_form_template_field_order (template_id, sort_order),
+  CONSTRAINT fk_form_template_field FOREIGN KEY (template_id)
+    REFERENCES feikong_form_template (template_id) ON DELETE CASCADE
+) COMMENT='表单分组模板字段';
+
+CREATE TABLE IF NOT EXISTS feikong_config_migration (
+  migration_key VARCHAR(64) NOT NULL PRIMARY KEY COMMENT '迁移任务标识',
+  applied_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '完成时间'
+) COMMENT='配置关系化迁移标记';
 
 CREATE TABLE IF NOT EXISTS feikong_config_template (
   template_id VARCHAR(128) NOT NULL PRIMARY KEY COMMENT '分组模板标识',

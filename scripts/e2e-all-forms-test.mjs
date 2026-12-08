@@ -162,6 +162,7 @@ function buildPayload(node, config, context) {
       feeType: feeTypeField ? optionValue(feeTypeField.options[0]) : node.name,
       invoiceCode: '044001900111',
       invoiceNo: context.invoiceNo,
+      invoiceType: '04',
       invoiceDate: '2026-11-20',
       amount,
       taxRate: '6%',
@@ -256,7 +257,7 @@ async function runFlow(node, config, context) {
 
   if (node.other?.needInvoice === true) {
     const invoices = (updated.formData?.expenseItems || []).map((row) => ({
-      invoiceCode: row.invoiceCode, invoiceNo: row.invoiceNo, taxRate: row.taxRate,
+      invoiceCode: row.invoiceCode, invoiceNo: row.invoiceNo, invoiceType: row.invoiceType, taxRate: row.taxRate,
       invoiceDate: row.invoiceDate, amount: row.amount, taxAmount: row.taxAmount,
       netAmount: row.netAmount, checkCode: row.checkCode,
     }));
@@ -310,8 +311,8 @@ async function runAll() {
   console.log('\n===== 0. 审批流程与权限配置验证 =====');
   for (const node of nodes) {
     const config = configs.get(node.id);
-    const originalVersion = config.formVersionId === 1 && !fieldList(config).some((field) => field.key === 'configCheckNote');
-    recordCase('guards', node, '表单为原始版本', originalVersion, `版本 ${config.formVersionId}`);
+    const originalVersion = Number(config.formVersionId) > 0 && !fieldList(config).some((field) => field.key === 'configCheckNote');
+    recordCase('guards', node, '表单版本可解析', originalVersion, `版本 ${config.formVersionId}`);
     const approvers = (flowByForm.get(node.id)?.nodes || []).filter((step) => step.type === 'approver');
     const resolvable = approvers.length > 0 && approvers.every((step) => roleMemberList(step.role).length > 0);
     recordCase('guards', node, '审批节点角色已分配人员', resolvable, approvers.map((step) => step.name + '(' + step.role + ')').join(' → '));
@@ -408,7 +409,7 @@ async function runAll() {
   });
   if (waterFirst.status === 200) {
     const firstInvoices = (waterFirst.json.data.formData?.expenseItems || []).map((row) => ({
-      invoiceCode: row.invoiceCode, invoiceNo: row.invoiceNo, taxRate: row.taxRate,
+      invoiceCode: row.invoiceCode, invoiceNo: row.invoiceNo, invoiceType: row.invoiceType, taxRate: row.taxRate,
       invoiceDate: row.invoiceDate, amount: row.amount, taxAmount: row.taxAmount,
       netAmount: row.netAmount, checkCode: row.checkCode,
     }));
@@ -426,7 +427,7 @@ async function runAll() {
     } else recordCase('guards', waterNode, '同号发票重复报销', false, `第二单创建失败 HTTP ${second.status}`);
     // 验真接口：重复发票应判为无效
     const verify = await call('/api/finance/invoices/verify', {
-      method: 'POST', body: { invoices: [{ invoiceCode: '044001900111', invoiceNo: usedInvoice, taxRate: '6%', invoiceDate: '2026-11-20', amount: 1000, taxAmount: 0, netAmount: 1000, checkCode: '123456' }] },
+      method: 'POST', body: { invoices: [{ invoiceCode: '044001900111', invoiceNo: usedInvoice, invoiceType: '04', taxRate: '6%', invoiceDate: '2026-11-20', amount: 1000, taxAmount: 0, netAmount: 1000, checkCode: '123456' }] },
     });
     recordCase('guards', waterNode, '发票验真识别重复', verify.status === 200 && verify.json?.data?.valid === false, JSON.stringify(verify.json?.data?.results?.[0]?.message || ''));
   }
