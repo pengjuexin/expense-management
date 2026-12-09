@@ -37,11 +37,9 @@ import java.util.UUID;
 @Service
 public class DocumentServiceImpl implements DocumentService {
     private static final Logger log = LoggerFactory.getLogger(DocumentServiceImpl.class);
-    private static final Map<String, String> TABLES = Map.of(
-            "REIMBURSEMENT", "feikong_reimbursement_doc",
-            "PREAPPROVAL", "feikong_preapproval_doc",
-            "ADVANCE", "feikong_advance_doc",
-            "LOAN", "feikong_loan_doc");
+    /** 四类单据共用一张主表，通过 document_type 区分。 */
+    private static final String DOCUMENT_TABLE = "feikong_document";
+    private static final Set<String> DOCUMENT_TYPES = Set.of("REIMBURSEMENT", "PREAPPROVAL", "ADVANCE", "LOAN");
     private static final Map<String, String> PREFIXES = Map.of("REIMBURSEMENT", "BX", "PREAPPROVAL", "SQP", "ADVANCE", "YF", "LOAN", "JZ");
     private static final Map<String, String> TYPE_NAMES = Map.of("REIMBURSEMENT", "报销单", "PREAPPROVAL", "事前审批单", "ADVANCE", "预付款单", "LOAN", "借支单");
     /** 与 total_amount decimal(18,2) 保持一致的最大金额。 */
@@ -72,9 +70,9 @@ public class DocumentServiceImpl implements DocumentService {
     /** 执行业务处理；关键参数：type。 */
     @Override
     public String table(String type) {
-        String table = TABLES.get(type == null ? "" : type.toUpperCase());
-        if (table == null) throw ApiException.badRequest("不支持的单据类型");
-        return table;
+        String normalized = type == null ? "" : type.toUpperCase();
+        if (!DOCUMENT_TYPES.contains(normalized)) throw ApiException.badRequest("不支持的单据类型");
+        return DOCUMENT_TABLE;
     }
 
     /** 查询数据；关键参数：query、actor。 */
@@ -114,15 +112,15 @@ public class DocumentServiceImpl implements DocumentService {
     /** 执行业务处理；关键参数：type、actor。 */
     @Override
     public List<JsonNode> allByType(String type, Actor actor) {
-        String table = table(type);
-        return mapper.allByType(table, actor.organizationId()).stream().map(row -> row(row, type)).toList();
+        table(type);
+        return mapper.allByType(type, actor.organizationId()).stream().map(row -> row(row, type)).toList();
     }
 
     /** 查询数据；关键参数：type、id、actor。 */
     @Override
     public JsonNode get(String type, String id, Actor actor) {
-        String table = table(type);
-        Map<String, Object> record = mapper.findById(table, id);
+        table(type);
+        Map<String, Object> record = mapper.findById(type, id);
         JsonNode doc = record == null ? null : row(record, type);
         if (doc == null) throw ApiException.notFound("单据不存在");
         if (!actor.organizationId().equals(doc.path("organizationId").asText()) ||
@@ -140,7 +138,7 @@ public class DocumentServiceImpl implements DocumentService {
     /** 创建或保存数据；关键参数：type、payload、actor。 */
     @Override
     public JsonNode create(String type, JsonNode payload, Actor actor) {
-        String table = table(type);
+        table(type);
         JsonNode formData = payload.path("formData");
         validateFormDataShape(formData);
         String id = UUID.randomUUID().toString();
@@ -159,7 +157,7 @@ public class DocumentServiceImpl implements DocumentService {
         validateFormValues(validationForm, formData, false);
         validateInvoiceRows(formId, formData);
         BigDecimal amount = amountFor(formId, formData);
-        mapper.insertDocument(table, id, actor.organizationId(), documentNo, formId, businessTypeId, formVersion,
+        mapper.insertDocument(type, id, actor.organizationId(), documentNo, formId, businessTypeId, formVersion,
                 documentTypeName, summary, accountSet, actor.id(), actor.name(), jsons.text(formData, "department", null), amount);
         typedStore.save(type, id, actor.organizationId(), formId, formVersion, formData);
         if (invoiceCheckEnabled(formId)) {
@@ -173,7 +171,7 @@ public class DocumentServiceImpl implements DocumentService {
     /** 更新数据；关键参数：type、id、payload、actor。 */
     @Override
     public JsonNode update(String type, String id, JsonNode payload, Actor actor) {
-        String table = table(type);
+        table(type);
         JsonNode existing = findRaw(type, id);
         assertOwner(existing, actor);
         String status = existing.path("status").asText();
@@ -192,7 +190,7 @@ public class DocumentServiceImpl implements DocumentService {
         validateAccountSet(accountSet, actor);
         validateFormValues(validationForm, formData, false);
         validateInvoiceRows(formId, formData);
-        mapper.updateDocument(table, formId, jsons.text(payload, "businessTypeId", formId), formVersion,
+        mapper.updateDocument(formId, jsons.text(payload, "businessTypeId", formId), formVersion,
                 documentTypeName, summary, accountSet, jsons.text(formData, "department", null),
                 amountFor(formId, formData), id);
         typedStore.save(type, id, actor.organizationId(), formId, formVersion, formData);
@@ -207,9 +205,9 @@ public class DocumentServiceImpl implements DocumentService {
     /** 删除数据；关键参数：type、id、actor。 */
     @Override
     public void delete(String type, String id, Actor actor) {
-        String table = table(type); JsonNode existing = findRaw(type, id); assertOwner(existing, actor);
+        table(type); JsonNode existing = findRaw(type, id); assertOwner(existing, actor);
         if (!"DRAFT".equals(existing.path("status").asText())) throw ApiException.conflict("只有草稿可以删除");
-        mapper.softDelete(table, id);
+        mapper.softDelete(id);
         mapper.deleteInvoiceClaims(actor.organizationId(), type, id);
         invoiceDetails.deleteByDocument(actor.organizationId(), type, id);
         typedStore.delete(type, id);
@@ -219,7 +217,7 @@ public class DocumentServiceImpl implements DocumentService {
     /** 提交业务数据；关键参数：type、id、actor。 */
     @Override
     public JsonNode submit(String type, String id, Actor actor) {
-        String table = table(type); JsonNode existing = findRaw(type, id); assertOwner(existing, actor);
+        table(type); JsonNode existing = findRaw(type, id); assertOwner(existing, actor);
         String status = existing.path("status").asText();
         if (!List.of("DRAFT", "RETURNED").contains(status)) throw ApiException.conflict("当前状态不能提交");
         JsonNode form = configs.form(existing.path("formId").asText(), existing.path("formVersionId").asLong(1));
@@ -231,7 +229,7 @@ public class DocumentServiceImpl implements DocumentService {
             // 未查验通过、查验结果与当前发票不一致或已被其他单据使用的，禁止提交审核。
             invoiceDetails.assertVerified(actor.organizationId(), type, id, invoiceRows(existing.path("formData")));
         }
-        mapper.markSubmitted(table, id);
+        mapper.markSubmitted(id);
         log.info("单据提交 type={} documentNo={} id={} actor={}", type, existing.path("documentNo").asText(), id, actor.id());
         return findRaw(type, id);
     }
@@ -429,8 +427,8 @@ public class DocumentServiceImpl implements DocumentService {
     /** 查询数据；关键参数：type、id。 */
     @Override
     public JsonNode findRaw(String type, String id) {
-        String table = table(type);
-        Map<String, Object> record = mapper.findById(table, id);
+        table(type);
+        Map<String, Object> record = mapper.findById(type, id);
         JsonNode doc = record == null ? null : row(record, type);
         if (doc == null) throw ApiException.notFound("单据不存在");
         return doc;
@@ -439,8 +437,8 @@ public class DocumentServiceImpl implements DocumentService {
     /** 查询数据；关键参数：type、documentNo、organizationId。 */
     @Override
     public JsonNode findByDocumentNo(String type, String documentNo, String organizationId) {
-        String table = table(type);
-        Map<String, Object> record = mapper.findByDocumentNo(table, documentNo, organizationId);
+        table(type);
+        Map<String, Object> record = mapper.findByDocumentNo(type, documentNo, organizationId);
         JsonNode doc = record == null ? null : row(record, type);
         if (doc == null) throw ApiException.notFound("未找到对应单据");
         return doc;
@@ -449,7 +447,8 @@ public class DocumentServiceImpl implements DocumentService {
     /** 更新数据；关键参数：type、id、organizationId、status。 */
     @Override
     public void updateApprovalStatus(String type, String id, String organizationId, String status) {
-        mapper.updateApprovalStatus(table(type), status, organizationId, id);
+        table(type);
+        mapper.updateApprovalStatus(type, status, organizationId, id);
     }
 
     /** 执行业务处理；关键参数：String、record。 */

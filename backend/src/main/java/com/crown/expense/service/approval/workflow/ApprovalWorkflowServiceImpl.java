@@ -162,20 +162,26 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
             step.setNodeName(node.path("name").asText("审批节点"));
             if ("approver".equals(type)) {
                 step.setNodeType("APPROVER");
-                String role = node.path("role").asText("");
-                if (role.isBlank()) throw ApiException.conflict("审批节点未配置角色：" + step.getNodeName());
-                step.setSelectedRoleKey(role);
-                step.setSelectedRoleName(role);
-                step.getRoles().add(new ApprovalStep.Role(role, role, "APPROVER", 0));
+                String roleName = node.path("role").asText("");
+                String roleKey = node.path("roleKey").asText(roleName);
+                if (roleName.isBlank()) roleName = roleKey;
+                if (roleKey.isBlank()) throw ApiException.conflict("审批节点未配置角色：" + step.getNodeName());
+                step.setSelectedRoleKey(roleKey);
+                step.setSelectedRoleName(roleName);
+                step.getRoles().add(new ApprovalStep.Role(roleKey, roleName, "APPROVER", 0));
             } else if ("sign".equals(type)) {
                 step.setNodeType("SIGN");
                 step.setSignRule(node.path("rule").asText("all"));
                 JsonNode signRoles = node.path("roles");
+                JsonNode signRoleKeys = node.path("roleKeys");
                 if (signRoles.isArray()) {
                     int index = 0;
-                    for (JsonNode role : signRoles) {
-                        String roleName = role.asText("");
-                        if (!roleName.isBlank()) step.getRoles().add(new ApprovalStep.Role(roleName, roleName, "SIGN", index++));
+                    for (int i = 0; i < signRoles.size(); i++) {
+                        String roleName = signRoles.get(i).asText("");
+                        if (roleName.isBlank()) continue;
+                        String roleKey = i < signRoleKeys.size() ? signRoleKeys.get(i).asText(roleName) : roleName;
+                        if (roleKey.isBlank()) roleKey = roleName;
+                        step.getRoles().add(new ApprovalStep.Role(roleKey, roleName, "SIGN", index++));
                     }
                 }
                 if (step.getRoles().isEmpty()) throw ApiException.conflict("会签节点未配置角色：" + step.getNodeName());
@@ -184,10 +190,12 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
                 step.setConditionLogic(node.path("logic").asText("AND"));
                 boolean matched = evaluate(node, document);
                 step.setConditionMatched(matched);
-                String role = node.path(matched ? "yesRole" : "noRole").asText("");
-                step.setSelectedRoleKey(role);
-                step.setSelectedRoleName(role);
-                step.getRoles().add(new ApprovalStep.Role(role, role, matched ? "YES" : "NO", 0));
+                String roleName = node.path(matched ? "yesRole" : "noRole").asText("");
+                String roleKey = node.path(matched ? "yesRoleKey" : "noRoleKey").asText(roleName);
+                if (roleName.isBlank()) roleName = roleKey;
+                step.setSelectedRoleKey(roleKey);
+                step.setSelectedRoleName(roleName);
+                step.getRoles().add(new ApprovalStep.Role(roleKey, roleName, matched ? "YES" : "NO", 0));
                 step.getConditions().addAll(conditionSnapshots(node, document));
             } else continue;
             result.add(step);
@@ -260,27 +268,32 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
 
     /** 创建或保存数据；关键参数：instanceId、type、documentId、index、step、actor。 */
     private void createTasks(String instanceId, String type, String documentId, int index, ApprovalStep step, Actor actor) {
-        List<String> roleNames = new ArrayList<>();
+        List<ApprovalStep.Role> stepRoles = new ArrayList<>();
         if ("SIGN".equalsIgnoreCase(step.getNodeType())) {
-            for (ApprovalStep.Role role : step.getRoles()) roleNames.add(role.getRoleKey());
+            stepRoles.addAll(step.getRoles());
         } else {
-            roleNames.add(step.getSelectedRoleKey());
+            stepRoles.add(new ApprovalStep.Role(step.getSelectedRoleKey(), step.getSelectedRoleName(), step.getNodeType(), 0));
         }
-        if (roleNames.stream().anyMatch(role -> role == null || role.isBlank()))
-            throw ApiException.conflict("审批节点没有设置处理角色：" + step.getNodeName());
-        for (String role : roleNames) {
-            Assignee assignee = assignee(role, actor);
+        for (ApprovalStep.Role role : stepRoles) {
+            String roleKey = role.getRoleKey() == null || role.getRoleKey().isBlank() ? role.getRoleName() : role.getRoleKey();
+            String roleName = role.getRoleName() == null || role.getRoleName().isBlank() ? roleKey : role.getRoleName();
+            if (roleKey == null || roleKey.isBlank())
+                throw ApiException.conflict("审批节点没有设置处理角色：" + step.getNodeName());
+            Assignee assignee = assignee(roleKey, roleName, actor);
             queries.createTask(UUID.randomUUID().toString(), actor.organizationId(), instanceId, type, documentId, index,
-                    step.getNodeKey(), step.getNodeName(), role, assignee.id(), assignee.name());
+                    step.getNodeKey(), step.getNodeName(), roleName, assignee.id(), assignee.name());
         }
     }
 
-    /** 从角色独立表读取审批人。 */
-    private Assignee assignee(String roleName, Actor actor) {
+    /** 从角色独立表读取审批人：role_key 优先按角色 ID 匹配，名称仅作兼容展示。 */
+    private Assignee assignee(String roleKey, String roleName, Actor actor) {
         for (Role role : roles.list(actor)) {
-            if (!roleName.equals(role.getName()) && !roleName.equals(role.getId())) continue;
+            if (Boolean.FALSE.equals(role.getEnabled())) continue;
+            if (!roleKey.equals(role.getId()) && !roleKey.equals(role.getName())
+                    && !roleName.equals(role.getId()) && !roleName.equals(role.getName())) continue;
             if (role.getMembers() == null) continue;
             for (RoleMember member : role.getMembers()) {
+                if (!activeMember(member)) continue;
                 String id = member.getUserId();
                 if (id == null || id.isBlank()) id = member.getMemberId();
                 if (id != null && !id.isBlank()) {
@@ -290,10 +303,19 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
             }
         }
         if (developmentHeaders) {
-            boolean finance = roleName.contains("财务") || roleName.contains("出纳") || roleName.contains("会计");
+            boolean finance = roleName.contains("财务") || roleName.contains("出纳") || roleName.contains("会计")
+                    || roleKey.contains("finance") || roleKey.contains("cashier");
             return new Assignee(finance ? "demo.finance" : "demo.approver", finance ? "开发财务" : "开发审批人");
         }
         throw ApiException.conflict("审批角色“" + roleName + "”未分配人员");
+    }
+
+    /** 离职或停用的成员不参与审批人选择。 */
+    private boolean activeMember(RoleMember member) {
+        String status = member.getStatus();
+        if (status == null || status.isBlank()) return true;
+        return !("0".equals(status) || "离职".equals(status) || "inactive".equalsIgnoreCase(status)
+                || "disabled".equalsIgnoreCase(status));
     }
 
     /** 执行业务处理；关键参数：instanceId、stepIndex、step。 */

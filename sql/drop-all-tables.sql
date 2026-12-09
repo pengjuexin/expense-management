@@ -1,6 +1,7 @@
 -- 清除当前业务库中的全部表结构及数据。
 USE my_app;
 SET FOREIGN_KEY_CHECKS = 0;
+DROP VIEW IF EXISTS v_doc_index;
 DROP TABLE IF EXISTS feikong_document_attribute;
 DROP TABLE IF EXISTS feikong_document_attachment;
 DROP TABLE IF EXISTS feikong_payment_detail;
@@ -32,6 +33,8 @@ DROP TABLE IF EXISTS feikong_approval_instance_step;
 DROP TABLE IF EXISTS feikong_document_change_field;
 DROP TABLE IF EXISTS feikong_document_change;
 DROP TABLE IF EXISTS feikong_approval_instance;
+DROP TABLE IF EXISTS feikong_document;
+-- 兼容旧版本数据库：四张分表单据主表已合并到 feikong_document。
 DROP TABLE IF EXISTS feikong_loan_doc;
 DROP TABLE IF EXISTS feikong_advance_doc;
 DROP TABLE IF EXISTS feikong_preapproval_doc;

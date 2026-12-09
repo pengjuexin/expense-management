@@ -240,7 +240,7 @@
     SELECT role_id AS roleKey,
            role_name AS roleName
     FROM feikong_resource_role
-    WHERE organization_id=#{organizationId}
+    WHERE organization_id=#{organizationId} AND enabled=1
     ORDER BY role_id
   </select>
 

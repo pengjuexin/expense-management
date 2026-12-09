@@ -270,9 +270,11 @@ CREATE TABLE IF NOT EXISTS feikong_document_sequence (
   PRIMARY KEY (document_type, month_key)
 ) COMMENT='按单据类型和月份维护的单号流水';
 
-CREATE TABLE IF NOT EXISTS feikong_reimbursement_doc (
+-- 四类单据共用统一业务主表，通过 document_type 区分；业务字段拆到 feikong_document_business。
+CREATE TABLE IF NOT EXISTS feikong_document (
   document_id VARCHAR(64) NOT NULL PRIMARY KEY COMMENT '单据唯一标识',
   organization_id VARCHAR(64) NOT NULL DEFAULT '1' COMMENT '组织/租户隔离标识',
+  document_type VARCHAR(32) NOT NULL COMMENT '单据类型编码：REIMBURSEMENT/PREAPPROVAL/ADVANCE/LOAN',
   document_no VARCHAR(64) NOT NULL COMMENT '单据编号',
   form_id VARCHAR(128) NOT NULL COMMENT '动态表单配置标识',
   business_type_id VARCHAR(128) NOT NULL COMMENT '业务类型配置标识',
@@ -291,88 +293,11 @@ CREATE TABLE IF NOT EXISTS feikong_reimbursement_doc (
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '记录最后更新时间',
   submitted_at DATETIME(3) NULL COMMENT '最近一次提交时间',
   deleted TINYINT(1) NOT NULL DEFAULT 0 COMMENT '软删除标记，1 表示已删除',
-  UNIQUE KEY uk_reimbursement_doc_no (document_no),
-  KEY idx_reimbursement_owner_status (applicant_id, status, created_at),
-  KEY idx_reimbursement_business (business_type_id, created_at)
-) COMMENT='报销单业务主表';
-
-CREATE TABLE IF NOT EXISTS feikong_preapproval_doc (
-  document_id VARCHAR(64) NOT NULL PRIMARY KEY COMMENT '单据唯一标识',
-  organization_id VARCHAR(64) NOT NULL DEFAULT '1' COMMENT '组织/租户隔离标识',
-  document_no VARCHAR(64) NOT NULL COMMENT '单据编号',
-  form_id VARCHAR(128) NOT NULL COMMENT '动态表单配置标识',
-  business_type_id VARCHAR(128) NOT NULL COMMENT '业务类型配置标识',
-  form_version_id BIGINT NOT NULL DEFAULT 1 COMMENT '创建单据时使用的表单版本号',
-  document_type_name VARCHAR(160) NOT NULL COMMENT '单据业务类型名称',
-  summary VARCHAR(500) NOT NULL COMMENT '单据摘要或标题',
-  status VARCHAR(32) NOT NULL COMMENT '单据当前业务状态',
-  account_set_code VARCHAR(64) NOT NULL COMMENT '所属账套编码',
-  applicant_id VARCHAR(128) NOT NULL COMMENT '申请人用户标识',
-  applicant_name VARCHAR(160) NOT NULL COMMENT '申请人姓名快照',
-  department VARCHAR(160) NULL COMMENT '申请部门名称快照',
-  total_amount DECIMAL(18,2) NOT NULL DEFAULT 0 COMMENT '单据汇总金额，单位为人民币元',
-  change_request TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否存在待处理的变更申请',
-  change_reason VARCHAR(1000) NULL COMMENT '变更申请原因',
-  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '记录创建时间',
-  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '记录最后更新时间',
-  submitted_at DATETIME(3) NULL COMMENT '最近一次提交时间',
-  deleted TINYINT(1) NOT NULL DEFAULT 0 COMMENT '软删除标记，1 表示已删除',
-  UNIQUE KEY uk_preapproval_doc_no (document_no),
-  KEY idx_preapproval_owner_status (applicant_id, status, created_at),
-  KEY idx_preapproval_business (business_type_id, created_at)
-) COMMENT='事前审批及立项单业务主表';
-
-CREATE TABLE IF NOT EXISTS feikong_advance_doc (
-  document_id VARCHAR(64) NOT NULL PRIMARY KEY COMMENT '单据唯一标识',
-  organization_id VARCHAR(64) NOT NULL DEFAULT '1' COMMENT '组织/租户隔离标识',
-  document_no VARCHAR(64) NOT NULL COMMENT '单据编号',
-  form_id VARCHAR(128) NOT NULL COMMENT '动态表单配置标识',
-  business_type_id VARCHAR(128) NOT NULL COMMENT '业务类型配置标识',
-  form_version_id BIGINT NOT NULL DEFAULT 1 COMMENT '创建单据时使用的表单版本号',
-  document_type_name VARCHAR(160) NOT NULL COMMENT '单据业务类型名称',
-  summary VARCHAR(500) NOT NULL COMMENT '单据摘要或标题',
-  status VARCHAR(32) NOT NULL COMMENT '单据当前业务状态',
-  account_set_code VARCHAR(64) NOT NULL COMMENT '所属账套编码',
-  applicant_id VARCHAR(128) NOT NULL COMMENT '申请人用户标识',
-  applicant_name VARCHAR(160) NOT NULL COMMENT '申请人姓名快照',
-  department VARCHAR(160) NULL COMMENT '申请部门名称快照',
-  total_amount DECIMAL(18,2) NOT NULL DEFAULT 0 COMMENT '单据汇总金额，单位为人民币元',
-  change_request TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否存在待处理的变更申请',
-  change_reason VARCHAR(1000) NULL COMMENT '变更申请原因',
-  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '记录创建时间',
-  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '记录最后更新时间',
-  submitted_at DATETIME(3) NULL COMMENT '最近一次提交时间',
-  deleted TINYINT(1) NOT NULL DEFAULT 0 COMMENT '软删除标记，1 表示已删除',
-  UNIQUE KEY uk_advance_doc_no (document_no),
-  KEY idx_advance_owner_status (applicant_id, status, created_at),
-  KEY idx_advance_business (business_type_id, created_at)
-) COMMENT='预付款单业务主表';
-
-CREATE TABLE IF NOT EXISTS feikong_loan_doc (
-  document_id VARCHAR(64) NOT NULL PRIMARY KEY COMMENT '单据唯一标识',
-  organization_id VARCHAR(64) NOT NULL DEFAULT '1' COMMENT '组织/租户隔离标识',
-  document_no VARCHAR(64) NOT NULL COMMENT '单据编号',
-  form_id VARCHAR(128) NOT NULL COMMENT '动态表单配置标识',
-  business_type_id VARCHAR(128) NOT NULL COMMENT '业务类型配置标识',
-  form_version_id BIGINT NOT NULL DEFAULT 1 COMMENT '创建单据时使用的表单版本号',
-  document_type_name VARCHAR(160) NOT NULL COMMENT '单据业务类型名称',
-  summary VARCHAR(500) NOT NULL COMMENT '单据摘要或标题',
-  status VARCHAR(32) NOT NULL COMMENT '单据当前业务状态',
-  account_set_code VARCHAR(64) NOT NULL COMMENT '所属账套编码',
-  applicant_id VARCHAR(128) NOT NULL COMMENT '申请人用户标识',
-  applicant_name VARCHAR(160) NOT NULL COMMENT '申请人姓名快照',
-  department VARCHAR(160) NULL COMMENT '申请部门名称快照',
-  total_amount DECIMAL(18,2) NOT NULL DEFAULT 0 COMMENT '单据汇总金额，单位为人民币元',
-  change_request TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否存在待处理的变更申请',
-  change_reason VARCHAR(1000) NULL COMMENT '变更申请原因',
-  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '记录创建时间',
-  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '记录最后更新时间',
-  submitted_at DATETIME(3) NULL COMMENT '最近一次提交时间',
-  deleted TINYINT(1) NOT NULL DEFAULT 0 COMMENT '软删除标记，1 表示已删除',
-  UNIQUE KEY uk_loan_doc_no (document_no),
-  KEY idx_loan_owner_status (applicant_id, status, created_at),
-  KEY idx_loan_business (business_type_id, created_at)
-) COMMENT='借支单业务主表';
+  UNIQUE KEY uk_document_no (document_no),
+  KEY idx_document_owner_status (applicant_id, status, created_at),
+  KEY idx_document_business (business_type_id, created_at),
+  KEY idx_document_type_status (document_type, status, created_at)
+) COMMENT='四类单据统一业务主表';
 
 -- 单据业务扩展字段：按单据类型+单据标识 1:1 保存业务字段。
 CREATE TABLE IF NOT EXISTS feikong_document_business (
@@ -535,36 +460,13 @@ CREATE TABLE IF NOT EXISTS feikong_document_attribute (
   KEY idx_document_attribute_org (organization_id, document_type)
 ) COMMENT='单据未映射字段兜底存储';
 
--- 统一单据查询视图 v_doc_index：汇总四类单据的公共字段，不存储独立数据
--- 输出字段：document_id 单据ID；document_no 单据编号；document_type 单据类型；organization_id 组织/租户ID；
--- form_id 表单配置ID；business_type_id 业务类型ID；form_version_id 表单版本；document_type_name 单据类型名称；
--- summary 摘要；status 状态；account_set_code 账套编码；applicant_id 申请人ID；applicant_name 申请人姓名；
--- department 部门；total_amount 汇总金额（人民币元）；change_request 是否存在变更申请；change_reason 变更原因；
--- created_at 创建时间；updated_at 更新时间；submitted_at 最近提交时间
+-- 统一单据查询视图 v_doc_index：四类单据合并后的兼容读模型，不存储独立数据。
 CREATE OR REPLACE VIEW v_doc_index AS
-  SELECT document_id, document_no, 'REIMBURSEMENT' AS document_type, organization_id, form_id, business_type_id,
+  SELECT document_id, document_no, document_type, organization_id, form_id, business_type_id,
          form_version_id, document_type_name, summary, status, account_set_code, applicant_id,
          applicant_name, department, total_amount, change_request, change_reason,
          created_at, updated_at, submitted_at
-    FROM feikong_reimbursement_doc WHERE deleted = 0
-  UNION ALL
-  SELECT document_id, document_no, 'PREAPPROVAL', organization_id, form_id, business_type_id,
-         form_version_id, document_type_name, summary, status, account_set_code, applicant_id,
-         applicant_name, department, total_amount, change_request, change_reason,
-         created_at, updated_at, submitted_at
-    FROM feikong_preapproval_doc WHERE deleted = 0
-  UNION ALL
-  SELECT document_id, document_no, 'ADVANCE', organization_id, form_id, business_type_id,
-         form_version_id, document_type_name, summary, status, account_set_code, applicant_id,
-         applicant_name, department, total_amount, change_request, change_reason,
-         created_at, updated_at, submitted_at
-    FROM feikong_advance_doc WHERE deleted = 0
-  UNION ALL
-  SELECT document_id, document_no, 'LOAN', organization_id, form_id, business_type_id,
-         form_version_id, document_type_name, summary, status, account_set_code, applicant_id,
-         applicant_name, department, total_amount, change_request, change_reason,
-         created_at, updated_at, submitted_at
-    FROM feikong_loan_doc WHERE deleted = 0;
+    FROM feikong_document WHERE deleted = 0;
 
 CREATE TABLE IF NOT EXISTS feikong_approval_instance (
   instance_id VARCHAR(64) NOT NULL PRIMARY KEY COMMENT '审批实例唯一标识',

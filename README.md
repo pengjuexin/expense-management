@@ -35,7 +35,7 @@ sql/insert-all-data.sql
 
 如果只需要清除演示单据、审批、凭证、发票、附件和租赁数据，保留表单/流程配置与账套、部门、员工、角色、供应商、项目等基础资料，执行 `sql/clear-demo-data.sql`；同时清空 `backend/data/attachments` 下的演示附件文件。
 
-当前 schema 为最终结构：审批实例使用 `feikong_approval_instance_step` / `_step_role` / `_condition`，单据业务字段使用 typed 侧表，变更申请使用 `feikong_document_change_field`，发票占用通过 `feikong_invoice_detail` 引用。四类单据主表、审批实例、变更申请和发票占用均不再包含旧 JSON 列，遗留 `feikong_resource` 表已删除。旧库升级需要先执行上一版本的迁移流程；本版本不再包含启动期 JSON 迁移代码。
+当前 schema 为最终结构：四类单据已合并到 `feikong_document`，通过 `document_type` 区分；审批实例使用 `feikong_approval_instance_step` / `_step_role` / `_condition`，单据业务字段使用 typed 侧表，变更申请使用 `feikong_document_change_field`，发票占用通过 `feikong_invoice_detail` 引用。流程节点角色和实例步骤角色的 `role_key` 统一保存 `feikong_resource_role.role_id`，角色名称仅作为展示快照；审批人成员实时读取 `feikong_resource_role_member`。四类单据主表、审批实例、变更申请和发票占用均不再包含旧 JSON 列，遗留 `feikong_resource` 表已删除。旧库升级需要先执行上一版本的迁移流程；本版本不再包含启动期 JSON 迁移代码。
 
 `feikong_business_field` 是表单字段与 typed 业务列的字典：表单字段通过 `feikong_form_field.business_field_key` 选择目标业务字段。配置中心发布表单时会校验映射必须存在且同一表单内不重复；`FormBusinessFieldMigration` 启动时按内置别名表为存量表单回填映射。字典可通过 `GET /api/config/business-fields` 获取。
 

@@ -599,11 +599,18 @@ public class ConfigServiceImpl implements ConfigService {
             List<Map<String, Object>> roles = rolesByNode.getOrDefault(nodeId, List.of());
             if ("approver".equals(type)) {
                 Map<String, Object> role = firstRole(roles, "APPROVER");
-                if (role != null) item.put("role", value(role, "roleNameSnapshot"));
+                if (role != null) {
+                    item.put("role", value(role, "roleNameSnapshot"));
+                    item.put("roleKey", value(role, "roleKey"));
+                }
             } else if ("sign".equals(type)) {
                 ArrayNode roleArray = item.putArray("roles");
+                ArrayNode roleKeyArray = item.putArray("roleKeys");
                 for (Map<String, Object> role : roles) {
-                    if ("SIGN".equals(value(role, "assignmentType"))) roleArray.add(value(role, "roleNameSnapshot"));
+                    if ("SIGN".equals(value(role, "assignmentType"))) {
+                        roleArray.add(value(role, "roleNameSnapshot"));
+                        roleKeyArray.add(value(role, "roleKey"));
+                    }
                 }
                 item.put("rule", value(node, "signRule") == null ? "all" : value(node, "signRule"));
             } else if ("condition".equals(type)) {
@@ -614,8 +621,14 @@ public class ConfigServiceImpl implements ConfigService {
                 if (noRoute != null) item.put("noRoute", noRoute);
                 Map<String, Object> yes = firstRole(roles, "YES");
                 Map<String, Object> no = firstRole(roles, "NO");
-                if (yes != null) item.put("yesRole", value(yes, "roleNameSnapshot"));
-                if (no != null) item.put("noRole", value(no, "roleNameSnapshot"));
+                if (yes != null) {
+                    item.put("yesRole", value(yes, "roleNameSnapshot"));
+                    item.put("yesRoleKey", value(yes, "roleKey"));
+                }
+                if (no != null) {
+                    item.put("noRole", value(no, "roleNameSnapshot"));
+                    item.put("noRoleKey", value(no, "roleKey"));
+                }
                 ArrayNode conditionArray = item.putArray("conditions");
                 for (Map<String, Object> condition : conditionsByNode.getOrDefault(nodeId, List.of())) {
                     ObjectNode conditionItem = conditionArray.addObject();

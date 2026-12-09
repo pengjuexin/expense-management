@@ -5,6 +5,7 @@
  */
 package com.crown.expense.service.config.impl;
 
+import com.crown.expense.common.ApiException;
 import com.crown.expense.common.Jsons;
 import com.crown.expense.dao.config.ConfigMapper;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -181,6 +182,9 @@ public class ConfigVersionWriter {
                            Map<String, String> roleKeys) {
         if (roleName == null || roleName.isBlank()) return;
         String roleKey = roleKeys.getOrDefault(roleName, roleName);
+        if (!roleKeys.containsValue(roleKey)) {
+            throw ApiException.badRequest("审批角色不存在或已停用：" + roleName);
+        }
         Map<String, Object> roleRow = new LinkedHashMap<>();
         roleRow.put("flowNodeId", nodeId);
         roleRow.put("assignmentType", assignmentType);

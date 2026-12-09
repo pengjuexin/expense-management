@@ -14,16 +14,16 @@
       AND task_status='PENDING' AND assigned_user_id=#{userId}
   </select>
   <insert id="insertDocument">
-    INSERT INTO ${table}(document_id,organization_id,document_no,form_id,business_type_id,form_version_id,document_type_name,summary,status,account_set_code,applicant_id,applicant_name,department,total_amount)
-    VALUES(#{id},#{organizationId},#{documentNo},#{formId},#{businessTypeId},#{formVersion},#{documentTypeName},#{summary},'DRAFT',#{accountSet},#{applicantId},#{applicantName},#{department},#{amount})
+    INSERT INTO feikong_document(document_id,organization_id,document_type,document_no,form_id,business_type_id,form_version_id,document_type_name,summary,status,account_set_code,applicant_id,applicant_name,department,total_amount)
+    VALUES(#{id},#{organizationId},#{type},#{documentNo},#{formId},#{businessTypeId},#{formVersion},#{documentTypeName},#{summary},'DRAFT',#{accountSet},#{applicantId},#{applicantName},#{department},#{amount})
   </insert>
   <update id="updateDocument">
-    UPDATE ${table} SET form_id=#{formId},business_type_id=#{businessTypeId},form_version_id=#{formVersion},document_type_name=#{documentTypeName},summary=#{summary},account_set_code=#{accountSet},department=#{department},total_amount=#{amount},updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id} AND deleted=0
+    UPDATE feikong_document SET form_id=#{formId},business_type_id=#{businessTypeId},form_version_id=#{formVersion},document_type_name=#{documentTypeName},summary=#{summary},account_set_code=#{accountSet},department=#{department},total_amount=#{amount},updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id} AND deleted=0
   </update>
-  <update id="softDelete">UPDATE ${table} SET deleted=1,updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id}</update>
+  <update id="softDelete">UPDATE feikong_document SET deleted=1,updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id}</update>
   <delete id="deleteInvoiceClaims">DELETE FROM feikong_invoice_claim WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{id}</delete>
-  <update id="markSubmitted">UPDATE ${table} SET status='PENDING_APPROVAL',submitted_at=CURRENT_TIMESTAMP(3),updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id}</update>
-  <update id="markChangePending">UPDATE feikong_preapproval_doc SET status='CHANGE_PENDING',change_request=1,change_reason=#{reason},updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id}</update>
+  <update id="markSubmitted">UPDATE feikong_document SET status='PENDING_APPROVAL',submitted_at=CURRENT_TIMESTAMP(3),updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id}</update>
+  <update id="markChangePending">UPDATE feikong_document SET status='CHANGE_PENDING',change_request=1,change_reason=#{reason},updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id} AND document_type='PREAPPROVAL'</update>
   <insert id="insertChange" parameterType="map">
     INSERT INTO feikong_document_change(change_id,document_type,document_id,form_id,business_type_id,
       form_version_id,summary,account_set_code,document_type_name,department,total_amount,change_reason,requested_by)
@@ -41,11 +41,11 @@
     FROM feikong_document_change_field WHERE change_id=#{changeId}
     ORDER BY sort_order, change_field_id
   </select>
-  <update id="updateSubmittedAt">UPDATE feikong_preapproval_doc SET submitted_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id}</update>
+  <update id="updateSubmittedAt">UPDATE feikong_document SET submitted_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id} AND document_type='PREAPPROVAL'</update>
   <update id="updateChangeApproved">
-    UPDATE feikong_preapproval_doc SET form_id=#{formId},business_type_id=#{businessTypeId},form_version_id=#{formVersion},document_type_name=#{documentTypeName},summary=#{summary},account_set_code=#{accountSet},department=#{department},total_amount=#{amount},status='CHANGED',change_request=0,change_reason=NULL,updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id}
+    UPDATE feikong_document SET form_id=#{formId},business_type_id=#{businessTypeId},form_version_id=#{formVersion},document_type_name=#{documentTypeName},summary=#{summary},account_set_code=#{accountSet},department=#{department},total_amount=#{amount},status='CHANGED',change_request=0,change_reason=NULL,updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id} AND document_type='PREAPPROVAL'
   </update>
-  <update id="updateChangeReturned">UPDATE feikong_preapproval_doc SET status='EFFECTIVE',change_request=0,change_reason=NULL,updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id}</update>
+  <update id="updateChangeReturned">UPDATE feikong_document SET status='EFFECTIVE',change_request=0,change_reason=NULL,updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id} AND document_type='PREAPPROVAL'</update>
   <update id="resolveChange">UPDATE feikong_document_change SET status=#{status},resolved_at=CURRENT_TIMESTAMP(3) WHERE change_id=#{changeId}</update>
   <sql id="documentFilters">
     <if test="type != null and type != ''">AND d.document_type=#{type}</if>
@@ -55,42 +55,43 @@
     <if test="status != null and status != ''">AND d.status=#{status}</if>
   </sql>
   <select id="listDocuments" resultType="map">
-    SELECT d.* FROM v_doc_index d WHERE d.organization_id=#{organizationId} AND d.applicant_id=#{applicantId}
+    SELECT d.* FROM feikong_document d WHERE d.organization_id=#{organizationId} AND d.applicant_id=#{applicantId} AND d.deleted=0
     <include refid="documentFilters"/> ORDER BY d.created_at DESC
   </select>
   <select id="countDocuments" resultType="long">
-    SELECT COUNT(*) FROM v_doc_index d WHERE d.organization_id=#{organizationId} AND d.applicant_id=#{applicantId}
+    SELECT COUNT(*) FROM feikong_document d WHERE d.organization_id=#{organizationId} AND d.applicant_id=#{applicantId} AND d.deleted=0
     <include refid="documentFilters"/>
   </select>
   <select id="pageDocuments" resultType="map">
-    SELECT d.* FROM v_doc_index d WHERE d.organization_id=#{organizationId} AND d.applicant_id=#{applicantId}
+    SELECT d.* FROM feikong_document d WHERE d.organization_id=#{organizationId} AND d.applicant_id=#{applicantId} AND d.deleted=0
     <include refid="documentFilters"/>
     ORDER BY d.created_at DESC LIMIT #{limit} OFFSET #{offset}
   </select>
   <select id="distinctBusinessTypes" resultType="string">
-    SELECT DISTINCT d.document_type_name FROM v_doc_index d
-    WHERE d.organization_id=#{organizationId} AND d.applicant_id=#{applicantId}
+    SELECT DISTINCT d.document_type_name FROM feikong_document d
+    WHERE d.organization_id=#{organizationId} AND d.applicant_id=#{applicantId} AND d.deleted=0
       AND d.document_type_name IS NOT NULL AND d.document_type_name &lt;&gt; ''
     <if test="type != null and type != ''">AND d.document_type=#{type}</if>
     ORDER BY d.document_type_name
   </select>
-  <select id="allByType" resultType="map">SELECT * FROM ${table} WHERE organization_id=#{organizationId} AND deleted=0 ORDER BY created_at DESC</select>
-  <select id="findById" resultType="map">SELECT * FROM ${table} WHERE document_id=#{id} AND deleted=0</select>
-  <select id="findByDocumentNo" resultType="map">SELECT * FROM ${table} WHERE document_no=#{documentNo} AND organization_id=#{organizationId} AND deleted=0</select>
+  <select id="allByType" resultType="map">SELECT * FROM feikong_document WHERE document_type=#{type} AND organization_id=#{organizationId} AND deleted=0 ORDER BY created_at DESC</select>
+  <select id="findById" resultType="map">SELECT * FROM feikong_document WHERE document_type=#{type} AND document_id=#{id} AND deleted=0</select>
+  <select id="findByDocumentNo" resultType="map">SELECT * FROM feikong_document WHERE document_type=#{type} AND document_no=#{documentNo} AND organization_id=#{organizationId} AND deleted=0</select>
   <select id="approvalHistory" resultType="map">
     SELECT node_name,actor_id,actor_name,action_code,action_label,opinion,created_at FROM feikong_approval_log
     WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{id} ORDER BY created_at,log_id
   </select>
   <select id="preapprovalOptions" resultType="map">
-    SELECT * FROM feikong_preapproval_doc WHERE organization_id=#{organizationId} AND deleted=0
+    SELECT * FROM feikong_document WHERE organization_id=#{organizationId} AND deleted=0
+      AND document_type='PREAPPROVAL'
       AND status IN ('APPROVED','EFFECTIVE','CHANGED','CHANGE_PENDING') ORDER BY submitted_at DESC
   </select>
   <select id="projectReimbursements" resultType="map">
     SELECT d.total_amount, b.source_preapproval_no
-    FROM feikong_reimbursement_doc d
+    FROM feikong_document d
     LEFT JOIN feikong_document_business b
       ON b.document_type='REIMBURSEMENT' AND b.document_id=d.document_id
-    WHERE d.organization_id=#{organizationId} AND d.deleted=0
+    WHERE d.organization_id=#{organizationId} AND d.deleted=0 AND d.document_type='REIMBURSEMENT'
       AND d.status IN ('APPROVED','PAID','COMPLETED')
   </select>
   <select id="latestPendingChange" resultType="map">
@@ -103,6 +104,6 @@
     WHERE document_type=#{type} AND document_id=#{id} AND status='PENDING'
     ORDER BY requested_at DESC LIMIT 1
   </select>
-  <update id="updateApprovalStatus">UPDATE ${table} SET status=#{status},updated_at=CURRENT_TIMESTAMP(3) WHERE organization_id=#{organizationId} AND document_id=#{documentId}</update>
+  <update id="updateApprovalStatus">UPDATE feikong_document SET status=#{status},updated_at=CURRENT_TIMESTAMP(3) WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId}</update>
 
 </mapper>
