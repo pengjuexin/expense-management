@@ -14,78 +14,114 @@
       AND task_status='PENDING' AND assigned_user_id=#{userId}
   </select>
   <insert id="insertDocument">
-    INSERT INTO ${table}(document_id,organization_id,document_no,form_id,business_type_id,form_version_id,document_type_name,summary,status,account_set_code,applicant_id,applicant_name,department,total_amount,form_data)
-    VALUES(#{id},#{organizationId},#{documentNo},#{formId},#{businessTypeId},#{formVersion},#{documentTypeName},#{summary},'DRAFT',#{accountSet},#{applicantId},#{applicantName},#{department},#{amount},CAST(#{formData} AS JSON))
+    INSERT INTO feikong_document(document_id,organization_id,document_type,document_no,form_id,business_type_id,form_version_id,document_type_name,summary,status,account_set_code,applicant_id,applicant_name,department,total_amount)
+    VALUES(#{id},#{organizationId},#{type},#{documentNo},#{formId},#{businessTypeId},#{formVersion},#{documentTypeName},#{summary},'DRAFT',#{accountSet},#{applicantId},#{applicantName},#{department},#{amount})
   </insert>
   <update id="updateDocument">
-    UPDATE ${table} SET form_id=#{formId},business_type_id=#{businessTypeId},form_version_id=#{formVersion},document_type_name=#{documentTypeName},summary=#{summary},account_set_code=#{accountSet},department=#{department},total_amount=#{amount},form_data=CAST(#{formData} AS JSON),updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id} AND deleted=0
+    UPDATE feikong_document SET form_id=#{formId},business_type_id=#{businessTypeId},form_version_id=#{formVersion},document_type_name=#{documentTypeName},summary=#{summary},account_set_code=#{accountSet},department=#{department},total_amount=#{amount},updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id} AND deleted=0
   </update>
-  <update id="softDelete">UPDATE ${table} SET deleted=1,updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id}</update>
+  <update id="softDelete">UPDATE feikong_document SET deleted=1,updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id}</update>
   <delete id="deleteInvoiceClaims">DELETE FROM feikong_invoice_claim WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{id}</delete>
-  <update id="markSubmitted">UPDATE ${table} SET status='PENDING_APPROVAL',submitted_at=CURRENT_TIMESTAMP(3),updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id}</update>
-  <update id="markChangePending">UPDATE feikong_preapproval_doc SET status='CHANGE_PENDING',change_request=1,change_reason=#{reason},updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id}</update>
-  <insert id="insertChange">INSERT INTO feikong_document_change(change_id,document_type,document_id,proposed_json,change_reason,requested_by) VALUES(#{changeId},#{type},#{id},CAST(#{payload} AS JSON),#{reason},#{actorId})</insert>
-  <update id="updateSubmittedAt">UPDATE feikong_preapproval_doc SET submitted_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id}</update>
+  <update id="markSubmitted">UPDATE feikong_document SET status='PENDING_APPROVAL',submitted_at=CURRENT_TIMESTAMP(3),updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id}</update>
+  <update id="markChangePending">UPDATE feikong_document SET status='CHANGE_PENDING',change_request=1,change_reason=#{reason},updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id} AND document_type='PREAPPROVAL'</update>
+  <insert id="insertChange" parameterType="map">
+    INSERT INTO feikong_document_change(change_id,document_type,document_id,form_id,business_type_id,
+      form_version_id,summary,account_set_code,document_type_name,department,total_amount,change_reason,requested_by)
+    VALUES(#{changeId},#{type},#{id},#{formId,jdbcType=VARCHAR},#{businessTypeId,jdbcType=VARCHAR},
+      #{formVersion,jdbcType=BIGINT},#{summary,jdbcType=VARCHAR},#{accountSet,jdbcType=VARCHAR},
+      #{documentTypeName,jdbcType=VARCHAR},#{department,jdbcType=VARCHAR},#{amount,jdbcType=DECIMAL},
+      #{reason},#{actorId})
+  </insert>
+  <insert id="insertChangeField" parameterType="map">
+    INSERT INTO feikong_document_change_field(change_id,field_key,value_type,value_text,sort_order)
+    VALUES(#{changeId},#{fieldKey},#{valueType},#{valueText,jdbcType=VARCHAR},#{sortOrder})
+  </insert>
+  <select id="pendingChangeFields" resultType="map">
+    SELECT field_key AS fieldKey, value_type AS valueType, value_text AS valueText, sort_order AS sortOrder
+    FROM feikong_document_change_field WHERE change_id=#{changeId}
+    ORDER BY sort_order, change_field_id
+  </select>
+  <update id="updateSubmittedAt">UPDATE feikong_document SET submitted_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id} AND document_type='PREAPPROVAL'</update>
   <update id="updateChangeApproved">
-    UPDATE feikong_preapproval_doc SET form_id=#{formId},business_type_id=#{businessTypeId},form_version_id=#{formVersion},document_type_name=#{documentTypeName},summary=#{summary},account_set_code=#{accountSet},department=#{department},total_amount=#{amount},form_data=CAST(#{formData} AS JSON),status='CHANGED',change_request=0,change_reason=NULL,updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id}
+    UPDATE feikong_document SET form_id=#{formId},business_type_id=#{businessTypeId},form_version_id=#{formVersion},document_type_name=#{documentTypeName},summary=#{summary},account_set_code=#{accountSet},department=#{department},total_amount=#{amount},status='CHANGED',change_request=0,change_reason=NULL,updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id} AND document_type='PREAPPROVAL'
   </update>
-  <update id="updateChangeReturned">UPDATE feikong_preapproval_doc SET status='EFFECTIVE',change_request=0,change_reason=NULL,updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id}</update>
+  <update id="updateChangeReturned">UPDATE feikong_document SET status='EFFECTIVE',change_request=0,change_reason=NULL,updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id} AND document_type='PREAPPROVAL'</update>
   <update id="resolveChange">UPDATE feikong_document_change SET status=#{status},resolved_at=CURRENT_TIMESTAMP(3) WHERE change_id=#{changeId}</update>
+  <sql id="documentFilters">
+    <if test="type != null and type != ''">AND d.document_type=#{type}</if>
+    <if test="documentNo != null and documentNo != ''">AND (d.document_no LIKE CONCAT('%',#{documentNo},'%') OR d.document_id LIKE CONCAT('%',#{documentNo},'%'))</if>
+    <if test="businessType != null and businessType != ''">
+      AND (d.document_type=#{businessType} OR d.business_type_id=#{businessType}
+        OR d.document_type_name LIKE CONCAT('%',#{businessType},'%'))
+    </if>
+    <if test="summary != null and summary != ''">AND d.summary LIKE CONCAT('%',#{summary},'%')</if>
+    <if test="status != null and status != ''">AND d.status=#{status}</if>
+  </sql>
   <select id="listDocuments" resultType="map">
-    SELECT * FROM v_doc_index WHERE organization_id=#{organizationId} AND applicant_id=#{applicantId}
-    <if test="type != null and type != ''">AND document_type=#{type}</if> ORDER BY created_at DESC
+    SELECT d.* FROM feikong_document d WHERE d.organization_id=#{organizationId} AND d.applicant_id=#{applicantId} AND d.deleted=0
+    <include refid="documentFilters"/> ORDER BY d.created_at DESC
   </select>
   <select id="countDocuments" resultType="long">
-    SELECT COUNT(*) FROM v_doc_index WHERE organization_id=#{organizationId} AND applicant_id=#{applicantId}
+    SELECT COUNT(*) FROM feikong_document d WHERE d.organization_id=#{organizationId} AND d.applicant_id=#{applicantId} AND d.deleted=0
     <include refid="documentFilters"/>
   </select>
   <select id="pageDocuments" resultType="map">
-    SELECT * FROM v_doc_index WHERE organization_id=#{organizationId} AND applicant_id=#{applicantId}
+    SELECT d.* FROM feikong_document d WHERE d.organization_id=#{organizationId} AND d.applicant_id=#{applicantId} AND d.deleted=0
     <include refid="documentFilters"/>
-    ORDER BY created_at DESC LIMIT #{limit} OFFSET #{offset}
+    ORDER BY d.created_at DESC LIMIT #{limit} OFFSET #{offset}
   </select>
-  <sql id="documentFilters">
-    <if test="type != null and type != ''">AND document_type=#{type}</if>
-    <if test="documentNo != null and documentNo != ''">AND (document_no LIKE CONCAT('%',#{documentNo},'%') OR document_id LIKE CONCAT('%',#{documentNo},'%'))</if>
-    <if test="businessType != null and businessType != ''">AND (document_type=#{businessType} OR business_type_id=#{businessType} OR document_type_name LIKE CONCAT('%',#{businessType},'%'))</if>
-    <if test="summary != null and summary != ''">AND summary LIKE CONCAT('%',#{summary},'%')</if>
-    <if test="status != null and status != ''">AND status=#{status}</if>
-  </sql>
-  <select id="allByType" resultType="map">SELECT * FROM ${table} WHERE organization_id=#{organizationId} AND deleted=0 ORDER BY created_at DESC</select>
-  <select id="findById" resultType="map">SELECT * FROM ${table} WHERE document_id=#{id} AND deleted=0</select>
-  <select id="findByDocumentNo" resultType="map">SELECT * FROM ${table} WHERE document_no=#{documentNo} AND organization_id=#{organizationId} AND deleted=0</select>
+  <select id="distinctBusinessTypes" resultType="string">
+    SELECT DISTINCT d.document_type_name FROM feikong_document d
+    WHERE d.organization_id=#{organizationId} AND d.applicant_id=#{applicantId} AND d.deleted=0
+      AND d.document_type_name IS NOT NULL AND d.document_type_name &lt;&gt; ''
+    <if test="type != null and type != ''">AND d.document_type=#{type}</if>
+    ORDER BY d.document_type_name
+  </select>
+  <select id="allByType" resultType="map">SELECT * FROM feikong_document WHERE document_type=#{type} AND organization_id=#{organizationId} AND deleted=0 ORDER BY created_at DESC</select>
+  <select id="findById" resultType="map">SELECT * FROM feikong_document WHERE document_type=#{type} AND document_id=#{id} AND deleted=0</select>
+  <select id="findByDocumentNo" resultType="map">SELECT * FROM feikong_document WHERE document_type=#{type} AND document_no=#{documentNo} AND organization_id=#{organizationId} AND deleted=0</select>
   <select id="approvalHistory" resultType="map">
     SELECT node_name,actor_id,actor_name,action_code,action_label,opinion,created_at FROM feikong_approval_log
     WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{id} ORDER BY created_at,log_id
   </select>
   <select id="preapprovalOptions" resultType="map">
-    SELECT * FROM feikong_preapproval_doc WHERE organization_id=#{organizationId} AND deleted=0
+    SELECT * FROM feikong_document WHERE organization_id=#{organizationId} AND deleted=0
+      AND document_type='PREAPPROVAL'
       AND status IN ('APPROVED','EFFECTIVE','CHANGED','CHANGE_PENDING') ORDER BY submitted_at DESC
   </select>
   <select id="projectReimbursements" resultType="map">
-    SELECT total_amount,form_data FROM feikong_reimbursement_doc WHERE organization_id=#{organizationId} AND deleted=0 AND status IN ('APPROVED','PAID','COMPLETED')
+    SELECT d.total_amount, b.source_preapproval_no
+    FROM feikong_document d
+    LEFT JOIN feikong_document_business b
+      ON b.organization_id=d.organization_id AND b.document_type=d.document_type AND b.document_id=d.document_id
+    WHERE d.organization_id=#{organizationId} AND d.deleted=0 AND d.document_type='REIMBURSEMENT'
+      AND d.status IN ('APPROVED','PAID','COMPLETED')
   </select>
   <sql id="projectLedgerRows">
-    SELECT p.*, COALESCE(r.reimbursed_amount,0) AS reimbursedAmount,
-      CASE WHEN p.status='CHANGE_PENDING' THEN '补充审批中'
-        WHEN p.total_amount&gt;COALESCE(r.reimbursed_amount,0) THEN '进行中' ELSE '已完成' END AS project_status
-    FROM feikong_preapproval_doc p
+    SELECT d.*, b.project_name AS project_name, COALESCE(r.reimbursed_amount,0) AS reimbursed_amount,
+      CASE WHEN d.status='CHANGE_PENDING' THEN '补充审批中'
+        WHEN d.total_amount&gt;COALESCE(r.reimbursed_amount,0) THEN '进行中' ELSE '已完成' END AS project_status
+    FROM feikong_document d
+    LEFT JOIN feikong_document_business b
+      ON b.organization_id=d.organization_id AND b.document_type=d.document_type AND b.document_id=d.document_id
     LEFT JOIN (
-      SELECT organization_id, JSON_UNQUOTE(JSON_EXTRACT(form_data,'$.sourcePreapprovalId')) AS preapproval_no,
-        SUM(total_amount) AS reimbursed_amount
-      FROM feikong_reimbursement_doc
-      WHERE organization_id=#{organizationId} AND deleted=0 AND status IN ('APPROVED','PAID','COMPLETED')
-      GROUP BY organization_id, JSON_UNQUOTE(JSON_EXTRACT(form_data,'$.sourcePreapprovalId'))
-    ) r ON r.organization_id=p.organization_id AND r.preapproval_no=p.document_no
-    WHERE p.organization_id=#{organizationId} AND p.deleted=0
-      AND p.status IN ('APPROVED','EFFECTIVE','CHANGED','CHANGE_PENDING')
+      SELECT d2.organization_id, b2.source_preapproval_no, SUM(d2.total_amount) AS reimbursed_amount
+      FROM feikong_document d2
+      JOIN feikong_document_business b2
+        ON b2.organization_id=d2.organization_id AND b2.document_type=d2.document_type AND b2.document_id=d2.document_id
+      WHERE d2.organization_id=#{organizationId} AND d2.deleted=0 AND d2.document_type='REIMBURSEMENT'
+        AND d2.status IN ('APPROVED','PAID','COMPLETED')
+      GROUP BY d2.organization_id, b2.source_preapproval_no
+    ) r ON r.organization_id=d.organization_id AND r.source_preapproval_no=d.document_no
+    WHERE d.organization_id=#{organizationId} AND d.deleted=0 AND d.document_type='PREAPPROVAL'
+      AND d.status IN ('APPROVED','EFFECTIVE','CHANGED','CHANGE_PENDING')
   </sql>
   <sql id="projectLedgerFilters">
     <if test="preapprovalNo != null and preapprovalNo != ''">AND (p.document_no LIKE CONCAT('%',#{preapprovalNo},'%') OR p.document_id LIKE CONCAT('%',#{preapprovalNo},'%'))</if>
-    <if test="projectName != null and projectName != ''">AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(p.form_data,'$.projectName')),JSON_UNQUOTE(JSON_EXTRACT(p.form_data,'$.summary')),p.summary) LIKE CONCAT('%',#{projectName},'%')</if>
+    <if test="projectName != null and projectName != ''">AND (COALESCE(p.project_name,p.summary) LIKE CONCAT('%',#{projectName},'%'))</if>
     <if test="department != null and department != ''">AND p.department LIKE CONCAT('%',#{department},'%')</if>
-    <if test="applicant != null and applicant != ''">AND p.applicant_name LIKE CONCAT('%',#{applicant},'%')</if>
-    <if test="status != null and status != ''">AND project_status=#{status}</if>
+    <if test="applicant != null and applicant != ''">AND (p.applicant_name LIKE CONCAT('%',#{applicant},'%') OR p.applicant_id LIKE CONCAT('%',#{applicant},'%'))</if>
+    <if test="status != null and status != ''">AND p.project_status=#{status}</if>
   </sql>
   <select id="countProjectLedger" resultType="long">
     SELECT COUNT(*) FROM (<include refid="projectLedgerRows"/>) p WHERE 1=1
@@ -97,7 +133,15 @@
     ORDER BY p.submitted_at DESC, p.document_id LIMIT #{limit} OFFSET #{offset}
   </select>
   <select id="latestPendingChange" resultType="map">
-    SELECT change_id,proposed_json FROM feikong_document_change WHERE document_type=#{type} AND document_id=#{id} AND status='PENDING' ORDER BY requested_at DESC LIMIT 1
+    SELECT change_id AS changeId, document_type AS documentType, document_id AS documentId,
+           form_id AS formId, business_type_id AS businessTypeId, form_version_id AS formVersionId,
+           summary, account_set_code AS accountSetCode, document_type_name AS documentTypeName,
+           department, total_amount AS totalAmount, change_reason AS changeReason,
+           requested_by AS requestedBy, requested_at AS requestedAt
+    FROM feikong_document_change
+    WHERE document_type=#{type} AND document_id=#{id} AND status='PENDING'
+    ORDER BY requested_at DESC LIMIT 1
   </select>
-  <update id="updateApprovalStatus">UPDATE ${table} SET status=#{status},updated_at=CURRENT_TIMESTAMP(3) WHERE organization_id=#{organizationId} AND document_id=#{documentId}</update>
+  <update id="updateApprovalStatus">UPDATE feikong_document SET status=#{status},updated_at=CURRENT_TIMESTAMP(3) WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId}</update>
+
 </mapper>

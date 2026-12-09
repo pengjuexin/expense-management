@@ -3,6 +3,7 @@
  */
 package com.crown.expense.service.document.workflow;
 
+import com.crown.expense.service.document.DocumentQuery;
 import com.crown.expense.service.document.DocumentService;
 import com.crown.expense.common.PageResult;
 import com.crown.expense.service.approval.workflow.ApprovalWorkflowService;
@@ -25,12 +26,15 @@ public class DocumentWorkflowServiceImpl implements DocumentWorkflowService {
         this.finance = finance;
     }
 
-    /** 查询数据；关键参数：type、actor。 */
-    public java.util.List<JsonNode> list(String type, Actor actor) { return documents.list(type, actor); }
+    /** 查询数据；关键参数：query、actor。 */
+    public java.util.List<JsonNode> list(DocumentQuery query, Actor actor) { return documents.list(query, actor); }
 
-    public PageResult<JsonNode> page(int pageNum, int pageSize, String type, String documentNo, String businessType,
-                                    String summary, String status, Actor actor) {
-        return documents.page(pageNum, pageSize, type, documentNo, businessType, summary, status, actor);
+    public java.util.List<String> distinctBusinessTypes(DocumentQuery query, Actor actor) {
+        return documents.distinctBusinessTypes(query, actor);
+    }
+
+    public PageResult<JsonNode> page(int pageNum, int pageSize, DocumentQuery query, Actor actor) {
+        return documents.page(pageNum, pageSize, query, actor);
     }
 
     /** 执行业务处理；关键参数：actor。 */

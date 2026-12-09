@@ -660,7 +660,16 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
   const [groupDialog, setGroupDialog] = useState(false);
   const [previewVisible, setPreviewVisible] = useState(false);
   const [previewValues, setPreviewValues] = useState({});
+  const [businessFields, setBusinessFields] = useState([]);
   const designerLabel = isFolder ? '文件夹' : familyLabel(family);
+  useEffect(() => {
+    if (!visible) return undefined;
+    let active = true;
+    api.getBusinessFields()
+      .then((rows) => { if (active) setBusinessFields(rows || []); })
+      .catch(() => { if (active) setBusinessFields([]); });
+    return () => { active = false; };
+  }, [visible]);
   const engineeringTemplateIds = ['tpl-renovation', 'tpl-aircon', 'tpl-soft-decoration', 'tpl-water-electric'];
   const availableTemplates = templates.filter((template) => {
     const templateFormId = template.formId || (engineeringTemplateIds.includes(template.id) ? 'engineering-preapproval' : '');
@@ -668,6 +677,13 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
   });
   const activeGroup = groups[selectedGroup];
   const field = activeGroup?.fields.find((item) => item.key === selectedField);
+  const usedBusinessFields = new Set(groups.flatMap((group) => group.fields)
+    .filter((item) => item.key !== selectedField)
+    .map((item) => item.businessField)
+    .filter(Boolean));
+  const businessFieldOptions = businessFields
+    .filter((item) => !usedBusinessFields.has(item.businessFieldKey))
+    .map((item) => ({ value: item.businessFieldKey, label: item.fieldLabel + '（' + item.targetColumn + '）' }));
   /** 实现此模块的界面或数据处理逻辑；关键参数：key、nextValue。 */
   const updateField = (key, nextValue) => setGroups((current) => current.map((group, index) => index !== selectedGroup ? group : ({
     ...group, fields: group.fields.map((item) => item.key === selectedField ? { ...item, [key]: nextValue } : item),
@@ -780,7 +796,14 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
           <div className="designer-panel-title">组件属性 · {field.label}</div>
           <label className="designer-label">字段名称</label><Input value={field.label} onChange={(event) => updateField('label', event.target.value)} />
           <label className="designer-label">绑定字段</label><Input value={field.key} disabled={['summary', 'amount', 'totalAmount', 'sourcePreapprovalId'].includes(field.key)} onChange={(event) => updateField('key', event.target.value.replace(/\s/g, ''))} />
-          <label className="designer-label">控件类型</label><Select value={field.type} onChange={(value) => updateField('type', value)} options={componentTypes.map(([value, label]) => ({ value, label }))} />
+          <label className="designer-label">业务字段</label>
+          <Select allowClear showSearch optionFilterProp="label" value={field.businessField || undefined}
+            placeholder={['table', 'file'].includes(field.type) ? '表格/附件字段不支持映射' : '未映射（存字段级扩展表）'}
+            disabled={['table', 'file'].includes(field.type)}
+            options={businessFieldOptions}
+            onChange={(value) => updateField('businessField', value || undefined)} />
+          <div className="designer-hint">映射后单据直接写入对应 typed 业务列；留空则走字段级扩展表。</div>
+          <label className="designer-label">控件类型</label><Select value={field.type} onChange={(value) => { updateField('type', value); if (['table', 'file'].includes(value)) updateField('businessField', undefined); }} options={componentTypes.map(([value, label]) => ({ value, label }))} />
           <label className="designer-label">字段类型</label><Select value={['amount', 'number'].includes(field.type) ? 'Number' : field.type === 'date' ? 'Date' : 'String'} options={['String', 'Number', 'Date', 'Boolean'].map((value) => ({ value }))} onChange={(value) => updateField('valueType', value)} />
           <label className="designer-label">组件宽度（24 栅格）</label><InputNumber min={1} max={24} value={field.width || 12} onChange={(value) => updateField('width', Math.max(1, Math.min(24, Number(value) || 1)))} />
           <label className="designer-label">占位提示</label><Input value={field.placeholder || ''} onChange={(event) => updateField('placeholder', event.target.value)} />

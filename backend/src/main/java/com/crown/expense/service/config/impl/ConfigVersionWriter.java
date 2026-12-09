@@ -5,6 +5,7 @@
  */
 package com.crown.expense.service.config.impl;
 
+import com.crown.expense.common.ApiException;
 import com.crown.expense.common.Jsons;
 import com.crown.expense.dao.config.ConfigMapper;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -84,6 +85,7 @@ public class ConfigVersionWriter {
         row.put("placeholder", jsons.text(field, "placeholder", null));
         row.put("dataSource", jsons.text(field, "dataSource", null));
         row.put("dictionaryKey", jsons.text(field, "dictionary", null));
+        row.put("businessFieldKey", businessFieldKey(field));
         row.put("showWhenLinked", field.path("showWhenLinked").asBoolean(false) ? 1 : 0);
         row.put("sortOrder", sortOrder);
         row.put("maxLength", field.hasNonNull("maxLength") ? field.path("maxLength").asInt() : null);
@@ -117,6 +119,13 @@ public class ConfigVersionWriter {
             columnRow.put("sortOrder", i);
             mapper.insertFormFieldColumn(columnRow);
         }
+    }
+
+    private String businessFieldKey(JsonNode field) {
+        JsonNode value = field.path("businessField");
+        String key = value.isObject() ? jsons.text(value, "key", "") : value.asText("");
+        key = key == null ? "" : key.trim();
+        return key.isBlank() ? null : key;
     }
 
     /** 写入一份流程版本的节点、角色和条件。 */
@@ -173,6 +182,9 @@ public class ConfigVersionWriter {
                            Map<String, String> roleKeys) {
         if (roleName == null || roleName.isBlank()) return;
         String roleKey = roleKeys.getOrDefault(roleName, roleName);
+        if (!roleKeys.containsValue(roleKey)) {
+            throw ApiException.badRequest("审批角色不存在或已停用：" + roleName);
+        }
         Map<String, Object> roleRow = new LinkedHashMap<>();
         roleRow.put("flowNodeId", nodeId);
         roleRow.put("assignmentType", assignmentType);

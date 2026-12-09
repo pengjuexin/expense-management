@@ -1,7 +1,8 @@
 /**
  * 业务服务实现：配置目录、表单、流程和模板的关系化读写。
  *
- * 设计器接口仍返回原有嵌套 JSON，数据库存储已经拆成可查询的业务表。
+ * 设计器接口仍返回原有嵌套 JSON，数据库存储已经拆成可查询的业务表；
+ * 配置版本只保留元数据，表单和流程内容全部以关系表为准。
  */
 package com.crown.expense.service.config.impl;
 
@@ -9,6 +10,7 @@ import com.crown.expense.common.ApiException;
 import com.crown.expense.common.Jsons;
 import com.crown.expense.dao.config.ConfigMapper;
 import com.crown.expense.security.Actor;
+import com.crown.expense.service.config.BusinessFieldService;
 import com.crown.expense.service.config.ConfigService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -30,20 +32,24 @@ public class ConfigServiceImpl implements ConfigService {
     private final ConfigMapper mapper;
     private final Jsons jsons;
     private final ConfigVersionWriter versionWriter;
+    private final BusinessFieldService businessFields;
 
-    public ConfigServiceImpl(ConfigMapper mapper, Jsons jsons, ConfigVersionWriter versionWriter) {
+    public ConfigServiceImpl(ConfigMapper mapper, Jsons jsons, ConfigVersionWriter versionWriter,
+                             BusinessFieldService businessFields) {
         this.mapper = mapper;
         this.jsons = jsons;
         this.versionWriter = versionWriter;
+        this.businessFields = businessFields;
     }
 
-    /** 查询目录树。 */
+    /** 查询目录树；目录为空说明初始化种子尚未执行。 */
     @Override
+    @Transactional
     public JsonNode catalog(boolean active) {
         List<Map<String, Object>> rows = mapper.selectCatalogNodes();
         if (rows.isEmpty()) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "数据库未初始化菜单与表单配置，请执行 sql/insert-all-data.sql");
+                    "业务菜单未初始化，请执行 sql/insert-all-data.sql");
         }
         return buildCatalog(rows, mapper.selectAccountMappings(), mapper.selectPreapprovalForms());
     }
@@ -221,7 +227,6 @@ public class ConfigServiceImpl implements ConfigService {
         row.put("departmentFeeCategory", jsons.text(source, "departmentFeeCategory", ""));
         row.put("subjectCode", jsons.text(source, "subjectCode", ""));
         row.put("subjectName", jsons.text(source, "subjectName", ""));
-        row.put("auxiliaryCustomer", hasAux(auxiliary, "客户") ? 1 : 0);
         row.put("auxiliaryPerson", hasAux(auxiliary, "员工") || hasAux(auxiliary, "个人") ? 1 : 0);
         row.put("auxiliaryDepartment", hasAux(auxiliary, "部门") ? 1 : 0);
         row.put("auxiliaryProject", hasAux(auxiliary, "项目") ? 1 : 0);
@@ -253,7 +258,6 @@ public class ConfigServiceImpl implements ConfigService {
             item.put("subjectCode", value(row, "subject_code"));
             item.put("subjectName", value(row, "subject_name"));
             ArrayNode auxiliary = item.putArray("auxiliaryAccounting");
-            addAux(auxiliary, row, "auxiliary_customer", "客户");
             addAux(auxiliary, row, "auxiliary_supplier", "供应商");
             addAux(auxiliary, row, "auxiliary_department", "部门");
             addAux(auxiliary, row, "auxiliary_person", "员工");
@@ -318,7 +322,7 @@ public class ConfigServiceImpl implements ConfigService {
         if (bool(row.get(key))) output.add(label);
     }
 
-    /** 表单读取：优先读取关联的生效版本，再读取系统基线版本。 */
+    /** 表单读取：先读当前生效版本，再读系统默认版本。 */
     @Override
     public JsonNode form(String key, Long version) {
         String resolved = resolveConfigKey(key, "form");
@@ -328,6 +332,7 @@ public class ConfigServiceImpl implements ConfigService {
             if (version == 1L) {
                 JsonNode system = formBySystem(key, resolved, familyOf(key));
                 if (system != null) return system;
+                throw defaultsNotInitialized("form", key);
             }
             throw ApiException.notFound("指定的表单版本不存在");
         }
@@ -337,7 +342,7 @@ public class ConfigServiceImpl implements ConfigService {
         if (typed != null) return typed;
         JsonNode system = formBySystem(key, resolved, familyOf(key));
         if (system != null) return system;
-        throw ApiException.notFound("表单配置不存在：" + key);
+        throw defaultsNotInitialized("form", key);
     }
 
     @Override
@@ -348,7 +353,7 @@ public class ConfigServiceImpl implements ConfigService {
         if (typed != null) return typed;
         JsonNode system = flowBySystem(key, resolved, familyOf(key));
         if (system != null) return system;
-        throw ApiException.notFound("审批流配置不存在：" + key);
+        throw defaultsNotInitialized("flow", key);
     }
 
     @Override
@@ -361,13 +366,14 @@ public class ConfigServiceImpl implements ConfigService {
         return flow(key);
     }
 
-    /** 发布新版本并将表单/流程明细写入对应的关系表。 */
+    /** 发布新版本：版本头和明细全部写入关系表。 */
     @Override
     @Transactional
     public long publish(String kind, String key, JsonNode value, Actor actor) {
         String normalizedKind = "flow".equals(kind) ? "flow" : "form";
         JsonNode config = jsons.object(value);
-        Long versionId = insertVersion(normalizedKind, key, config, false, actor.id());
+        if (!"flow".equals(normalizedKind)) businessFields.validateForm(key, config);
+        Long versionId = insertVersion(normalizedKind, key, false, actor.id());
         if ("flow".equals(normalizedKind)) versionWriter.writeFlow(versionId, config, actor.organizationId());
         else versionWriter.writeForm(versionId, config);
         if ("flow".equals(normalizedKind)) mapper.updateNodeFlowConfigId(key, versionId);
@@ -383,19 +389,17 @@ public class ConfigServiceImpl implements ConfigService {
     @Override
     public JsonNode byVersion(String kind, String key, Long version) {
         JsonNode typed = "flow".equals(kind) ? flowByVersionId(version) : formByVersionId(version);
-        if (typed == null) throw ApiException.notFound("指定的配置版本不存在");
-        return typed;
+        if (typed != null) return typed;
+        throw ApiException.notFound("指定的配置版本不存在");
     }
 
-    private Long insertVersion(String kind, String key, JsonNode value, boolean system, String actor) {
+    private Long insertVersion(String kind, String key, boolean system, String actor) {
         Integer nextVersion = mapper.nextVersion(kind, key);
         int versionNo = nextVersion == null ? 1 : nextVersion;
-        String json = jsons.write(value);
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("configKind", kind);
         row.put("configKey", key);
         row.put("versionNo", versionNo);
-        row.put("configJson", json);
         row.put("versionStatus", "PUBLISHED");
         row.put("isSystem", system ? 1 : 0);
         row.put("publishedAt", LocalDateTime.now());
@@ -416,6 +420,8 @@ public class ConfigServiceImpl implements ConfigService {
 
         List<Map<String, Object>> groups = mapper.selectFormGroups(versionId);
         List<Map<String, Object>> fields = mapper.selectFormFields(versionId);
+        if (groups.isEmpty() && fields.isEmpty()) return null;
+
         Map<Long, ArrayNode> optionsByField = new HashMap<>();
         for (Map<String, Object> option : mapper.selectFormFieldOptions(versionId)) {
             String optionValue = value(option, "optionValue");
@@ -492,6 +498,8 @@ public class ConfigServiceImpl implements ConfigService {
         if (dataSource != null) item.put("dataSource", dataSource);
         String dictionary = value(field, "dictionaryKey");
         if (dictionary != null) item.put("dictionary", dictionary);
+        String businessField = value(field, "businessFieldKey");
+        if (businessField != null) item.put("businessField", businessField);
         if (bool(field.get("showWhenLinked"))) item.put("showWhenLinked", true);
         Object maxLength = field.get("maxLength");
         if (maxLength instanceof Number number) item.put("maxLength", number.intValue());
@@ -513,6 +521,8 @@ public class ConfigServiceImpl implements ConfigService {
         Map<String, Object> header = mapper.selectVersionHeader(versionId);
         if (header == null || !"flow".equals(string(header, "configKind"))) return null;
         List<Map<String, Object>> nodes = mapper.selectFlowNodes(versionId);
+        if (nodes.isEmpty()) return null;
+
         Map<Long, List<Map<String, Object>>> rolesByNode = new HashMap<>();
         for (Map<String, Object> role : mapper.selectFlowNodeRoles(versionId)) {
             rolesByNode.computeIfAbsent(longValue(role.get("flowNodeId")), ignored -> new ArrayList<>()).add(role);
@@ -536,11 +546,18 @@ public class ConfigServiceImpl implements ConfigService {
             List<Map<String, Object>> roles = rolesByNode.getOrDefault(nodeId, List.of());
             if ("approver".equals(type)) {
                 Map<String, Object> role = firstRole(roles, "APPROVER");
-                if (role != null) item.put("role", value(role, "roleNameSnapshot"));
+                if (role != null) {
+                    item.put("role", value(role, "roleNameSnapshot"));
+                    item.put("roleKey", value(role, "roleKey"));
+                }
             } else if ("sign".equals(type)) {
                 ArrayNode roleArray = item.putArray("roles");
+                ArrayNode roleKeyArray = item.putArray("roleKeys");
                 for (Map<String, Object> role : roles) {
-                    if ("SIGN".equals(value(role, "assignmentType"))) roleArray.add(value(role, "roleNameSnapshot"));
+                    if ("SIGN".equals(value(role, "assignmentType"))) {
+                        roleArray.add(value(role, "roleNameSnapshot"));
+                        roleKeyArray.add(value(role, "roleKey"));
+                    }
                 }
                 item.put("rule", value(node, "signRule") == null ? "all" : value(node, "signRule"));
             } else if ("condition".equals(type)) {
@@ -551,8 +568,14 @@ public class ConfigServiceImpl implements ConfigService {
                 if (noRoute != null) item.put("noRoute", noRoute);
                 Map<String, Object> yes = firstRole(roles, "YES");
                 Map<String, Object> no = firstRole(roles, "NO");
-                if (yes != null) item.put("yesRole", value(yes, "roleNameSnapshot"));
-                if (no != null) item.put("noRole", value(no, "roleNameSnapshot"));
+                if (yes != null) {
+                    item.put("yesRole", value(yes, "roleNameSnapshot"));
+                    item.put("yesRoleKey", value(yes, "roleKey"));
+                }
+                if (no != null) {
+                    item.put("noRole", value(no, "roleNameSnapshot"));
+                    item.put("noRoleKey", value(no, "roleKey"));
+                }
                 ArrayNode conditionArray = item.putArray("conditions");
                 for (Map<String, Object> condition : conditionsByNode.getOrDefault(nodeId, List.of())) {
                     ObjectNode conditionItem = conditionArray.addObject();
@@ -645,9 +668,7 @@ public class ConfigServiceImpl implements ConfigService {
     @Override
     public List<JsonNode> templates() {
         List<Map<String, Object>> headers = mapper.selectFormTemplates();
-        if (headers.isEmpty()) {
-            return List.of();
-        }
+        if (headers.isEmpty()) return List.of();
         Map<String, ArrayNode> fieldsByTemplate = new HashMap<>();
         for (Map<String, Object> field : mapper.selectFormTemplateFields()) {
             ObjectNode item = jsons.mapper().createObjectNode();
@@ -729,6 +750,12 @@ public class ConfigServiceImpl implements ConfigService {
             return match.ancestors().get(0).path("id").asText();
         }
         return id;
+    }
+
+    private ApiException defaultsNotInitialized(String kind, String key) {
+        return new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
+                "数据库未初始化标准配置默认值：" + kind + "/" + key
+                        + "，请执行 sql/insert-all-data.sql");
     }
 
     private String value(Map<String, Object> row, String key) {

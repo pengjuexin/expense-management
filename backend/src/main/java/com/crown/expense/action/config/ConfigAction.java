@@ -3,6 +3,7 @@
  */
 package com.crown.expense.action.config;
 
+import com.crown.expense.service.config.BusinessFieldService;
 import com.crown.expense.service.config.ConfigService;
 import com.crown.expense.common.ApiEnvelope;
 import com.crown.expense.security.Actor;
@@ -20,6 +21,8 @@ import java.util.Map;
 public class ConfigAction {
     @Autowired
     private ConfigService configService;
+    @Autowired
+    private BusinessFieldService businessFieldService;
     @Autowired
     private ActorProvider actors;
 
@@ -67,6 +70,13 @@ public class ConfigAction {
                                                    HttpServletRequest request) {
         configService.deleteAccountMapping(formId, mappingId, actors.current(request));
         return ApiEnvelope.ok(null);
+    }
+
+    @GetMapping("/config/business-fields")
+    /** 业务字段字典，供表单设计器选择字段映射。 */
+    public ApiEnvelope<List<Map<String, Object>>> businessFields(HttpServletRequest request) {
+        actors.current(request);
+        return ApiEnvelope.ok(businessFieldService.list());
     }
 
     @GetMapping("/config/ledger-subjects")

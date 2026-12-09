@@ -1510,7 +1510,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
                 <td><Input value={row.taxRate} disabled={rowLocked} placeholder="如 6%" maxLength={32} onChange={(event) => editFeeRow(index, 'taxRate', event.target.value)} /></td>
                 <td><DateField value={invoiceDateMoment(row.invoiceDate)} disabled={rowLocked} placeholder="开票日期"
                   style={{ width: '100%' }}
-                  onChange={(date, dateString) => editFeeRow(index, 'invoiceDate', dateString || '')} /></td>
+                  onChange={(_date, dateString) => editFeeRow(index, 'invoiceDate', dateString || '')} /></td>
                 <td><InputNumber min={0} precision={2} value={row.amount === '' ? null : numericValue(row.amount)} disabled={rowLocked} placeholder="0.00"
                   formatter={readOnly ? formatCurrencyAmountInput : formatAmountInput} parser={parseAmountInput} onChange={(value) => editFeeRow(index, 'amount', value ?? '')} /></td>
                 <td><InputNumber min={0} precision={2} value={row.taxAmount === '' ? null : numericValue(row.taxAmount)} disabled={rowLocked} placeholder="0.00"
@@ -1569,7 +1569,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         </>}
       </footer>}
     </section>}
-    <Modal title="立项补充审批" visible={budgetSupplementOpen} width={480} onCancel={() => setBudgetSupplementOpen(false)}
+    <Modal title="立项补充审批" open={budgetSupplementOpen} width={480} onCancel={() => setBudgetSupplementOpen(false)}
       onOk={submitBudgetSupplement} okText="发起补充审批" cancelText="取消" confirmLoading={budgetSupplementBusy} destroyOnClose>
       <Alert showIcon type="warning" style={{ marginBottom: 16 }}
         message={`本次申请 ${formatCnyAmount(effectiveApplicationAmount)}，当前立项额度 ${formatCnyAmount(budgetLimit)}，超出 ${formatCnyAmount(budgetOverage)}。补充审批通过后额度追加到原立项。`} />

@@ -3,10 +3,69 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.crown.expense.dao.approval.ApprovalMapper">
   <insert id="insertInstance">
-    INSERT INTO feikong_approval_instance(instance_id,organization_id,document_type,document_id,flow_key,flow_version_id,flow_snapshot,current_step,status)
-    VALUES(#{instanceId},#{organizationId},#{type},#{documentId},#{flowKey},#{flowVersionId},CAST(#{snapshot} AS JSON),0,'ACTIVE')
-    ON DUPLICATE KEY UPDATE instance_id=VALUES(instance_id),organization_id=VALUES(organization_id),flow_key=VALUES(flow_key),flow_version_id=VALUES(flow_version_id),flow_snapshot=VALUES(flow_snapshot),current_step=0,status='ACTIVE',created_at=CURRENT_TIMESTAMP(3),completed_at=NULL
+    INSERT INTO feikong_approval_instance(instance_id,organization_id,document_type,document_id,flow_key,flow_version_id,current_step,status)
+    VALUES(#{instanceId},#{organizationId},#{type},#{documentId},#{flowKey},#{flowVersionId},0,'ACTIVE')
+    ON DUPLICATE KEY UPDATE instance_id=VALUES(instance_id),organization_id=VALUES(organization_id),flow_key=VALUES(flow_key),flow_version_id=VALUES(flow_version_id),current_step=0,status='ACTIVE',created_at=CURRENT_TIMESTAMP(3),completed_at=NULL
   </insert>
+  <delete id="deleteStepsByInstance">
+    DELETE FROM feikong_approval_instance_step WHERE instance_id=#{instanceId}
+  </delete>
+  <delete id="deleteStepsByDocument">
+    DELETE s FROM feikong_approval_instance_step s
+    JOIN feikong_approval_instance i ON i.instance_id=s.instance_id
+    WHERE i.document_type=#{type} AND i.document_id=#{documentId}
+  </delete>
+  <insert id="insertStep">
+    INSERT INTO feikong_approval_instance_step(step_id,instance_id,step_index,node_key,node_name,node_type,
+      sign_rule,condition_logic,condition_matched,selected_role_key,selected_role_name)
+    VALUES(#{stepId},#{instanceId},#{stepIndex},#{nodeKey},#{nodeName},#{nodeType},
+      #{signRule,jdbcType=VARCHAR},#{conditionLogic,jdbcType=VARCHAR},
+      #{conditionMatched,jdbcType=BOOLEAN},#{selectedRoleKey,jdbcType=VARCHAR},#{selectedRoleName,jdbcType=VARCHAR})
+  </insert>
+  <insert id="insertStepRole">
+    INSERT INTO feikong_approval_instance_step_role(step_id,role_key,role_name_snapshot,role_kind,sort_order)
+    VALUES(#{stepId},#{roleKey},#{roleName},#{roleKind},#{sortOrder})
+  </insert>
+  <insert id="insertStepCondition">
+    INSERT INTO feikong_approval_instance_condition(step_id,field_code,field_label_snapshot,operator_code,
+      compare_value,actual_value,matched,sort_order)
+    VALUES(#{stepId},#{fieldCode},#{fieldLabel},#{operatorCode},#{compareValue},
+      #{actualValue,jdbcType=VARCHAR},#{matched},#{sortOrder})
+  </insert>
+  <select id="selectStepsByInstance" resultType="map">
+    SELECT step_id AS stepId,instance_id AS instanceId,step_index AS stepIndex,node_key AS nodeKey,
+           node_name AS nodeName,node_type AS nodeType,sign_rule AS signRule,condition_logic AS conditionLogic,
+           condition_matched AS conditionMatched,selected_role_key AS selectedRoleKey,selected_role_name AS selectedRoleName
+    FROM feikong_approval_instance_step
+    WHERE instance_id=#{instanceId}
+    ORDER BY step_index
+  </select>
+  <select id="selectStepsByInstanceIds" resultType="map">
+    SELECT step_id AS stepId,instance_id AS instanceId,step_index AS stepIndex,node_key AS nodeKey,
+           node_name AS nodeName,node_type AS nodeType,sign_rule AS signRule,condition_logic AS conditionLogic,
+           condition_matched AS conditionMatched,selected_role_key AS selectedRoleKey,selected_role_name AS selectedRoleName
+    FROM feikong_approval_instance_step
+    WHERE instance_id IN
+    <foreach collection="instanceIds" item="instanceId" open="(" separator="," close=")">#{instanceId}</foreach>
+    ORDER BY instance_id,step_index
+  </select>
+  <select id="selectStepRolesByStepIds" resultType="map">
+    SELECT step_id AS stepId,role_key AS roleKey,role_name_snapshot AS roleName,
+           role_kind AS roleKind,sort_order AS sortOrder
+    FROM feikong_approval_instance_step_role
+    WHERE step_id IN
+    <foreach collection="stepIds" item="stepId" open="(" separator="," close=")">#{stepId}</foreach>
+    ORDER BY step_id,sort_order
+  </select>
+  <select id="selectStepConditionsByStepIds" resultType="map">
+    SELECT step_id AS stepId,field_code AS fieldCode,field_label_snapshot AS fieldLabel,
+           operator_code AS operatorCode,compare_value AS compareValue,actual_value AS actualValue,
+           matched,sort_order AS sortOrder
+    FROM feikong_approval_instance_condition
+    WHERE step_id IN
+    <foreach collection="stepIds" item="stepId" open="(" separator="," close=")">#{stepId}</foreach>
+    ORDER BY step_id,sort_order
+  </select>
   <update id="cancelPendingByDocument">UPDATE feikong_approval_task SET task_status='CANCELLED',handled_at=CURRENT_TIMESTAMP(3) WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId} AND task_status='PENDING'</update>
   <select id="countSubmissions" resultType="int">SELECT COUNT(*) FROM feikong_approval_log WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId} AND action_code IN ('SUBMIT','RESUBMIT')</select>
   <insert id="insertStartLog">
@@ -29,8 +88,8 @@
     VALUES(#{organizationId},#{instanceId},#{type},#{documentId},#{taskId},#{stepIndex},#{nodeName},#{actorId},#{actorName},#{actionCode},#{actionLabel},#{opinion})
   </insert>
   <select id="todoRows" resultType="map">
-    SELECT t.task_id,t.node_name AS current_node,t.assigned_role,t.assigned_user_name,t.arrived_at,i.flow_snapshot,d.*
-    FROM feikong_approval_task t JOIN feikong_approval_instance i ON i.instance_id=t.instance_id AND i.organization_id=t.organization_id
+    SELECT t.task_id,t.instance_id AS instanceId,t.node_name AS current_node,t.assigned_role,t.assigned_user_name,t.arrived_at,d.*
+    FROM feikong_approval_task t
     JOIN v_doc_index d ON d.organization_id=t.organization_id AND d.document_type=t.document_type AND d.document_id=t.document_id
     WHERE t.task_status='PENDING' AND t.assigned_user_id=#{userId} AND t.organization_id=#{organizationId} ORDER BY t.arrived_at
   </select>
@@ -48,17 +107,16 @@
     <include refid="approvalDocumentFilters"/>
   </select>
   <select id="pageTodoRows" resultType="map">
-    SELECT t.task_id,t.node_name AS current_node,t.assigned_role,t.assigned_user_name,t.arrived_at,i.flow_snapshot,d.*
-    FROM feikong_approval_task t JOIN feikong_approval_instance i ON i.instance_id=t.instance_id AND i.organization_id=t.organization_id
+    SELECT t.task_id,t.instance_id AS instanceId,t.node_name AS current_node,t.assigned_role,t.assigned_user_name,t.arrived_at,d.*
+    FROM feikong_approval_task t
     JOIN v_doc_index d ON d.organization_id=t.organization_id AND d.document_type=t.document_type AND d.document_id=t.document_id
     WHERE t.task_status='PENDING' AND t.assigned_user_id=#{userId} AND t.organization_id=#{organizationId}
     <include refid="approvalDocumentFilters"/>
     ORDER BY t.arrived_at LIMIT #{limit} OFFSET #{offset}
   </select>
   <select id="doneRows" resultType="map">
-    SELECT l.task_id,l.node_name AS current_node,l.action_label,l.created_at AS handled_at,t.arrived_at,t.assigned_user_name,i.flow_snapshot,d.*
+    SELECT l.task_id,l.instance_id AS instanceId,l.node_name AS current_node,l.action_label,l.created_at AS handled_at,t.arrived_at,t.assigned_user_name,d.*
     FROM feikong_approval_log l LEFT JOIN feikong_approval_task t ON t.task_id=l.task_id AND t.organization_id=l.organization_id
-    LEFT JOIN feikong_approval_instance i ON i.organization_id=l.organization_id AND i.document_type=l.document_type AND i.document_id=l.document_id
     JOIN v_doc_index d ON d.organization_id=l.organization_id AND d.document_type=l.document_type AND d.document_id=l.document_id
     WHERE l.actor_id=#{userId} AND l.organization_id=#{organizationId} AND l.action_code IN ('APPROVE','RETURN') ORDER BY l.created_at DESC
   </select>
@@ -69,17 +127,16 @@
     <include refid="approvalDocumentFilters"/>
   </select>
   <select id="pageDoneRows" resultType="map">
-    SELECT l.task_id,l.node_name AS current_node,l.action_label,l.created_at AS handled_at,t.arrived_at,t.assigned_user_name,i.flow_snapshot,d.*
+    SELECT l.task_id,l.instance_id AS instanceId,l.node_name AS current_node,l.action_label,l.created_at AS handled_at,t.arrived_at,t.assigned_user_name,d.*
     FROM feikong_approval_log l LEFT JOIN feikong_approval_task t ON t.task_id=l.task_id AND t.organization_id=l.organization_id
-    LEFT JOIN feikong_approval_instance i ON i.organization_id=l.organization_id AND i.document_type=l.document_type AND i.document_id=l.document_id
     JOIN v_doc_index d ON d.organization_id=l.organization_id AND d.document_type=l.document_type AND d.document_id=l.document_id
     WHERE l.actor_id=#{userId} AND l.organization_id=#{organizationId} AND l.action_code IN ('APPROVE','RETURN')
     <include refid="approvalDocumentFilters"/>
     ORDER BY l.created_at DESC LIMIT #{limit} OFFSET #{offset}
   </select>
   <select id="findTask" resultType="map">
-    SELECT t.task_id,t.instance_id,t.step_index,t.node_name,t.assigned_user_id,t.assigned_role,t.task_status,i.flow_snapshot,i.current_step
-    FROM feikong_approval_task t JOIN feikong_approval_instance i ON i.instance_id=t.instance_id
+    SELECT t.task_id,t.instance_id,t.step_index,t.node_name,t.assigned_user_id,t.assigned_role,t.task_status
+    FROM feikong_approval_task t
     WHERE t.task_id=#{taskId} AND t.document_type=#{type} AND t.document_id=#{documentId} AND t.organization_id=#{organizationId}
   </select>
   <select id="historyRows" resultType="map">
@@ -87,20 +144,18 @@
     WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId} ORDER BY created_at,log_id
   </select>
   <sql id="approvalHistoryBase">
-    SELECT l.task_id,l.node_name AS current_node,l.action_label,l.created_at AS handled_at,t.arrived_at,t.assigned_user_name,i.flow_snapshot,d.*
+    SELECT l.task_id,l.instance_id AS instanceId,l.node_name AS current_node,l.action_label,l.created_at AS handled_at,t.arrived_at,t.assigned_user_name,d.*
     FROM feikong_approval_log l
     LEFT JOIN feikong_approval_task t ON t.task_id=l.task_id AND t.organization_id=l.organization_id
-    LEFT JOIN feikong_approval_instance i ON i.organization_id=l.organization_id AND i.document_type=l.document_type AND i.document_id=l.document_id
     JOIN v_doc_index d ON d.organization_id=l.organization_id AND d.document_type=l.document_type AND d.document_id=l.document_id
     WHERE l.actor_id=#{userId} AND l.organization_id=#{organizationId} AND l.action_code IN ('APPROVE','RETURN')
     UNION ALL
-    SELECT t.task_id,t.node_name AS current_node,'由其他会签人通过' AS action_label,t.handled_at AS handled_at,t.arrived_at,t.assigned_user_name,i.flow_snapshot,d.*
+    SELECT t.task_id,t.instance_id AS instanceId,t.node_name AS current_node,'由其他会签人通过' AS action_label,t.handled_at AS handled_at,t.arrived_at,t.assigned_user_name,d.*
     FROM feikong_approval_task t
-    JOIN feikong_approval_instance i ON i.instance_id=t.instance_id AND i.organization_id=t.organization_id
+    JOIN feikong_approval_instance_step s ON s.instance_id=t.instance_id AND s.step_index=t.step_index
     JOIN v_doc_index d ON d.organization_id=t.organization_id AND d.document_type=t.document_type AND d.document_id=t.document_id
     WHERE t.task_status='SKIPPED' AND t.assigned_user_id=#{userId} AND t.organization_id=#{organizationId}
-      AND LOWER(JSON_UNQUOTE(JSON_EXTRACT(i.flow_snapshot,CONCAT('$.steps[',t.step_index,'].type'))))='sign'
-      AND LOWER(JSON_UNQUOTE(JSON_EXTRACT(i.flow_snapshot,CONCAT('$.steps[',t.step_index,'].rule'))))='any'
+      AND s.node_type='SIGN' AND LOWER(s.sign_rule)='any'
       AND EXISTS (SELECT 1 FROM feikong_approval_task winner WHERE winner.instance_id=t.instance_id AND winner.step_index=t.step_index
         AND winner.task_status='APPROVED' AND winner.assigned_user_id&lt;&gt;t.assigned_user_id)
   </sql>

@@ -14,7 +14,7 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class OcrQuartzConfiguration {
     @Bean
-    public JobDetail invoiceOcrPollingJobDetail() {
+    JobDetail invoiceOcrPollingJobDetail() {
         return JobBuilder.newJob(InvoiceOcrPollingJob.class)
                 .withIdentity("invoiceOcrPollingJob", "invoice-ocr")
                 .storeDurably()
@@ -22,7 +22,7 @@ public class OcrQuartzConfiguration {
     }
 
     @Bean
-    public Trigger invoiceOcrPollingTrigger(JobDetail invoiceOcrPollingJobDetail) {
+    Trigger invoiceOcrPollingTrigger(JobDetail invoiceOcrPollingJobDetail) {
         return TriggerBuilder.newTrigger()
                 .forJob(invoiceOcrPollingJobDetail)
                 .withIdentity("invoiceOcrPollingTrigger", "invoice-ocr")

@@ -9,7 +9,9 @@ import com.crown.expense.common.Jsons;
 import com.crown.expense.common.PageResult;
 import com.crown.expense.service.config.ConfigService;
 import com.crown.expense.security.Actor;
+import com.crown.expense.service.document.DocumentQuery;
 import com.crown.expense.service.document.DocumentService;
+import com.crown.expense.service.document.typed.DocumentTypedStore;
 import com.crown.expense.service.invoice.InvoiceDetailService;
 import com.crown.expense.service.resource.AccountSetService;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -35,11 +37,9 @@ import java.util.UUID;
 @Service
 public class DocumentServiceImpl implements DocumentService {
     private static final Logger log = LoggerFactory.getLogger(DocumentServiceImpl.class);
-    private static final Map<String, String> TABLES = Map.of(
-            "REIMBURSEMENT", "feikong_reimbursement_doc",
-            "PREAPPROVAL", "feikong_preapproval_doc",
-            "ADVANCE", "feikong_advance_doc",
-            "LOAN", "feikong_loan_doc");
+    /** 四类单据共用一张主表，通过 document_type 区分。 */
+    private static final String DOCUMENT_TABLE = "feikong_document";
+    private static final Set<String> DOCUMENT_TYPES = Set.of("REIMBURSEMENT", "PREAPPROVAL", "ADVANCE", "LOAN");
     private static final Map<String, String> PREFIXES = Map.of("REIMBURSEMENT", "BX", "PREAPPROVAL", "SQP", "ADVANCE", "YF", "LOAN", "JZ");
     private static final Map<String, String> TYPE_NAMES = Map.of("REIMBURSEMENT", "报销单", "PREAPPROVAL", "事前审批单", "ADVANCE", "预付款单", "LOAN", "借支单");
     /** 与 total_amount decimal(18,2) 保持一致的最大金额。 */
@@ -55,59 +55,72 @@ public class DocumentServiceImpl implements DocumentService {
     private final ConfigService configs;
     private final AccountSetService accountSetService;
     private final InvoiceDetailService invoiceDetails;
+    private final DocumentTypedStore typedStore;
 
     public DocumentServiceImpl(DocumentMapper mapper, Jsons jsons, ConfigService configs, AccountSetService accountSetService,
-                               InvoiceDetailService invoiceDetails) {
+                               InvoiceDetailService invoiceDetails, DocumentTypedStore typedStore) {
         this.mapper = mapper;
         this.jsons = jsons;
         this.configs = configs;
         this.accountSetService = accountSetService;
         this.invoiceDetails = invoiceDetails;
+        this.typedStore = typedStore;
     }
 
     /** 执行业务处理；关键参数：type。 */
     @Override
     public String table(String type) {
-        String table = TABLES.get(type == null ? "" : type.toUpperCase());
-        if (table == null) throw ApiException.badRequest("不支持的单据类型");
-        return table;
+        String normalized = type == null ? "" : type.toUpperCase();
+        if (!DOCUMENT_TYPES.contains(normalized)) throw ApiException.badRequest("不支持的单据类型");
+        return DOCUMENT_TABLE;
     }
 
-    /** 查询数据；关键参数：type、actor。 */
+    /** 查询数据；关键参数：query、actor。 */
     @Override
-    public List<JsonNode> list(String type, Actor actor) {
-        String normalizedType = type == null || type.isBlank() ? null : type.toUpperCase();
-        if (normalizedType != null) table(normalizedType);
-        return mapper.listDocuments(actor.organizationId(), actor.id(), normalizedType).stream().map(this::row).toList();
+    public List<JsonNode> list(DocumentQuery query, Actor actor) {
+        DocumentQuery normalized = query == null ? DocumentQuery.of(null) : query.normalizedType();
+        if (normalized.type() != null) table(normalized.type());
+        return mapper.listDocuments(actor.organizationId(), actor.id(), normalized.type(),
+                        normalized.documentNo(), normalized.businessType(), normalized.summary(), normalized.status())
+                .stream().map(this::row).toList();
     }
 
     /** 按页查询当前用户的单据；页码从 1 开始，每页最多 100 条。 */
     @Override
-    public PageResult<JsonNode> page(int pageNum, int pageSize, String type, String documentNo, String businessType,
-                                    String summary, String status, Actor actor) {
+    public PageResult<JsonNode> page(int pageNum, int pageSize, DocumentQuery query, Actor actor) {
         int safePageNum = Math.max(1, pageNum);
         int safePageSize = Math.min(100, Math.max(1, pageSize));
-        String normalizedType = type == null || type.isBlank() ? null : type.toUpperCase();
-        if (normalizedType != null) table(normalizedType);
-        long total = mapper.countDocuments(actor.organizationId(), actor.id(), normalizedType, documentNo, businessType, summary, status);
+        DocumentQuery normalized = query == null ? DocumentQuery.of(null) : query.normalizedType();
+        if (normalized.type() != null) table(normalized.type());
+        long total = mapper.countDocuments(actor.organizationId(), actor.id(), normalized.type(),
+                normalized.documentNo(), normalized.businessType(), normalized.summary(), normalized.status());
         long offset = (long) (safePageNum - 1) * safePageSize;
-        List<JsonNode> rows = mapper.pageDocuments(actor.organizationId(), actor.id(), normalizedType, documentNo, businessType, summary, status, safePageSize, offset)
+        List<JsonNode> rows = mapper.pageDocuments(actor.organizationId(), actor.id(), normalized.type(),
+                        normalized.documentNo(), normalized.businessType(), normalized.summary(), normalized.status(),
+                        safePageSize, offset)
                 .stream().map(this::row).toList();
         return new PageResult<>(safePageNum, safePageSize, total, rows);
+    }
+
+    @Override
+    public List<String> distinctBusinessTypes(DocumentQuery query, Actor actor) {
+        DocumentQuery normalized = query == null ? DocumentQuery.of(null) : query.normalizedType();
+        if (normalized.type() != null) table(normalized.type());
+        return mapper.distinctBusinessTypes(actor.organizationId(), actor.id(), normalized.type());
     }
 
     /** 执行业务处理；关键参数：type、actor。 */
     @Override
     public List<JsonNode> allByType(String type, Actor actor) {
-        String table = table(type);
-        return mapper.allByType(table, actor.organizationId()).stream().map(row -> row(row, type)).toList();
+        table(type);
+        return mapper.allByType(type, actor.organizationId()).stream().map(row -> row(row, type)).toList();
     }
 
     /** 查询数据；关键参数：type、id、actor。 */
     @Override
     public JsonNode get(String type, String id, Actor actor) {
-        String table = table(type);
-        Map<String, Object> record = mapper.findById(table, id);
+        table(type);
+        Map<String, Object> record = mapper.findById(type, id);
         JsonNode doc = record == null ? null : row(record, type);
         if (doc == null) throw ApiException.notFound("单据不存在");
         if (!actor.organizationId().equals(doc.path("organizationId").asText()) ||
@@ -125,7 +138,7 @@ public class DocumentServiceImpl implements DocumentService {
     /** 创建或保存数据；关键参数：type、payload、actor。 */
     @Override
     public JsonNode create(String type, JsonNode payload, Actor actor) {
-        String table = table(type);
+        table(type);
         JsonNode formData = payload.path("formData");
         validateFormDataShape(formData);
         String id = UUID.randomUUID().toString();
@@ -144,8 +157,9 @@ public class DocumentServiceImpl implements DocumentService {
         validateFormValues(validationForm, formData, false);
         validateInvoiceRows(formId, formData);
         BigDecimal amount = amountFor(formId, formData);
-        mapper.insertDocument(table, id, actor.organizationId(), documentNo, formId, businessTypeId, formVersion,
-                documentTypeName, summary, accountSet, actor.id(), actor.name(), jsons.text(formData, "department", null), amount, jsons.write(formData));
+        mapper.insertDocument(type, id, actor.organizationId(), documentNo, formId, businessTypeId, formVersion,
+                documentTypeName, summary, accountSet, actor.id(), actor.name(), jsons.text(formData, "department", null), amount);
+        typedStore.save(type, id, actor.organizationId(), formId, formVersion, formData);
         if (invoiceCheckEnabled(formId)) {
             // 保存发票与申请单的关联，查验结果初始为 PENDING。
             invoiceDetails.syncAfterSave(actor.organizationId(), type, id, invoiceRows(formData));
@@ -157,7 +171,7 @@ public class DocumentServiceImpl implements DocumentService {
     /** 更新数据；关键参数：type、id、payload、actor。 */
     @Override
     public JsonNode update(String type, String id, JsonNode payload, Actor actor) {
-        String table = table(type);
+        table(type);
         JsonNode existing = findRaw(type, id);
         assertOwner(existing, actor);
         String status = existing.path("status").asText();
@@ -176,9 +190,10 @@ public class DocumentServiceImpl implements DocumentService {
         validateAccountSet(accountSet, actor);
         validateFormValues(validationForm, formData, false);
         validateInvoiceRows(formId, formData);
-        mapper.updateDocument(table, formId, jsons.text(payload, "businessTypeId", formId), formVersion,
+        mapper.updateDocument(formId, jsons.text(payload, "businessTypeId", formId), formVersion,
                 documentTypeName, summary, accountSet, jsons.text(formData, "department", null),
-                amountFor(formId, formData), jsons.write(formData), id);
+                amountFor(formId, formData), id);
+        typedStore.save(type, id, actor.organizationId(), formId, formVersion, formData);
         if (invoiceCheckEnabled(formId)) {
             // 发票号码被删除或关键信息变更时，同步失效/清理原查验结果。
             invoiceDetails.syncAfterSave(actor.organizationId(), type, id, invoiceRows(formData));
@@ -190,18 +205,19 @@ public class DocumentServiceImpl implements DocumentService {
     /** 删除数据；关键参数：type、id、actor。 */
     @Override
     public void delete(String type, String id, Actor actor) {
-        String table = table(type); JsonNode existing = findRaw(type, id); assertOwner(existing, actor);
+        table(type); JsonNode existing = findRaw(type, id); assertOwner(existing, actor);
         if (!"DRAFT".equals(existing.path("status").asText())) throw ApiException.conflict("只有草稿可以删除");
-        mapper.softDelete(table, id);
+        mapper.softDelete(id);
         mapper.deleteInvoiceClaims(actor.organizationId(), type, id);
         invoiceDetails.deleteByDocument(actor.organizationId(), type, id);
+        typedStore.delete(type, id);
     }
 
     @Transactional
     /** 提交业务数据；关键参数：type、id、actor。 */
     @Override
     public JsonNode submit(String type, String id, Actor actor) {
-        String table = table(type); JsonNode existing = findRaw(type, id); assertOwner(existing, actor);
+        table(type); JsonNode existing = findRaw(type, id); assertOwner(existing, actor);
         String status = existing.path("status").asText();
         if (!List.of("DRAFT", "RETURNED").contains(status)) throw ApiException.conflict("当前状态不能提交");
         JsonNode form = configs.form(existing.path("formId").asText(), existing.path("formVersionId").asLong(1));
@@ -213,7 +229,7 @@ public class DocumentServiceImpl implements DocumentService {
             // 未查验通过、查验结果与当前发票不一致或已被其他单据使用的，禁止提交审核。
             invoiceDetails.assertVerified(actor.organizationId(), type, id, invoiceRows(existing.path("formData")));
         }
-        mapper.markSubmitted(table, id);
+        mapper.markSubmitted(id);
         log.info("单据提交 type={} documentNo={} id={} actor={}", type, existing.path("documentNo").asText(), id, actor.id());
         return findRaw(type, id);
     }
@@ -240,17 +256,106 @@ public class DocumentServiceImpl implements DocumentService {
         validateInvoiceRows(formId, formData);
         String accountSet = jsons.text(payload, "accountSetCode", existing.path("accountSetCode").asText());
         validateAccountSet(accountSet, actor);
+
+        String changeId = UUID.randomUUID().toString();
+        Map<String, Object> change = new java.util.LinkedHashMap<>();
+        change.put("changeId", changeId);
+        change.put("type", type);
+        change.put("id", id);
+        change.put("formId", formId);
+        change.put("businessTypeId", jsons.text(payload, "businessTypeId", formId));
+        change.put("formVersion", jsons.number(payload, "formVersionId", 1));
+        change.put("summary", summary);
+        change.put("accountSet", accountSet);
+        change.put("documentTypeName", jsons.text(formData, "businessTypeName", TYPE_NAMES.get(type)));
+        change.put("department", jsons.text(formData, "department", null));
+        change.put("amount", amountFor(formId, formData));
+        change.put("reason", reason);
+        change.put("actorId", actor.id());
         mapper.markChangePending(reason, id);
-        mapper.insertChange(UUID.randomUUID().toString(), type, id, jsons.write(payload), reason, actor.id());
+        mapper.insertChange(change);
+        insertChangeFields(changeId, formData);
         mapper.updateSubmittedAt(id);
         return findRaw(type, id);
+    }
+
+    /** 把变更后的 formData 拆成字段级明细。 */
+    private void insertChangeFields(String changeId, JsonNode formData) {
+        int order = 0;
+        var fields = formData.fields();
+        while (fields.hasNext()) {
+            Map.Entry<String, JsonNode> entry = fields.next();
+            JsonNode value = entry.getValue();
+            if (value == null || value.isNull() || value.isMissingNode()) continue;
+            String valueType;
+            String valueText;
+            if (value.isNumber()) {
+                valueType = "NUMBER";
+                valueText = value.asText();
+            } else if (value.isBoolean()) {
+                valueType = "BOOLEAN";
+                valueText = value.asText();
+            } else if (value.isObject() || value.isArray()) {
+                valueType = "JSON";
+                valueText = jsons.write(value);
+                if (valueText.length() > 60000) {
+                    throw ApiException.badRequest("变更字段[" + entry.getKey() + "]内容过大，无法保存");
+                }
+            } else {
+                valueType = "TEXT";
+                valueText = truncate(value.asText(""), 60000);
+            }
+            Map<String, Object> field = new java.util.LinkedHashMap<>();
+            field.put("changeId", changeId);
+            field.put("fieldKey", entry.getKey());
+            field.put("valueType", valueType);
+            field.put("valueText", valueText);
+            field.put("sortOrder", order++);
+            mapper.insertChangeField(field);
+        }
     }
 
     /** 执行业务处理；关键参数：type、id。 */
     @Override
     public JsonNode latestPendingChange(String type, String id) {
         Map<String, Object> change = mapper.latestPendingChange(type, id);
-        return change == null ? null : jsons.parse(String.valueOf(value(change, "proposedJson", "proposed_json")));
+        return change == null ? null : pendingChange(change);
+    }
+
+    /** 把变更头 + 字段明细还原成前端原有变更 JSON。 */
+    private JsonNode pendingChange(Map<String, Object> change) {
+        ObjectNode result = jsons.mapper().createObjectNode();
+        String changeId = stringValue(value(change, "changeId", "change_id"));
+        result.put("changeId", changeId);
+        put(result, "formId", value(change, "formId", "form_id"));
+        put(result, "businessTypeId", value(change, "businessTypeId", "business_type_id"));
+        Object formVersion = value(change, "formVersionId", "form_version_id");
+        result.put("formVersionId", formVersion instanceof Number number ? number.longValue() : 1L);
+        put(result, "summary", value(change, "summary", "summary"));
+        put(result, "accountSetCode", value(change, "accountSetCode", "account_set_code"));
+        put(result, "changeReason", value(change, "changeReason", "change_reason"));
+        ObjectNode formData = result.putObject("formData");
+        for (Map<String, Object> field : mapper.pendingChangeFields(changeId)) {
+            String key = stringValue(value(field, "fieldKey", "field_key"));
+            if (key.isBlank()) continue;
+            formData.set(key, changeFieldValue(
+                    stringValue(value(field, "valueType", "value_type")),
+                    stringValue(value(field, "valueText", "value_text"))));
+        }
+        return result;
+    }
+
+    private JsonNode changeFieldValue(String type, String text) {
+        if (text == null) return jsons.mapper().getNodeFactory().nullNode();
+        return switch (type == null ? "TEXT" : type) {
+            case "NUMBER" -> {
+                try { yield jsons.mapper().getNodeFactory().numberNode(new BigDecimal(text)); }
+                catch (NumberFormatException ignored) { yield jsons.mapper().getNodeFactory().textNode(text); }
+            }
+            case "BOOLEAN" -> jsons.mapper().getNodeFactory().booleanNode(Boolean.parseBoolean(text));
+            case "JSON" -> jsons.parse(text);
+            default -> jsons.mapper().getNodeFactory().textNode(text);
+        };
     }
 
     @Transactional
@@ -259,20 +364,33 @@ public class DocumentServiceImpl implements DocumentService {
     public void resolvePendingChange(String type, String id, boolean approved) {
         Map<String, Object> pendingChange = mapper.latestPendingChange(type, id);
         if (pendingChange == null) return;
-        String changeId = String.valueOf(value(pendingChange, "changeId", "change_id"));
-        String proposedJson = String.valueOf(value(pendingChange, "proposedJson", "proposed_json"));
+        JsonNode change = pendingChange(pendingChange);
+        String changeId = stringValue(value(pendingChange, "changeId", "change_id"));
         if (approved) {
-            JsonNode change = jsons.parse(proposedJson);
             JsonNode formData = change.path("formData");
             String formId = jsons.text(change, "formId", type);
-            mapper.updateChangeApproved(formId, jsons.text(change, "businessTypeId", formId), jsons.number(change, "formVersionId", 1),
-                    jsons.text(formData, "businessTypeName", TYPE_NAMES.get(type)), jsons.text(change, "summary", ""),
-                    jsons.text(change, "accountSetCode", ""), jsons.text(formData, "department", null),
-                    amountFor(formId, formData), jsons.write(formData), id);
+            long formVersion = change.path("formVersionId").asLong(1);
+            JsonNode existing = findRaw(type, id);
+            String organizationId = existing.path("organizationId").asText("1");
+            Object headerAmount = value(pendingChange, "totalAmount", "total_amount");
+            BigDecimal amount = headerAmount instanceof Number number ? new BigDecimal(number.toString())
+                    : headerAmount instanceof BigDecimal decimal ? decimal : amountFor(formId, formData);
+            mapper.updateChangeApproved(formId, jsons.text(change, "businessTypeId", formId), formVersion,
+                    jsons.text(change, "documentTypeName", TYPE_NAMES.get(type)),
+                    jsons.text(change, "summary", existing.path("summary").asText()),
+                    jsons.text(change, "accountSetCode", existing.path("accountSetCode").asText()),
+                    jsons.text(change, "department", null), amount, id);
+            // 单据主表更新后必须同步 typed 侧表，运行期读取不再回退 JSON。
+            typedStore.save(type, id, organizationId, formId, formVersion, formData);
         } else {
             mapper.updateChangeReturned(id);
         }
         mapper.resolveChange(approved ? "APPROVED" : "RETURNED", changeId);
+    }
+
+    private String truncate(String value, int max) {
+        if (value == null) return null;
+        return value.length() <= max ? value : value.substring(0, max);
     }
 
     /** 执行业务处理；关键参数：actor。 */
@@ -289,7 +407,7 @@ public class DocumentServiceImpl implements DocumentService {
                     JsonNode doc = row(record, "PREAPPROVAL"); JsonNode form = doc.path("formData"); ObjectNode item = jsons.object(doc);
                     String documentNo = doc.path("documentNo").asText();
                     BigDecimal reimbursed = reimbursementRows.stream()
-                            .filter(expense -> documentNo.equals(jsons.parse(stringValue(value(expense, "formData", "form_data"))).path("sourcePreapprovalId").asText()))
+                            .filter(expense -> documentNo.equals(stringValue(value(expense, "sourcePreapprovalNo", "source_preapproval_no"))))
                             .map(expense -> new BigDecimal(value(expense, "totalAmount", "total_amount").toString())).reduce(BigDecimal.ZERO, BigDecimal::add);
                     BigDecimal budget = doc.path("totalAmount").decimalValue();
                     BigDecimal remaining = budget.subtract(reimbursed).max(BigDecimal.ZERO);
@@ -349,8 +467,8 @@ public class DocumentServiceImpl implements DocumentService {
     /** 查询数据；关键参数：type、id。 */
     @Override
     public JsonNode findRaw(String type, String id) {
-        String table = table(type);
-        Map<String, Object> record = mapper.findById(table, id);
+        table(type);
+        Map<String, Object> record = mapper.findById(type, id);
         JsonNode doc = record == null ? null : row(record, type);
         if (doc == null) throw ApiException.notFound("单据不存在");
         return doc;
@@ -359,8 +477,8 @@ public class DocumentServiceImpl implements DocumentService {
     /** 查询数据；关键参数：type、documentNo、organizationId。 */
     @Override
     public JsonNode findByDocumentNo(String type, String documentNo, String organizationId) {
-        String table = table(type);
-        Map<String, Object> record = mapper.findByDocumentNo(table, documentNo, organizationId);
+        table(type);
+        Map<String, Object> record = mapper.findByDocumentNo(type, documentNo, organizationId);
         JsonNode doc = record == null ? null : row(record, type);
         if (doc == null) throw ApiException.notFound("未找到对应单据");
         return doc;
@@ -369,7 +487,8 @@ public class DocumentServiceImpl implements DocumentService {
     /** 更新数据；关键参数：type、id、organizationId、status。 */
     @Override
     public void updateApprovalStatus(String type, String id, String organizationId, String status) {
-        mapper.updateApprovalStatus(table(type), status, organizationId, id);
+        table(type);
+        mapper.updateApprovalStatus(type, status, organizationId, id);
     }
 
     /** 执行业务处理；关键参数：String、record。 */
@@ -397,14 +516,31 @@ public class DocumentServiceImpl implements DocumentService {
         put(item, "applicantName", value(record, "applicantName", "applicant_name"));
         put(item, "department", value(record, "department", "department"));
         Object amount = value(record, "totalAmount", "total_amount");
-        if (amount instanceof BigDecimal decimal) item.put("totalAmount", decimal);
-        else if (amount instanceof Number number) item.put("totalAmount", new BigDecimal(number.toString()));
+        BigDecimal totalAmount = null;
+        if (amount instanceof BigDecimal decimal) totalAmount = decimal;
+        else if (amount instanceof Number number) totalAmount = new BigDecimal(number.toString());
+        if (totalAmount != null) item.put("totalAmount", totalAmount);
         else item.putNull("totalAmount");
         Object changeRequest = value(record, "changeRequest", "change_request");
         item.put("changeRequest", changeRequest != null && (Boolean.parseBoolean(changeRequest.toString()) || "1".equals(changeRequest.toString())));
         put(item, "changeReason", value(record, "changeReason", "change_reason"));
-        Object formData = value(record, "formData", "form_data");
-        if (formData != null) item.set("formData", jsons.parse(stringValue(formData)));
+        String organizationId = stringValue(value(record, "organizationId", "organization_id"));
+        String formId = stringValue(value(record, "formId", "form_id"));
+        long formVersionValue = version instanceof Number number ? number.longValue() : 0L;
+        String summary = stringValue(value(record, "summary", "summary"));
+        String department = stringValue(value(record, "department", "department"));
+        String documentTypeName = stringValue(value(record, "documentTypeName", "document_type_name"));
+        ObjectNode typedForm = typedStore.assemble(type, id, organizationId, formId, formVersionValue,
+                summary, totalAmount, department, documentTypeName);
+        item.set("formData", typedForm == null ? jsons.mapper().createObjectNode() : typedForm);
+        ObjectNode business = typedStore.business(type, id);
+        if (business != null && !business.isEmpty()) {
+            item.set("business", business);
+            // 公共业务字段同时平铺到单据 DTO，前端可直接使用 typed 值。
+            business.fields().forEachRemaining(entry -> {
+                if (!item.has(entry.getKey())) item.set(entry.getKey(), entry.getValue());
+            });
+        }
         Object created = value(record, "createdAt", "created_at");
         Object updated = value(record, "updatedAt", "updated_at");
         item.put("createdAt", formatTimestamp(created)); item.put("updatedAt", formatTimestamp(updated));
@@ -616,7 +752,9 @@ public class DocumentServiceImpl implements DocumentService {
         String raw = value.asText();
         if (!raw.equals(raw.trim()) || !raw.matches("-?\\d+(\\.\\d+)?")) throw ApiException.badRequest(label + "必须是数字");
         try {
-            return new BigDecimal(raw);
+            BigDecimal decimal = new BigDecimal(raw).stripTrailingZeros();
+            // typed 表 DECIMAL 读回可能是 100.0000；尾随零不应触发“超过两位小数”。
+            return decimal.scale() < 0 ? decimal.setScale(0) : decimal;
         } catch (NumberFormatException exception) {
             throw ApiException.badRequest(label + "必须是数字");
         }

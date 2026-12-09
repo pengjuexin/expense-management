@@ -13,7 +13,7 @@
   </select>
   <select id="selectAccountMappings" resultType="map">
     SELECT mapping_id, form_node_id, account_set_code, department_fee_category,
-           subject_code, subject_name, auxiliary_customer, auxiliary_person, auxiliary_department,
+           subject_code, subject_name, auxiliary_person, auxiliary_department,
            auxiliary_project, auxiliary_supplier, auxiliary_contract,
            auxiliary_bank_card, auxiliary_business_person, sort_order
     FROM feikong_config_account_mapping
@@ -57,11 +57,11 @@
   <insert id="insertAccountMapping">
     INSERT INTO feikong_config_account_mapping(
       mapping_id,form_node_id,account_set_code,department_fee_category,subject_code,subject_name,
-      auxiliary_customer,auxiliary_person,auxiliary_department,auxiliary_project,auxiliary_supplier,auxiliary_contract,
+      auxiliary_person,auxiliary_department,auxiliary_project,auxiliary_supplier,auxiliary_contract,
       auxiliary_bank_card,auxiliary_business_person,sort_order
     ) VALUES (
       #{mapping.mappingId},#{mapping.formNodeId},#{mapping.accountSetCode},#{mapping.departmentFeeCategory},
-      #{mapping.subjectCode},#{mapping.subjectName},#{mapping.auxiliaryCustomer},#{mapping.auxiliaryPerson},#{mapping.auxiliaryDepartment},
+      #{mapping.subjectCode},#{mapping.subjectName},#{mapping.auxiliaryPerson},#{mapping.auxiliaryDepartment},
       #{mapping.auxiliaryProject},#{mapping.auxiliarySupplier},#{mapping.auxiliaryContract},
       #{mapping.auxiliaryBankCard},#{mapping.auxiliaryBusinessPerson},#{mapping.sortOrder}
     )
@@ -77,7 +77,7 @@
     UPDATE feikong_config_catalog_node SET flow_config_id=#{versionId} WHERE node_id=#{nodeId}
   </update>
 
-  <!-- 配置版本与新版关系表。 -->
+  <!-- 历史版本与新版关系表。 -->
   <select id="selectVersionHeader" resultType="map">
     SELECT version_id AS versionId, config_kind AS configKind, config_key AS configKey,
            version_no AS versionNo, version_status AS versionStatus,
@@ -98,20 +98,13 @@
   </select>
   <insert id="insertVersionHeader" parameterType="map" useGeneratedKeys="true" keyProperty="versionId">
     INSERT INTO feikong_config_version(
-      config_kind,config_key,version_no,config_json,version_status,is_system,
+      config_kind,config_key,version_no,version_status,is_system,
       published_at,published_by,created_by
     ) VALUES(
-      #{configKind},#{configKey},#{versionNo},CAST(#{configJson} AS JSON),#{versionStatus},#{isSystem},
+      #{configKind},#{configKey},#{versionNo},#{versionStatus},#{isSystem},
       #{publishedAt,jdbcType=TIMESTAMP},#{publishedBy,jdbcType=VARCHAR},#{createdBy}
     )
   </insert>
-  <update id="updateVersionJson">
-    UPDATE feikong_config_version SET config_json=CAST(#{json} AS JSON) WHERE version_id=#{versionId}
-  </update>
-  <select id="latestVersion" resultType="string">
-    SELECT config_json FROM feikong_config_version
-    WHERE config_kind=#{kind} AND config_key=#{key} ORDER BY version_no DESC LIMIT 1
-  </select>
 
   <!-- 表单分组、字段、选项、列和规则。 -->
   <select id="selectFormGroups" resultType="map">
@@ -125,7 +118,8 @@
            form_group_id AS formGroupId, field_key AS fieldKey, field_label AS fieldLabel,
            component_type AS componentType, value_type AS valueType, is_required AS isRequired,
            grid_width AS gridWidth, placeholder, data_source AS dataSource,
-           dictionary_key AS dictionaryKey, show_when_linked AS showWhenLinked,
+           dictionary_key AS dictionaryKey, business_field_key AS businessFieldKey,
+           show_when_linked AS showWhenLinked,
            sort_order AS sortOrder, max_length AS maxLength, min_value AS minValue,
            max_value AS `maxValue`, default_value AS defaultValue
     FROM feikong_form_field WHERE form_version_id=#{versionId}
@@ -160,12 +154,13 @@
   <insert id="insertFormField" parameterType="map" useGeneratedKeys="true" keyProperty="formFieldId">
     INSERT INTO feikong_form_field(
       form_version_id,form_group_id,field_key,field_label,component_type,value_type,
-      is_required,grid_width,placeholder,data_source,dictionary_key,show_when_linked,
+      is_required,grid_width,placeholder,data_source,dictionary_key,business_field_key,show_when_linked,
       sort_order,max_length,min_value,max_value,default_value
     ) VALUES(
       #{formVersionId},#{formGroupId,jdbcType=BIGINT},#{fieldKey},#{fieldLabel},#{componentType},
       #{valueType,jdbcType=VARCHAR},#{isRequired},#{gridWidth},#{placeholder,jdbcType=VARCHAR},
-      #{dataSource,jdbcType=VARCHAR},#{dictionaryKey,jdbcType=VARCHAR},#{showWhenLinked},
+      #{dataSource,jdbcType=VARCHAR},#{dictionaryKey,jdbcType=VARCHAR},
+      #{businessFieldKey,jdbcType=VARCHAR},#{showWhenLinked},
       #{sortOrder},#{maxLength,jdbcType=INTEGER},#{minValue,jdbcType=DECIMAL},
       #{maxValue,jdbcType=DECIMAL},#{defaultValue,jdbcType=VARCHAR}
     )
@@ -242,11 +237,11 @@
 
   <!-- 流程角色只用于把设计器里的角色名称映射成稳定角色资源标识。 -->
   <select id="selectRoles" resultType="map">
-    SELECT resource_id AS roleKey,
-           JSON_UNQUOTE(JSON_EXTRACT(payload_json, '$.name')) AS roleName
-    FROM feikong_resource
-    WHERE resource_type='role' AND organization_id=#{organizationId}
-    ORDER BY sort_order, resource_id
+    SELECT role_id AS roleKey,
+           role_name AS roleName
+    FROM feikong_resource_role
+    WHERE organization_id=#{organizationId} AND enabled=1
+    ORDER BY role_id
   </select>
 
   <!-- 表单分组模板。 -->

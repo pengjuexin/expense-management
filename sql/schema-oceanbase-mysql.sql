@@ -4,9 +4,9 @@ SET NAMES utf8mb4;
 
 -- 数据库表结构定义。
 -- Consolidated schema for the my_app business database.
--- Application JSON payloads are retained alongside indexed business columns so form schemas can evolve independently.
+-- 动态表单业务值仍以 JSON 保存在单据表；业务管理配置全部使用关系表。
 
--- 新版菜单与表单树：每个目录或表单单独一行，菜单层级通过 parent_node_id 表示。
+-- 菜单与表单树：每个目录或表单单独一行，菜单层级通过 parent_node_id 表示。
 -- 表单配置和审批流配置的内容仍由各自配置表保存，这里只保存关联主键。
 CREATE TABLE IF NOT EXISTS feikong_config_catalog_node (
   node_id VARCHAR(128) NOT NULL COMMENT '节点唯一标识',
@@ -38,7 +38,6 @@ CREATE TABLE IF NOT EXISTS feikong_config_account_mapping (
   department_fee_category VARCHAR(100) NOT NULL COMMENT '部门费用分类',
   subject_code VARCHAR(64) NOT NULL COMMENT '科目代码',
   subject_name VARCHAR(200) NOT NULL COMMENT '科目名称',
-  auxiliary_customer TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否需要客户辅助核算',
   auxiliary_person TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否需要个人辅助核算',
   auxiliary_department TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否需要部门辅助核算',
   auxiliary_project TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否需要项目辅助核算',
@@ -52,7 +51,7 @@ CREATE TABLE IF NOT EXISTS feikong_config_account_mapping (
     REFERENCES feikong_config_catalog_node (node_id) ON DELETE CASCADE
 ) COMMENT='报销表单科目映射及辅助核算设置';
 
--- 表单允许关联的事前审批类型。
+-- 表单允许关联的事前审批类型。替代原 preapproval_form_ids_json 数组字段。
 CREATE TABLE IF NOT EXISTS feikong_config_node_preapproval_form (
   node_id VARCHAR(128) NOT NULL COMMENT '表单节点标识',
   preapproval_node_id VARCHAR(128) NOT NULL COMMENT '允许关联的事前审批表单节点标识',
@@ -68,9 +67,9 @@ CREATE TABLE IF NOT EXISTS feikong_config_node_preapproval_form (
 CREATE TABLE IF NOT EXISTS feikong_ledger_subject (
   subject_code VARCHAR(32) NOT NULL PRIMARY KEY COMMENT '标准科目编码',
   subject_name VARCHAR(255) NOT NULL COMMENT '标准科目名称',
+  available_auxiliary_accounting VARCHAR(255) NOT NULL DEFAULT '' COMMENT '可用辅助核算',
   balance_direction VARCHAR(32) NOT NULL COMMENT '科目余额方向',
   subject_attribute_name VARCHAR(255) NOT NULL DEFAULT '' COMMENT '标准科目属性名称',
-  available_auxiliary_accounting VARCHAR(255) NOT NULL DEFAULT '' COMMENT '可用辅助核算',
   KEY idx_ledger_subject_name (subject_name)
 ) COMMENT='账簿科目表，数据来自 U9 账簿科目';
 
@@ -79,9 +78,8 @@ CREATE TABLE IF NOT EXISTS feikong_config_version (
   config_kind VARCHAR(16) NOT NULL COMMENT '配置类型：form、folder-form 或 flow',
   config_key VARCHAR(128) NOT NULL COMMENT '表单或流程配置标识',
   version_no INT NOT NULL COMMENT '同一配置下的递增版本序号',
-  config_json JSON NOT NULL COMMENT '配置版本 JSON 快照',
   version_status VARCHAR(16) NOT NULL DEFAULT 'PUBLISHED' COMMENT 'DRAFT、PUBLISHED 或 ARCHIVED',
-  is_system TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否为系统默认配置',
+  is_system TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否从标准默认值迁移的系统配置',
   published_at DATETIME(3) NULL COMMENT '发布时间',
   published_by VARCHAR(100) NULL COMMENT '发布人用户标识',
   created_by VARCHAR(100) NOT NULL COMMENT '版本创建人用户标识',
@@ -119,6 +117,7 @@ CREATE TABLE IF NOT EXISTS feikong_form_field (
   placeholder VARCHAR(255) NULL COMMENT '占位提示',
   data_source VARCHAR(16) NULL COMMENT 'static/dictionary',
   dictionary_key VARCHAR(64) NULL COMMENT '数据字典标识',
+  business_field_key VARCHAR(64) NULL COMMENT '对应 feikong_business_field.business_field_key，决定单据落哪一业务列',
   show_when_linked TINYINT(1) NOT NULL DEFAULT 0 COMMENT '关联立项时是否展示',
   sort_order INT NOT NULL DEFAULT 0 COMMENT '组内或未分组字段顺序',
   max_length INT NULL COMMENT '最大长度',
@@ -161,6 +160,23 @@ CREATE TABLE IF NOT EXISTS feikong_form_field_column (
   CONSTRAINT fk_form_field_column FOREIGN KEY (form_field_id)
     REFERENCES feikong_form_field (form_field_id) ON DELETE CASCADE
 ) COMMENT='表单表格控件列定义';
+
+-- 业务字段字典：表单字段通过 feikong_form_field.business_field_key 映射到 typed 业务列。
+CREATE TABLE IF NOT EXISTS feikong_business_field (
+  business_field_key VARCHAR(64) NOT NULL COMMENT '业务字段标识，驼峰，如 projectCode',
+  field_label VARCHAR(160) NOT NULL COMMENT '业务字段显示名',
+  target_table VARCHAR(64) NOT NULL DEFAULT 'feikong_document_business' COMMENT '目标业务表',
+  target_column VARCHAR(64) NOT NULL COMMENT '目标列，snake_case，如 project_code',
+  value_type VARCHAR(16) NOT NULL DEFAULT 'TEXT' COMMENT 'TEXT/NUMBER/DATE/PERIOD/BOOLEAN/JSON',
+  collection_scope VARCHAR(16) NOT NULL DEFAULT 'HEADER' COMMENT 'HEADER/ITEM/PAYMENT',
+  sort_order INT NOT NULL DEFAULT 0 COMMENT '字典展示顺序',
+  enabled TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
+  description VARCHAR(255) NULL COMMENT '字段说明',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (business_field_key),
+  UNIQUE KEY uk_business_field_target (target_table, target_column)
+) COMMENT='业务字段字典';
 
 CREATE TABLE IF NOT EXISTS feikong_form_version_setting (
   form_version_id BIGINT NOT NULL PRIMARY KEY,
@@ -254,9 +270,11 @@ CREATE TABLE IF NOT EXISTS feikong_document_sequence (
   PRIMARY KEY (document_type, month_key)
 ) COMMENT='按单据类型和月份维护的单号流水';
 
-CREATE TABLE IF NOT EXISTS feikong_reimbursement_doc (
+-- 四类单据共用统一业务主表，通过 document_type 区分；业务字段拆到 feikong_document_business。
+CREATE TABLE IF NOT EXISTS feikong_document (
   document_id VARCHAR(64) NOT NULL PRIMARY KEY COMMENT '单据唯一标识',
   organization_id VARCHAR(64) NOT NULL DEFAULT '1' COMMENT '组织/租户隔离标识',
+  document_type VARCHAR(32) NOT NULL COMMENT '单据类型编码：REIMBURSEMENT/PREAPPROVAL/ADVANCE/LOAN',
   document_no VARCHAR(64) NOT NULL COMMENT '单据编号',
   form_id VARCHAR(128) NOT NULL COMMENT '动态表单配置标识',
   business_type_id VARCHAR(128) NOT NULL COMMENT '业务类型配置标识',
@@ -271,127 +289,184 @@ CREATE TABLE IF NOT EXISTS feikong_reimbursement_doc (
   total_amount DECIMAL(18,2) NOT NULL DEFAULT 0 COMMENT '单据汇总金额，单位为人民币元',
   change_request TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否存在待处理的变更申请',
   change_reason VARCHAR(1000) NULL COMMENT '变更申请原因',
-  form_data JSON NOT NULL COMMENT '动态表单业务字段 JSON',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '记录创建时间',
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '记录最后更新时间',
   submitted_at DATETIME(3) NULL COMMENT '最近一次提交时间',
   deleted TINYINT(1) NOT NULL DEFAULT 0 COMMENT '软删除标记，1 表示已删除',
-  UNIQUE KEY uk_reimbursement_doc_no (document_no),
-  KEY idx_reimbursement_owner_status (applicant_id, status, created_at),
-  KEY idx_reimbursement_business (business_type_id, created_at)
-) COMMENT='报销单业务主表';
+  UNIQUE KEY uk_document_no (document_no),
+  KEY idx_document_owner_status (applicant_id, status, created_at),
+  KEY idx_document_business (business_type_id, created_at),
+  KEY idx_document_type_status (document_type, status, created_at)
+) COMMENT='四类单据统一业务主表';
 
-CREATE TABLE IF NOT EXISTS feikong_preapproval_doc (
-  document_id VARCHAR(64) NOT NULL PRIMARY KEY COMMENT '单据唯一标识',
+-- 单据业务扩展字段：按单据类型+单据标识 1:1 保存业务字段。
+CREATE TABLE IF NOT EXISTS feikong_document_business (
+  document_type VARCHAR(32) NOT NULL COMMENT 'REIMBURSEMENT/PREAPPROVAL/ADVANCE/LOAN',
+  document_id VARCHAR(64) NOT NULL COMMENT '单据唯一标识',
   organization_id VARCHAR(64) NOT NULL DEFAULT '1' COMMENT '组织/租户隔离标识',
-  document_no VARCHAR(64) NOT NULL COMMENT '单据编号',
-  form_id VARCHAR(128) NOT NULL COMMENT '动态表单配置标识',
-  business_type_id VARCHAR(128) NOT NULL COMMENT '业务类型配置标识',
-  form_version_id BIGINT NOT NULL DEFAULT 1 COMMENT '创建单据时使用的表单版本号',
-  document_type_name VARCHAR(160) NOT NULL COMMENT '单据业务类型名称',
-  summary VARCHAR(500) NOT NULL COMMENT '单据摘要或标题',
-  status VARCHAR(32) NOT NULL COMMENT '单据当前业务状态',
-  account_set_code VARCHAR(64) NOT NULL COMMENT '所属账套编码',
-  applicant_id VARCHAR(128) NOT NULL COMMENT '申请人用户标识',
-  applicant_name VARCHAR(160) NOT NULL COMMENT '申请人姓名快照',
-  department VARCHAR(160) NULL COMMENT '申请部门名称快照',
-  total_amount DECIMAL(18,2) NOT NULL DEFAULT 0 COMMENT '单据汇总金额，单位为人民币元',
-  change_request TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否存在待处理的变更申请',
-  change_reason VARCHAR(1000) NULL COMMENT '变更申请原因',
-  form_data JSON NOT NULL COMMENT '动态表单业务字段 JSON',
-  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '记录创建时间',
-  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '记录最后更新时间',
-  submitted_at DATETIME(3) NULL COMMENT '最近一次提交时间',
-  deleted TINYINT(1) NOT NULL DEFAULT 0 COMMENT '软删除标记，1 表示已删除',
-  UNIQUE KEY uk_preapproval_doc_no (document_no),
-  KEY idx_preapproval_owner_status (applicant_id, status, created_at),
-  KEY idx_preapproval_business (business_type_id, created_at)
-) COMMENT='事前审批及立项单业务主表';
+  source_preapproval_no VARCHAR(64) NULL COMMENT '关联事前审批单号',
+  source_advance_no VARCHAR(64) NULL COMMENT '关联预付款单号',
+  offset_amount DECIMAL(18,2) NULL COMMENT '冲销/抵扣金额',
+  expected_return_date DATE NULL COMMENT '预计核销/还款/完成日期',
+  description VARCHAR(1000) NULL COMMENT '报销说明/备注',
+  reason VARCHAR(1000) NULL COMMENT '申请/立项/借支说明',
+  project_code VARCHAR(64) NULL,
+  project_name VARCHAR(200) NULL,
+  project_type VARCHAR(64) NULL,
+  business_object VARCHAR(200) NULL COMMENT '广告项目/服务事项/维修对象/软件名称/培训主题等',
+  business_content VARCHAR(1000) NULL COMMENT '业务内容/施工范围/用工内容/说明',
+  counterparty_name VARCHAR(255) NULL COMMENT '合作方/服务机构/维修单位/供应商/出租方等',
+  contract_no VARCHAR(64) NULL,
+  fee_type VARCHAR(64) NULL COMMENT '费用类型/费用事项',
+  expense_start_date DATE NULL,
+  expense_end_date DATE NULL,
+  business_start_date DATE NULL,
+  business_end_date DATE NULL,
+  period_text VARCHAR(100) NULL COMMENT '无法拆成日期的期间原文',
+  address VARCHAR(255) NULL,
+  channel VARCHAR(64) NULL COMMENT '投放渠道/招聘渠道/运输方式/出行方式/用工形式等',
+  quantity DECIMAL(18,4) NULL COMMENT '数量/人数/套数/用量',
+  unit VARCHAR(32) NULL,
+  unit_price DECIMAL(18,4) NULL,
+  area_sqm DECIMAL(18,4) NULL COMMENT '面积（平方米）',
+  headcount INT NULL,
+  estimated_tax_inclusive_amount DECIMAL(18,2) NULL,
+  tax_rate DECIMAL(8,4) NULL COMMENT '0.09 表示 9%',
+  tax_rate_text VARCHAR(32) NULL COMMENT '原税率文本，如 9%',
+  invoice_type VARCHAR(64) NULL,
+  invoice_required TINYINT(1) NULL,
+  invoice_count INT NULL,
+  origin VARCHAR(200) NULL,
+  destination VARCHAR(200) NULL,
+  transport_mode VARCHAR(64) NULL,
+  travel_reason VARCHAR(1000) NULL,
+  vehicle_plate VARCHAR(32) NULL,
+  fuel_card_no VARCHAR(64) NULL,
+  related_person_name VARCHAR(160) NULL,
+  related_person_position VARCHAR(160) NULL,
+  expected_payment_date DATE NULL,
+  receipt_date DATE NULL,
+  recharge_amount DECIMAL(18,2) NULL,
+  retention_amount DECIMAL(18,2) NULL,
+  invoice_period VARCHAR(64) NULL,
+  prepayment_amount DECIMAL(18,2) NULL,
+  invoice_difference_reason VARCHAR(1000) NULL,
+  monthly_rent DECIMAL(18,2) NULL,
+  monthly_property_fee DECIMAL(18,2) NULL,
+  deposit_amount DECIMAL(18,2) NULL,
+  rent_increase VARCHAR(64) NULL,
+  payment_method VARCHAR(64) NULL,
+  meter_power VARCHAR(64) NULL,
+  rent_nature VARCHAR(32) NULL,
+  rent_invoice VARCHAR(32) NULL,
+  contract_years VARCHAR(32) NULL,
+  negotiator VARCHAR(128) NULL,
+  department_manager VARCHAR(128) NULL,
+  item_collection_key VARCHAR(16) NULL COMMENT 'formData 中明细数组的 key：expenseItems/invoiceItems',
+  payment_collection_key VARCHAR(16) NULL COMMENT 'formData 中付款数组的 key：paymentDetails/paymentRows',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (document_type, document_id),
+  KEY idx_document_business_org (organization_id, document_type),
+  KEY idx_document_business_project (project_code),
+  KEY idx_document_business_counterparty (counterparty_name),
+  KEY idx_document_business_contract (contract_no),
+  KEY idx_document_business_fee_type (fee_type)
+) COMMENT='单据业务扩展字段';
 
-CREATE TABLE IF NOT EXISTS feikong_advance_doc (
-  document_id VARCHAR(64) NOT NULL PRIMARY KEY COMMENT '单据唯一标识',
-  organization_id VARCHAR(64) NOT NULL DEFAULT '1' COMMENT '组织/租户隔离标识',
-  document_no VARCHAR(64) NOT NULL COMMENT '单据编号',
-  form_id VARCHAR(128) NOT NULL COMMENT '动态表单配置标识',
-  business_type_id VARCHAR(128) NOT NULL COMMENT '业务类型配置标识',
-  form_version_id BIGINT NOT NULL DEFAULT 1 COMMENT '创建单据时使用的表单版本号',
-  document_type_name VARCHAR(160) NOT NULL COMMENT '单据业务类型名称',
-  summary VARCHAR(500) NOT NULL COMMENT '单据摘要或标题',
-  status VARCHAR(32) NOT NULL COMMENT '单据当前业务状态',
-  account_set_code VARCHAR(64) NOT NULL COMMENT '所属账套编码',
-  applicant_id VARCHAR(128) NOT NULL COMMENT '申请人用户标识',
-  applicant_name VARCHAR(160) NOT NULL COMMENT '申请人姓名快照',
-  department VARCHAR(160) NULL COMMENT '申请部门名称快照',
-  total_amount DECIMAL(18,2) NOT NULL DEFAULT 0 COMMENT '单据汇总金额，单位为人民币元',
-  change_request TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否存在待处理的变更申请',
-  change_reason VARCHAR(1000) NULL COMMENT '变更申请原因',
-  form_data JSON NOT NULL COMMENT '动态表单业务字段 JSON',
-  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '记录创建时间',
-  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '记录最后更新时间',
-  submitted_at DATETIME(3) NULL COMMENT '最近一次提交时间',
-  deleted TINYINT(1) NOT NULL DEFAULT 0 COMMENT '软删除标记，1 表示已删除',
-  UNIQUE KEY uk_advance_doc_no (document_no),
-  KEY idx_advance_owner_status (applicant_id, status, created_at),
-  KEY idx_advance_business (business_type_id, created_at)
-) COMMENT='预付款单业务主表';
+-- 单据明细行：替代 formData 中的 expenseItems / invoiceItems 数组。
+CREATE TABLE IF NOT EXISTS feikong_document_item (
+  item_id VARCHAR(64) NOT NULL,
+  organization_id VARCHAR(64) NOT NULL DEFAULT '1',
+  document_type VARCHAR(32) NOT NULL,
+  document_id VARCHAR(64) NOT NULL,
+  item_kind VARCHAR(16) NOT NULL DEFAULT 'EXPENSE' COMMENT 'EXPENSE/INVOICE',
+  line_no INT NOT NULL,
+  fee_type VARCHAR(64) NULL,
+  item_name VARCHAR(200) NULL,
+  occurred_start_date DATE NULL,
+  occurred_end_date DATE NULL,
+  occurred_period_text VARCHAR(100) NULL,
+  invoice_no VARCHAR(64) NULL,
+  invoice_code VARCHAR(32) NULL,
+  invoice_type VARCHAR(32) NULL,
+  invoice_date DATE NULL,
+  check_code VARCHAR(64) NULL,
+  tax_rate DECIMAL(8,4) NULL,
+  tax_rate_text VARCHAR(32) NULL,
+  amount DECIMAL(18,2) NOT NULL DEFAULT 0,
+  tax_amount DECIMAL(18,2) NOT NULL DEFAULT 0,
+  net_amount DECIMAL(18,2) NOT NULL DEFAULT 0,
+  quantity DECIMAL(18,4) NULL,
+  unit VARCHAR(32) NULL,
+  unit_price DECIMAL(18,4) NULL,
+  project_name VARCHAR(200) NULL,
+  supplier_name VARCHAR(200) NULL,
+  memo VARCHAR(500) NULL,
+  ocr_status VARCHAR(16) NULL,
+  invoice_file_name VARCHAR(255) NULL,
+  attachment_id VARCHAR(64) NULL,
+  verify_status VARCHAR(16) NULL,
+  verify_message VARCHAR(500) NULL,
+  sort_order INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (item_id),
+  UNIQUE KEY uk_document_item_line (document_type, document_id, item_kind, line_no),
+  KEY idx_document_item_org (organization_id, document_type),
+  KEY idx_document_item_invoice (organization_id, invoice_no)
+) COMMENT='单据费用及发票明细行';
 
-CREATE TABLE IF NOT EXISTS feikong_loan_doc (
-  document_id VARCHAR(64) NOT NULL PRIMARY KEY COMMENT '单据唯一标识',
-  organization_id VARCHAR(64) NOT NULL DEFAULT '1' COMMENT '组织/租户隔离标识',
-  document_no VARCHAR(64) NOT NULL COMMENT '单据编号',
-  form_id VARCHAR(128) NOT NULL COMMENT '动态表单配置标识',
-  business_type_id VARCHAR(128) NOT NULL COMMENT '业务类型配置标识',
-  form_version_id BIGINT NOT NULL DEFAULT 1 COMMENT '创建单据时使用的表单版本号',
-  document_type_name VARCHAR(160) NOT NULL COMMENT '单据业务类型名称',
-  summary VARCHAR(500) NOT NULL COMMENT '单据摘要或标题',
-  status VARCHAR(32) NOT NULL COMMENT '单据当前业务状态',
-  account_set_code VARCHAR(64) NOT NULL COMMENT '所属账套编码',
-  applicant_id VARCHAR(128) NOT NULL COMMENT '申请人用户标识',
-  applicant_name VARCHAR(160) NOT NULL COMMENT '申请人姓名快照',
-  department VARCHAR(160) NULL COMMENT '申请部门名称快照',
-  total_amount DECIMAL(18,2) NOT NULL DEFAULT 0 COMMENT '单据汇总金额，单位为人民币元',
-  change_request TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否存在待处理的变更申请',
-  change_reason VARCHAR(1000) NULL COMMENT '变更申请原因',
-  form_data JSON NOT NULL COMMENT '动态表单业务字段 JSON',
-  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '记录创建时间',
-  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '记录最后更新时间',
-  submitted_at DATETIME(3) NULL COMMENT '最近一次提交时间',
-  deleted TINYINT(1) NOT NULL DEFAULT 0 COMMENT '软删除标记，1 表示已删除',
-  UNIQUE KEY uk_loan_doc_no (document_no),
-  KEY idx_loan_owner_status (applicant_id, status, created_at),
-  KEY idx_loan_business (business_type_id, created_at)
-) COMMENT='借支单业务主表';
+-- 单据付款明细行：替代 formData 中的 paymentDetails 数组。
+CREATE TABLE IF NOT EXISTS feikong_payment_detail (
+  payment_id VARCHAR(64) NOT NULL,
+  organization_id VARCHAR(64) NOT NULL DEFAULT '1',
+  document_type VARCHAR(32) NOT NULL,
+  document_id VARCHAR(64) NOT NULL,
+  line_no INT NOT NULL,
+  payee_name VARCHAR(200) NOT NULL DEFAULT '',
+  bank_name VARCHAR(160) NULL,
+  bank_account VARCHAR(64) NULL,
+  amount DECIMAL(18,2) NOT NULL DEFAULT 0,
+  invoice_required TINYINT(1) NOT NULL DEFAULT 0,
+  invoice_count INT NULL,
+  memo VARCHAR(500) NULL,
+  PRIMARY KEY (payment_id),
+  UNIQUE KEY uk_document_payment_line (document_type, document_id, line_no),
+  KEY idx_document_payment_org (organization_id, document_type)
+) COMMENT='单据付款明细行';
 
--- 统一单据查询视图 v_doc_index：汇总四类单据的公共字段，不存储独立数据
--- 输出字段：document_id 单据ID；document_no 单据编号；document_type 单据类型；organization_id 组织/租户ID；
--- form_id 表单配置ID；business_type_id 业务类型ID；form_version_id 表单版本；document_type_name 单据类型名称；
--- summary 摘要；status 状态；account_set_code 账套编码；applicant_id 申请人ID；applicant_name 申请人姓名；
--- department 部门；total_amount 汇总金额（人民币元）；change_request 是否存在变更申请；change_reason 变更原因；
--- form_data 动态表单 JSON；created_at 创建时间；updated_at 更新时间；submitted_at 最近提交时间
+-- 单据附件关联：替代 formData 中文件字段的附件对象。
+CREATE TABLE IF NOT EXISTS feikong_document_attachment (
+  organization_id VARCHAR(64) NOT NULL DEFAULT '1',
+  document_type VARCHAR(32) NOT NULL,
+  document_id VARCHAR(64) NOT NULL,
+  field_code VARCHAR(128) NOT NULL COMMENT '原表单字段 key',
+  attachment_id VARCHAR(64) NOT NULL,
+  original_name VARCHAR(255) NULL,
+  sort_order INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (document_type, document_id, field_code, attachment_id),
+  KEY idx_document_attachment_org (organization_id, document_type)
+) COMMENT='单据附件关联';
+
+-- 未映射字段的强类型兜底表：保证旧表单字段可以完整回显，不退回 JSON 主存储。
+CREATE TABLE IF NOT EXISTS feikong_document_attribute (
+  organization_id VARCHAR(64) NOT NULL DEFAULT '1',
+  document_type VARCHAR(32) NOT NULL,
+  document_id VARCHAR(64) NOT NULL,
+  field_key VARCHAR(128) NOT NULL,
+  value_type VARCHAR(16) NOT NULL COMMENT 'TEXT/NUMBER/BOOLEAN/JSON',
+  value_text VARCHAR(4000) NULL,
+  sort_order INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (document_type, document_id, field_key),
+  KEY idx_document_attribute_org (organization_id, document_type)
+) COMMENT='单据未映射字段兜底存储';
+
+-- 统一单据查询视图 v_doc_index：四类单据合并后的兼容读模型，不存储独立数据。
 CREATE OR REPLACE VIEW v_doc_index AS
-  SELECT document_id, document_no, 'REIMBURSEMENT' AS document_type, organization_id, form_id, business_type_id,
+  SELECT document_id, document_no, document_type, organization_id, form_id, business_type_id,
          form_version_id, document_type_name, summary, status, account_set_code, applicant_id,
-         applicant_name, department, total_amount, change_request, change_reason, form_data,
+         applicant_name, department, total_amount, change_request, change_reason,
          created_at, updated_at, submitted_at
-    FROM feikong_reimbursement_doc WHERE deleted = 0
-  UNION ALL
-  SELECT document_id, document_no, 'PREAPPROVAL', organization_id, form_id, business_type_id,
-         form_version_id, document_type_name, summary, status, account_set_code, applicant_id,
-         applicant_name, department, total_amount, change_request, change_reason, form_data,
-         created_at, updated_at, submitted_at
-    FROM feikong_preapproval_doc WHERE deleted = 0
-  UNION ALL
-  SELECT document_id, document_no, 'ADVANCE', organization_id, form_id, business_type_id,
-         form_version_id, document_type_name, summary, status, account_set_code, applicant_id,
-         applicant_name, department, total_amount, change_request, change_reason, form_data,
-         created_at, updated_at, submitted_at
-    FROM feikong_advance_doc WHERE deleted = 0
-  UNION ALL
-  SELECT document_id, document_no, 'LOAN', organization_id, form_id, business_type_id,
-         form_version_id, document_type_name, summary, status, account_set_code, applicant_id,
-         applicant_name, department, total_amount, change_request, change_reason, form_data,
-         created_at, updated_at, submitted_at
-    FROM feikong_loan_doc WHERE deleted = 0;
+    FROM feikong_document WHERE deleted = 0;
 
 CREATE TABLE IF NOT EXISTS feikong_approval_instance (
   instance_id VARCHAR(64) NOT NULL PRIMARY KEY COMMENT '审批实例唯一标识',
@@ -400,27 +475,95 @@ CREATE TABLE IF NOT EXISTS feikong_approval_instance (
   document_id VARCHAR(64) NOT NULL COMMENT '关联单据唯一标识',
   flow_key VARCHAR(128) NOT NULL COMMENT '审批流程配置标识',
   flow_version_id BIGINT NULL COMMENT '启动时使用的流程版本号',
-  flow_snapshot JSON NOT NULL COMMENT '启动时的流程和节点快照 JSON',
   current_step INT NOT NULL DEFAULT 0 COMMENT '当前流程节点序号，从 0 开始',
   status VARCHAR(32) NOT NULL COMMENT '审批实例状态',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '审批实例启动时间',
   completed_at DATETIME(3) NULL COMMENT '审批实例结束时间',
   UNIQUE KEY uk_approval_doc (document_type, document_id),
   KEY idx_approval_instance_status (status, created_at)
-) COMMENT='单据审批实例及启动时的流程快照';
+) COMMENT='单据审批实例';
+
+-- 审批实例步骤快照：按实例保存本次实际执行的节点、角色和条件。
+CREATE TABLE IF NOT EXISTS feikong_approval_instance_step (
+  step_id VARCHAR(64) NOT NULL COMMENT '实例步骤唯一标识',
+  instance_id VARCHAR(64) NOT NULL COMMENT '所属审批实例标识',
+  step_index INT NOT NULL COMMENT '步骤序号，从 0 开始',
+  node_key VARCHAR(128) NOT NULL COMMENT '配置中的节点标识',
+  node_name VARCHAR(160) NOT NULL COMMENT '节点名称快照',
+  node_type VARCHAR(16) NOT NULL COMMENT 'APPROVER/SIGN/CONDITION',
+  sign_rule VARCHAR(8) NULL COMMENT '会签规则 ALL/ANY',
+  condition_logic VARCHAR(8) NULL COMMENT '条件关系 AND/OR',
+  condition_matched TINYINT(1) NULL COMMENT '条件节点是否命中',
+  selected_role_key VARCHAR(128) NULL COMMENT '条件节点选中的角色标识',
+  selected_role_name VARCHAR(160) NULL COMMENT '条件节点选中的角色名称快照',
+  PRIMARY KEY (step_id),
+  UNIQUE KEY uk_instance_step_index (instance_id, step_index),
+  CONSTRAINT fk_approval_step_instance FOREIGN KEY (instance_id)
+    REFERENCES feikong_approval_instance (instance_id) ON DELETE CASCADE
+) COMMENT='审批实例步骤快照';
+
+CREATE TABLE IF NOT EXISTS feikong_approval_instance_step_role (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  step_id VARCHAR(64) NOT NULL,
+  role_key VARCHAR(128) NOT NULL COMMENT '角色标识',
+  role_name_snapshot VARCHAR(160) NOT NULL COMMENT '角色名称快照',
+  role_kind VARCHAR(16) NOT NULL COMMENT 'APPROVER/SIGN/YES/NO',
+  sort_order INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  KEY idx_instance_step_role (step_id, sort_order),
+  CONSTRAINT fk_instance_step_role_step FOREIGN KEY (step_id)
+    REFERENCES feikong_approval_instance_step (step_id) ON DELETE CASCADE
+) COMMENT='审批实例步骤角色快照';
+
+CREATE TABLE IF NOT EXISTS feikong_approval_instance_condition (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  step_id VARCHAR(64) NOT NULL,
+  field_code VARCHAR(64) NOT NULL COMMENT '条件字段标识或原始字段名',
+  field_label_snapshot VARCHAR(160) NOT NULL COMMENT '条件字段显示名',
+  operator_code VARCHAR(16) NOT NULL COMMENT 'GT/GTE/LT/LTE/EQ/NE/CONTAINS',
+  compare_value VARCHAR(500) NOT NULL COMMENT '条件比较值',
+  actual_value VARCHAR(500) NULL COMMENT '单据实际值快照',
+  matched TINYINT(1) NOT NULL DEFAULT 0 COMMENT '单个条件是否命中',
+  sort_order INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  KEY idx_instance_step_condition (step_id, sort_order),
+  CONSTRAINT fk_instance_condition_step FOREIGN KEY (step_id)
+    REFERENCES feikong_approval_instance_step (step_id) ON DELETE CASCADE
+) COMMENT='审批实例条件判断快照';
 
 CREATE TABLE IF NOT EXISTS feikong_document_change (
   change_id VARCHAR(64) NOT NULL PRIMARY KEY COMMENT '变更申请唯一标识',
   document_type VARCHAR(32) NOT NULL COMMENT '单据类型编码',
   document_id VARCHAR(64) NOT NULL COMMENT '关联单据唯一标识',
-  proposed_json JSON NOT NULL COMMENT '申请变更后的单据内容 JSON',
+  form_id VARCHAR(128) NULL COMMENT '变更使用的表单配置标识',
+  business_type_id VARCHAR(128) NULL COMMENT '变更使用的业务类型配置标识',
+  form_version_id BIGINT NULL COMMENT '变更使用的表单版本号',
+  summary VARCHAR(500) NULL COMMENT '变更后的单据摘要',
+  account_set_code VARCHAR(64) NULL COMMENT '变更后的账套编码',
+  document_type_name VARCHAR(160) NULL COMMENT '变更后的单据业务类型名称',
+  department VARCHAR(160) NULL COMMENT '变更后的申请部门',
+  total_amount DECIMAL(18,2) NULL COMMENT '变更后的单据汇总金额',
   change_reason VARCHAR(1000) NOT NULL COMMENT '变更申请原因',
   status VARCHAR(32) NOT NULL DEFAULT 'PENDING' COMMENT '变更审批状态',
   requested_by VARCHAR(128) NOT NULL COMMENT '变更申请人用户标识',
   requested_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '变更申请提交时间',
   resolved_at DATETIME(3) NULL COMMENT '变更申请处理完成时间',
   KEY idx_doc_change (document_type, document_id, status)
-) COMMENT='事前审批单变更申请及待审批内容';
+) COMMENT='事前审批单变更申请头';
+
+-- 变更字段明细：按字段保存变更后的值。
+CREATE TABLE IF NOT EXISTS feikong_document_change_field (
+  change_field_id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  change_id VARCHAR(64) NOT NULL COMMENT '所属变更申请',
+  field_key VARCHAR(128) NOT NULL COMMENT '表单字段名',
+  value_type VARCHAR(16) NOT NULL DEFAULT 'TEXT' COMMENT 'TEXT/NUMBER/BOOLEAN/JSON',
+  value_text TEXT NULL COMMENT '字段值文本；数字/布尔按类型解析',
+  sort_order INT NOT NULL DEFAULT 0 COMMENT '字段顺序',
+  UNIQUE KEY uk_change_field (change_id, field_key),
+  KEY idx_change_field_order (change_id, sort_order),
+  CONSTRAINT fk_change_field_change FOREIGN KEY (change_id)
+    REFERENCES feikong_document_change (change_id) ON DELETE CASCADE
+) COMMENT='事前审批变更字段明细';
 
 CREATE TABLE IF NOT EXISTS feikong_approval_task (
   task_id VARCHAR(64) NOT NULL PRIMARY KEY COMMENT '审批任务唯一标识',
@@ -472,21 +615,6 @@ CREATE TABLE IF NOT EXISTS feikong_approval_cc (
   KEY idx_cc_user (user_id, created_at)
 ) COMMENT='抄送给用户的审批单据记录';
 
-CREATE TABLE IF NOT EXISTS feikong_resource (
-  resource_type VARCHAR(64) NOT NULL COMMENT '资源类别，如 account-set、staff、role、supplier、managed-project 或 lease',
-  resource_id VARCHAR(128) NOT NULL COMMENT '资源唯一标识',
-  organization_id VARCHAR(64) NOT NULL DEFAULT '1' COMMENT '组织/租户隔离标识',
-  parent_id VARCHAR(128) NULL COMMENT '父资源标识，用于层级资源关系',
-  sort_order INT NOT NULL DEFAULT 0 COMMENT '同级资源的显示排序值',
-  payload_json JSON NOT NULL COMMENT '资源业务字段 JSON',
-  created_by VARCHAR(128) NOT NULL COMMENT '资源创建人用户标识',
-  updated_by VARCHAR(128) NOT NULL COMMENT '资源最后修改人用户标识',
-  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '资源创建时间',
-  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '资源最后更新时间',
-  PRIMARY KEY (resource_type, resource_id, organization_id),
-  KEY idx_resource_parent (resource_type, parent_id, sort_order)
-) COMMENT='组织、账套、部门、人员、角色、供应商、项目和租赁等配置资源';
-
 CREATE TABLE IF NOT EXISTS feikong_attachment (
   attachment_id VARCHAR(64) NOT NULL PRIMARY KEY COMMENT '附件唯一标识',
   organization_id VARCHAR(64) NOT NULL DEFAULT '1' COMMENT '组织/租户隔离标识',
@@ -505,11 +633,12 @@ CREATE TABLE IF NOT EXISTS feikong_invoice_claim (
   invoice_no VARCHAR(128) NOT NULL COMMENT '发票号码',
   document_type VARCHAR(32) NOT NULL COMMENT '占用发票的单据类型编码',
   document_id VARCHAR(64) NOT NULL COMMENT '占用发票的单据标识',
-  invoice_json JSON NOT NULL COMMENT '发票明细 JSON 快照',
+  invoice_detail_id VARCHAR(64) NULL COMMENT '关联 feikong_invoice_detail.invoice_detail_id',
   claim_status VARCHAR(32) NOT NULL DEFAULT 'CLAIMED' COMMENT '发票占用状态',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '发票占用记录创建时间',
   UNIQUE KEY uk_invoice_claim (organization_id, invoice_no),
-  KEY idx_invoice_document (document_type, document_id)
+  KEY idx_invoice_document (document_type, document_id),
+  KEY idx_invoice_claim_detail (invoice_detail_id)
 ) COMMENT='单据已占用的发票号码及防重复报销记录';
 
 -- 发票详细信息表：保存发票与申请单的关联及查验结果。
@@ -582,35 +711,6 @@ CREATE TABLE IF NOT EXISTS feikong_outbox_event (
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '事件记录创建时间',
   KEY idx_outbox_delivery (delivery_status, next_retry_at)
 ) COMMENT='待异步投递的集成事件及重试状态';
-
--- 兼容已存在的三列版 feikong_ledger_subject；最终字段顺序与 Excel 第一张表一致。
-SET @ledger_attribute_column_missing = NOT EXISTS (
-  SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
-  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'feikong_ledger_subject'
-    AND COLUMN_NAME = 'subject_attribute_name'
-);
-SET @ledger_attribute_column_ddl = IF(
-  @ledger_attribute_column_missing,
-  CONCAT('ALTER TABLE feikong_ledger_subject ADD COLUMN subject_attribute_name VARCHAR(255) NOT NULL DEFAULT ', QUOTE(''), ' COMMENT ''标准科目属性名称'' AFTER balance_direction'),
-  'SELECT 1'
-);
-PREPARE ledger_attribute_column_stmt FROM @ledger_attribute_column_ddl;
-EXECUTE ledger_attribute_column_stmt;
-DEALLOCATE PREPARE ledger_attribute_column_stmt;
-
-SET @ledger_aux_column_missing = NOT EXISTS (
-  SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
-  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'feikong_ledger_subject'
-    AND COLUMN_NAME = 'available_auxiliary_accounting'
-);
-SET @ledger_aux_column_ddl = IF(
-  @ledger_aux_column_missing,
-  CONCAT('ALTER TABLE feikong_ledger_subject ADD COLUMN available_auxiliary_accounting VARCHAR(255) NOT NULL DEFAULT ', QUOTE(''), ' COMMENT ''可用辅助核算'' AFTER subject_attribute_name'),
-  'SELECT 1'
-);
-PREPARE ledger_aux_column_stmt FROM @ledger_aux_column_ddl;
-EXECUTE ledger_aux_column_stmt;
-DEALLOCATE PREPARE ledger_aux_column_stmt;
 
 -- 基础资料与组织表。原分散脚本中的 DROP TABLE 已移除，避免建表时误删数据。
 -- 基础资料建表脚本：账套与部门、员工、角色与角色成员、项目管理、供应商
@@ -751,3 +851,106 @@ CREATE TABLE IF NOT EXISTS feikong_resource_supplier (
   KEY idx_supplier_code (organization_id, supplier_code),
   KEY idx_supplier_name (organization_id, supplier_name)
 ) COMMENT='供应商管理基本信息';
+
+-- 租赁管理：主表 + 预付款、历史合同、附件三张明细表，替代原 feikong_resource 的 lease JSON。
+CREATE TABLE IF NOT EXISTS feikong_resource_lease (
+  lease_id VARCHAR(128) NOT NULL COMMENT '租赁唯一标识',
+  organization_id VARCHAR(64) NOT NULL DEFAULT '1' COMMENT '组织/租户隔离标识',
+  store_name VARCHAR(255) NOT NULL DEFAULT '' COMMENT '所属门店',
+  lessor VARCHAR(255) NOT NULL DEFAULT '' COMMENT '出租方',
+  address VARCHAR(255) NOT NULL DEFAULT '' COMMENT '租赁地址',
+  contract_no VARCHAR(64) NOT NULL DEFAULT '' COMMENT '合同编号',
+  start_date DATE NULL COMMENT '租赁开始日期',
+  end_date DATE NULL COMMENT '租赁结束日期',
+  monthly_rent DECIMAL(18,2) NOT NULL DEFAULT 0 COMMENT '月租金',
+  property_fee DECIMAL(18,2) NOT NULL DEFAULT 0 COMMENT '月物业费',
+  area DECIMAL(18,4) NULL COMMENT '面积（平方米）',
+  deposit DECIMAL(18,2) NOT NULL DEFAULT 0 COMMENT '押金',
+  unit_rent DECIMAL(18,4) NULL COMMENT '每平方价格',
+  rent_increase VARCHAR(64) NOT NULL DEFAULT '' COMMENT '租金增长率',
+  payment_method VARCHAR(32) NOT NULL DEFAULT '' COMMENT '付款方式',
+  meter_power VARCHAR(64) NOT NULL DEFAULT '' COMMENT '电表功率',
+  rent_nature VARCHAR(32) NOT NULL DEFAULT '' COMMENT '租赁性质',
+  rent_invoice VARCHAR(32) NOT NULL DEFAULT '' COMMENT '租金有无发票',
+  invoice_method VARCHAR(64) NOT NULL DEFAULT '' COMMENT '开票方式',
+  tax_rate VARCHAR(32) NOT NULL DEFAULT '' COMMENT '税率',
+  invoice_unit VARCHAR(255) NOT NULL DEFAULT '' COMMENT '开票单位',
+  expected_invoice_count INT NOT NULL DEFAULT 0 COMMENT '应开发票张数',
+  invoice_return_status VARCHAR(32) NOT NULL DEFAULT '否' COMMENT '是否回票',
+  invoice_period VARCHAR(64) NOT NULL DEFAULT '' COMMENT '发票所属月份',
+  invoice_issuer VARCHAR(255) NOT NULL DEFAULT '' COMMENT '开票方',
+  preapproval_no VARCHAR(64) NOT NULL DEFAULT '' COMMENT '关联事前审批单号',
+  registration_no VARCHAR(64) NOT NULL DEFAULT '' COMMENT '关联立项编号',
+  preapproval_summary VARCHAR(255) NOT NULL DEFAULT '' COMMENT '关联立项摘要',
+  account_set_code VARCHAR(64) NOT NULL DEFAULT '' COMMENT '账套编码',
+  prepayment_document_no VARCHAR(64) NOT NULL DEFAULT '' COMMENT '关联预付款单号',
+  paid_amount DECIMAL(18,2) NOT NULL DEFAULT 0 COMMENT '已付款金额',
+  contract_status VARCHAR(32) NOT NULL DEFAULT '' COMMENT '合同状态',
+  department VARCHAR(160) NOT NULL DEFAULT '' COMMENT '责任部门',
+  negotiator VARCHAR(128) NOT NULL DEFAULT '' COMMENT '谈判人/经办人',
+  department_manager VARCHAR(128) NOT NULL DEFAULT '' COMMENT '部门经理',
+  sign_date DATE NULL COMMENT '合同签订日期',
+  remark VARCHAR(1000) NOT NULL DEFAULT '' COMMENT '备注',
+  settlement_document_no VARCHAR(64) NOT NULL DEFAULT '' COMMENT '关联结算报销单号',
+  sort_order INT NOT NULL DEFAULT 0 COMMENT '显示顺序',
+  created_by VARCHAR(128) NOT NULL COMMENT '创建人用户标识',
+  updated_by VARCHAR(128) NOT NULL COMMENT '最后修改人用户标识',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '最后更新时间',
+  PRIMARY KEY (lease_id, organization_id),
+  KEY idx_lease_store (organization_id, store_name),
+  KEY idx_lease_contract (organization_id, contract_no),
+  KEY idx_lease_end_date (organization_id, end_date)
+) COMMENT='租赁管理基本信息';
+
+CREATE TABLE IF NOT EXISTS feikong_resource_lease_prepayment (
+  prepayment_id VARCHAR(128) NOT NULL COMMENT '预付款记录唯一标识',
+  organization_id VARCHAR(64) NOT NULL DEFAULT '1' COMMENT '组织/租户隔离标识',
+  lease_id VARCHAR(128) NOT NULL COMMENT '所属租赁标识',
+  line_no INT NOT NULL DEFAULT 0 COMMENT '显示顺序',
+  document_no VARCHAR(64) NOT NULL DEFAULT '' COMMENT '预付款单号',
+  summary VARCHAR(255) NOT NULL DEFAULT '' COMMENT '预付款摘要',
+  amount DECIMAL(18,2) NOT NULL DEFAULT 0 COMMENT '预付款金额',
+  payment_date DATE NULL COMMENT '付款日期',
+  invoice_method VARCHAR(64) NOT NULL DEFAULT '' COMMENT '票种',
+  tax_rate VARCHAR(32) NOT NULL DEFAULT '' COMMENT '税率',
+  payee_name VARCHAR(255) NOT NULL DEFAULT '' COMMENT '收款人',
+  bank_account VARCHAR(64) NOT NULL DEFAULT '' COMMENT '收款账号',
+  status VARCHAR(32) NOT NULL DEFAULT '' COMMENT '核销状态',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '最后更新时间',
+  PRIMARY KEY (prepayment_id, organization_id),
+  KEY idx_lease_prepayment_lease (organization_id, lease_id, line_no)
+) COMMENT='租赁关联预付款明细';
+
+CREATE TABLE IF NOT EXISTS feikong_resource_lease_history (
+  history_id VARCHAR(128) NOT NULL COMMENT '历史合同唯一标识',
+  organization_id VARCHAR(64) NOT NULL DEFAULT '1' COMMENT '组织/租户隔离标识',
+  lease_id VARCHAR(128) NOT NULL COMMENT '所属租赁标识',
+  line_no INT NOT NULL DEFAULT 0 COMMENT '显示顺序',
+  contract_no VARCHAR(64) NOT NULL DEFAULT '' COMMENT '历史合同编号',
+  start_date DATE NULL COMMENT '历史合同开始日期',
+  end_date DATE NULL COMMENT '历史合同结束日期',
+  area DECIMAL(18,4) NULL COMMENT '面积（平方米）',
+  monthly_rent DECIMAL(18,2) NOT NULL DEFAULT 0 COMMENT '月租金',
+  deposit DECIMAL(18,2) NOT NULL DEFAULT 0 COMMENT '押金',
+  unit_rent DECIMAL(18,4) NULL COMMENT '每平方价格',
+  property_fee DECIMAL(18,2) NOT NULL DEFAULT 0 COMMENT '月物业费',
+  payment_method VARCHAR(32) NOT NULL DEFAULT '' COMMENT '付款方式',
+  status VARCHAR(32) NOT NULL DEFAULT '' COMMENT '合同状态',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '最后更新时间',
+  PRIMARY KEY (history_id, organization_id),
+  KEY idx_lease_history_lease (organization_id, lease_id, line_no)
+) COMMENT='租赁历史合同明细';
+
+CREATE TABLE IF NOT EXISTS feikong_resource_lease_file (
+  file_id VARCHAR(128) NOT NULL COMMENT '租赁附件唯一标识',
+  organization_id VARCHAR(64) NOT NULL DEFAULT '1' COMMENT '组织/租户隔离标识',
+  lease_id VARCHAR(128) NOT NULL COMMENT '所属租赁标识',
+  line_no INT NOT NULL DEFAULT 0 COMMENT '显示顺序',
+  file_name VARCHAR(255) NOT NULL DEFAULT '' COMMENT '附件名称',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  PRIMARY KEY (file_id, organization_id),
+  KEY idx_lease_file_lease (organization_id, lease_id, line_no)
+) COMMENT='租赁合同附件名称';

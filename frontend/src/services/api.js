@@ -42,7 +42,16 @@ export const api = {
     Object.keys(params).forEach((key) => params[key] !== undefined && params[key] !== null && params[key] !== '' && query.set(key, params[key]));
     return request('/documents?' + query.toString());
   },
-  listProjectLedger: (params = {}) => request('/project-ledger?' + new URLSearchParams(params).toString()),
+  getDocumentBusinessTypes: (params = {}) => {
+    const query = new URLSearchParams();
+    Object.keys(params).forEach((key) => params[key] !== undefined && params[key] !== null && params[key] !== '' && query.set(key, params[key]));
+    return request('/documents/business-types?' + query.toString());
+  },
+  listProjectLedger: (params = {}) => {
+    const query = new URLSearchParams();
+    Object.keys(params).forEach((key) => params[key] !== undefined && params[key] !== null && params[key] !== '' && query.set(key, params[key]));
+    return request('/project-ledger?' + query.toString());
+  },
   listLeases: (params = {}) => request('/leases?' + new URLSearchParams(params).toString()),
   getLease: (id) => request('/leases/' + encodeURIComponent(id)),
   createLeaseRenewal: (id, payload) => request('/leases/' + encodeURIComponent(id) + '/renewals', {
@@ -59,6 +68,7 @@ export const api = {
     method: 'POST', body: JSON.stringify({ action: 'push', allowWithoutWireFee }),
   }),
   getConfigCatalog: () => request('/config/catalog/tree'),
+  getBusinessFields: () => request('/config/business-fields'),
   getLedgerSubjects: () => request('/config/ledger-subjects'),
   getPublishedConfigCatalog: () => request('/config/catalog/tree/active'),
   listConfigTemplates: () => request('/config/templates'),

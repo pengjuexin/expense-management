@@ -1,0 +1,134 @@
+{
+  "properties": [
+    {
+      "name": "app.api-prefix",
+      "type": "java.lang.String",
+      "description": "业务接口统一前缀。"
+    },
+    {
+      "name": "app.storage.local-directory",
+      "type": "java.lang.String",
+      "description": "附件本地存储目录。"
+    },
+    {
+      "name": "app.storage.max-file-size",
+      "type": "java.lang.Long",
+      "description": "单个附件允许的最大字节数。"
+    },
+    {
+      "name": "app.auth.allow-development-headers",
+      "type": "java.lang.Boolean",
+      "description": "是否允许 X-User-Id / X-Org-Id 开发身份头。"
+    },
+    {
+      "name": "app.auth.default-organization-id",
+      "type": "java.lang.String",
+      "description": "未提供组织标识时使用的默认组织。"
+    },
+    {
+      "name": "app.invoice.verify.mock",
+      "type": "java.lang.Boolean",
+      "description": "是否使用本地模拟发票查验。"
+    },
+    {
+      "name": "app.invoice.verify.base-url",
+      "type": "java.lang.String",
+      "description": "爱信诺开放平台基础地址。"
+    },
+    {
+      "name": "app.invoice.verify.gateway-url",
+      "type": "java.lang.String",
+      "description": "开放平台统一网关地址；为空时按 base-url 拼接。"
+    },
+    {
+      "name": "app.invoice.verify.token-url",
+      "type": "java.lang.String",
+      "description": "访问令牌接口地址；为空时按 base-url 拼接。"
+    },
+    {
+      "name": "app.invoice.verify.user-name",
+      "type": "java.lang.String",
+      "description": "开放平台登录用户名。"
+    },
+    {
+      "name": "app.invoice.verify.taxpayer-id",
+      "type": "java.lang.String",
+      "description": "纳税人识别号。"
+    },
+    {
+      "name": "app.invoice.verify.terminal-id",
+      "type": "java.lang.String",
+      "description": "终端标识。"
+    },
+    {
+      "name": "app.invoice.verify.authorization-code",
+      "type": "java.lang.String",
+      "description": "开放平台授权码。"
+    },
+    {
+      "name": "app.invoice.verify.registration-code",
+      "type": "java.lang.String",
+      "description": "开放平台注册码，用于签名。"
+    },
+    {
+      "name": "app.invoice.verify.sign-type",
+      "type": "java.lang.String",
+      "description": "签名算法，默认 HMacSHA256。"
+    },
+    {
+      "name": "app.invoice.verify.call-type",
+      "type": "java.lang.String",
+      "description": "开放平台调用类型。"
+    },
+    {
+      "name": "app.invoice.verify.encrypt-code",
+      "type": "java.lang.Integer",
+      "description": "报文加密类型：2 CA 标准、3 CA 通用、5 SM2。"
+    },
+    {
+      "name": "app.invoice.verify.zip-code",
+      "type": "java.lang.Integer",
+      "description": "报文压缩标识：0 不压缩，2 GZip。"
+    },
+    {
+      "name": "app.invoice.verify.sm2-public-key",
+      "type": "java.lang.String",
+      "description": "SM2 加密公钥。"
+    },
+    {
+      "name": "app.invoice.verify.sm2-private-key",
+      "type": "java.lang.String",
+      "description": "SM2 解密私钥。"
+    },
+    {
+      "name": "app.invoice.verify.ca-server-cert-path",
+      "type": "java.lang.String",
+      "description": "CA 服务端公钥证书路径。"
+    },
+    {
+      "name": "app.invoice.verify.ca-client-pfx-path",
+      "type": "java.lang.String",
+      "description": "CA 客户端私钥证书路径。"
+    },
+    {
+      "name": "app.invoice.verify.ca-client-pfx-password",
+      "type": "java.lang.String",
+      "description": "CA 客户端私钥证书密码。"
+    },
+    {
+      "name": "app.invoice.verify.ca-dll-path",
+      "type": "java.lang.String",
+      "description": "CA 标准加密动态库路径。"
+    },
+    {
+      "name": "app.invoice.verify.poll-interval-ms",
+      "type": "java.lang.Long",
+      "description": "批量查验结果轮询间隔，单位毫秒。"
+    },
+    {
+      "name": "app.invoice.verify.poll-timeout-ms",
+      "type": "java.lang.Long",
+      "description": "批量查验结果最长轮询时间，单位毫秒。"
+    }
+  ]
+}

@@ -7,14 +7,18 @@ import com.crown.expense.dao.approval.ApprovalMapper;
 import com.crown.expense.common.ApiException;
 import com.crown.expense.common.PageResult;
 import com.crown.expense.common.Jsons;
+import com.crown.expense.pojo.approval.ApprovalStep;
 import com.crown.expense.security.Actor;
 import com.crown.expense.service.approval.ApprovalService;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.springframework.stereotype.Service;
 
 import java.time.format.DateTimeFormatter;
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -30,8 +34,117 @@ public class ApprovalServiceImpl implements ApprovalService {
 
     @Override
     public void createInstance(String instanceId, String organizationId, String type, String documentId,
-                               String flowKey, long flowVersionId, String snapshot) {
-        mapper.insertInstance(instanceId, organizationId, type, documentId, flowKey, flowVersionId, snapshot);
+                               String flowKey, long flowVersionId) {
+        mapper.insertInstance(instanceId, organizationId, type, documentId, flowKey, flowVersionId);
+    }
+
+    /** 用关系化步骤替换实例当前步骤快照。 */
+    @Override
+    public void replaceSteps(String instanceId, List<ApprovalStep> steps) {
+        mapper.deleteStepsByInstance(instanceId);
+        for (ApprovalStep step : steps) {
+            mapper.insertStep(step.getStepId(), instanceId, step.getStepIndex(), step.getNodeKey(), step.getNodeName(),
+                    step.getNodeType(), step.getSignRule(), step.getConditionLogic(), step.getConditionMatched(),
+                    step.getSelectedRoleKey(), step.getSelectedRoleName());
+            for (ApprovalStep.Role role : step.getRoles()) {
+                mapper.insertStepRole(step.getStepId(), role.getRoleKey(), role.getRoleName(), role.getRoleKind(), role.getSortOrder());
+            }
+            for (ApprovalStep.Condition condition : step.getConditions()) {
+                mapper.insertStepCondition(step.getStepId(), condition.getFieldCode(), condition.getFieldLabel(),
+                        condition.getOperatorCode(), condition.getCompareValue(), condition.getActualValue(),
+                        condition.isMatched(), condition.getSortOrder());
+            }
+        }
+    }
+
+    /** 清理单据上一轮审批实例的步骤快照。 */
+    @Override
+    public void deleteStepsByDocument(String type, String documentId) {
+        mapper.deleteStepsByDocument(type, documentId);
+    }
+
+    /** 查询实例当前步骤快照。 */
+    @Override
+    public List<ApprovalStep> steps(String instanceId) {
+        List<Map<String, Object>> stepRows = mapper.selectStepsByInstance(instanceId);
+        return assembleSteps(stepRows);
+    }
+
+    /** 批量查询多个实例的步骤快照。 */
+    @Override
+    public Map<String, List<ApprovalStep>> stepsByInstanceIds(List<String> instanceIds) {
+        if (instanceIds == null || instanceIds.isEmpty()) return Map.of();
+        List<Map<String, Object>> stepRows = mapper.selectStepsByInstanceIds(instanceIds);
+        if (stepRows.isEmpty()) return Map.of();
+        List<String> stepIds = stepRows.stream().map(row -> string(row, "stepId", "step_id")).toList();
+        Map<String, ApprovalStep> byStepId = assembleStepMap(stepRows, mapper.selectStepRolesByStepIds(stepIds),
+                mapper.selectStepConditionsByStepIds(stepIds));
+        Map<String, List<ApprovalStep>> result = new LinkedHashMap<>();
+        for (Map<String, Object> row : stepRows) {
+            String instanceId = string(row, "instanceId", "instance_id");
+            ApprovalStep step = byStepId.get(string(row, "stepId", "step_id"));
+            if (step != null) result.computeIfAbsent(instanceId, ignored -> new ArrayList<>()).add(step);
+        }
+        return result;
+    }
+
+    /** 查询单实例步骤并组装角色和条件。 */
+    private List<ApprovalStep> assembleSteps(List<Map<String, Object>> stepRows) {
+        if (stepRows.isEmpty()) return List.of();
+        List<String> stepIds = stepRows.stream().map(row -> string(row, "stepId", "step_id")).toList();
+        Map<String, ApprovalStep> byStepId = assembleStepMap(stepRows, mapper.selectStepRolesByStepIds(stepIds),
+                mapper.selectStepConditionsByStepIds(stepIds));
+        List<ApprovalStep> result = new ArrayList<>();
+        for (Map<String, Object> row : stepRows) {
+            ApprovalStep step = byStepId.get(string(row, "stepId", "step_id"));
+            if (step != null) result.add(step);
+        }
+        return result;
+    }
+
+    private Map<String, ApprovalStep> assembleStepMap(List<Map<String, Object>> stepRows,
+                                                      List<Map<String, Object>> roleRows,
+                                                      List<Map<String, Object>> conditionRows) {
+        Map<String, ApprovalStep> byStepId = new LinkedHashMap<>();
+        for (Map<String, Object> row : stepRows) {
+            ApprovalStep step = new ApprovalStep();
+            step.setStepId(string(row, "stepId", "step_id"));
+            step.setStepIndex(number(row, "stepIndex", "step_index").intValue());
+            step.setNodeKey(string(row, "nodeKey", "node_key"));
+            step.setNodeName(string(row, "nodeName", "node_name"));
+            step.setNodeType(string(row, "nodeType", "node_type"));
+            step.setSignRule(string(row, "signRule", "sign_rule"));
+            step.setConditionLogic(string(row, "conditionLogic", "condition_logic"));
+            Object matched = value(row, "conditionMatched", "condition_matched");
+            step.setConditionMatched(matched == null ? null : booleanValue(matched));
+            step.setSelectedRoleKey(string(row, "selectedRoleKey", "selected_role_key"));
+            step.setSelectedRoleName(string(row, "selectedRoleName", "selected_role_name"));
+            byStepId.put(step.getStepId(), step);
+        }
+        for (Map<String, Object> row : roleRows) {
+            ApprovalStep step = byStepId.get(string(row, "stepId", "step_id"));
+            if (step == null) continue;
+            ApprovalStep.Role role = new ApprovalStep.Role();
+            role.setRoleKey(string(row, "roleKey", "role_key"));
+            role.setRoleName(string(row, "roleName", "role_name_snapshot"));
+            role.setRoleKind(string(row, "roleKind", "role_kind"));
+            role.setSortOrder(number(row, "sortOrder", "sort_order").intValue());
+            step.getRoles().add(role);
+        }
+        for (Map<String, Object> row : conditionRows) {
+            ApprovalStep step = byStepId.get(string(row, "stepId", "step_id"));
+            if (step == null) continue;
+            ApprovalStep.Condition condition = new ApprovalStep.Condition();
+            condition.setFieldCode(string(row, "fieldCode", "field_code"));
+            condition.setFieldLabel(string(row, "fieldLabel", "field_label_snapshot"));
+            condition.setOperatorCode(string(row, "operatorCode", "operator_code"));
+            condition.setCompareValue(string(row, "compareValue", "compare_value"));
+            condition.setActualValue(string(row, "actualValue", "actual_value"));
+            condition.setMatched(booleanValue(value(row, "matched", "matched")));
+            condition.setSortOrder(number(row, "sortOrder", "sort_order").intValue());
+            step.getConditions().add(condition);
+        }
+        return byStepId;
     }
 
     /** 执行业务处理；关键参数：organizationId、type、documentId。 */
@@ -103,11 +216,25 @@ public class ApprovalServiceImpl implements ApprovalService {
     @Override
     public List<JsonNode> list(String tab, Actor actor) {
         return switch (tab) {
-            case "todo" -> mapper.todoRows(actor.id(), actor.organizationId()).stream().map(this::taskRow).toList();
-            case "done" -> mapper.doneRows(actor.id(), actor.organizationId()).stream().map(this::taskRow).toList();
+            case "todo" -> taskRows(mapper.todoRows(actor.id(), actor.organizationId()));
+            case "done" -> taskRows(mapper.doneRows(actor.id(), actor.organizationId()));
             case "history" -> approvalHistory(actor);
             default -> throw ApiException.badRequest("未知审批列表类型");
         };
+    }
+
+    /** 批量补齐任务的实例步骤快照，避免逐条查询。 */
+    private List<JsonNode> taskRows(List<Map<String, Object>> rows) {
+        if (rows.isEmpty()) return List.of();
+        List<String> instanceIds = rows.stream()
+                .map(row -> string(row, "instanceId", "instance_id"))
+                .filter(id -> id != null && !id.isBlank())
+                .distinct()
+                .toList();
+        Map<String, List<ApprovalStep>> steps = stepsByInstanceIds(instanceIds);
+        return rows.stream()
+                .map(row -> taskRow(row, steps.get(string(row, "instanceId", "instance_id"))))
+                .toList();
     }
 
     /** 查询指定审批页；支持待办和已办列表。 */
@@ -131,12 +258,12 @@ public class ApprovalServiceImpl implements ApprovalService {
         } else {
             throw ApiException.badRequest("未知审批列表类型");
         }
-        return new PageResult<>(safePage, safeSize, total, rows.stream().map(this::taskRow).toList());
+        return new PageResult<>(safePage, safeSize, total, taskRows(rows));
     }
 
     /** 执行业务处理；关键参数：actor。 */
     private List<JsonNode> approvalHistory(Actor actor) {
-        return mapper.approvalHistoryRows(actor.id(), actor.organizationId()).stream().map(this::taskRow).toList();
+        return taskRows(mapper.approvalHistoryRows(actor.id(), actor.organizationId()));
     }
 
     /** 执行业务处理；关键参数：actor。 */
@@ -149,8 +276,8 @@ public class ApprovalServiceImpl implements ApprovalService {
         return mapper.historyRows(actor.organizationId(), type, id).stream().map(this::historyRow).toList();
     }
 
-    /** 执行业务处理；关键参数：String、record。 */
-    private JsonNode taskRow(Map<String, Object> record) {
+    /** 执行业务处理；关键参数：record、实例步骤。 */
+    private JsonNode taskRow(Map<String, Object> record, List<ApprovalStep> steps) {
         ObjectNode row = documentRow(record);
         put(row, "taskId", value(record, "taskId", "task_id"));
         put(row, "nodeCode", value(record, "currentNode", "current_node"));
@@ -161,12 +288,30 @@ public class ApprovalServiceImpl implements ApprovalService {
         putIfPresent(row, "currentNodeAt", record, "arrivedAt", "arrived_at");
         Object assignedName = value(record, "assignedUserName", "assigned_user_name");
         if (assignedName != null) { row.put("assigneeName", assignedName.toString()); row.set("assigneeNames", jsons.mapper().createArrayNode().add(assignedName.toString())); }
-        Object snapshot = value(record, "flowSnapshot", "flow_snapshot");
-        if (snapshot != null) {
-            JsonNode flow = jsons.parse(snapshot.toString());
-            if (flow.path("steps").isArray()) row.set("approvalFlow", flow.path("steps").deepCopy());
-        }
+        if (steps != null && !steps.isEmpty()) row.set("approvalFlow", approvalFlow(steps));
         return row;
+    }
+
+    /** 把关系化步骤还原成前端沿用过的 approvalFlow 数组结构。 */
+    private ArrayNode approvalFlow(List<ApprovalStep> steps) {
+        ArrayNode flow = jsons.mapper().createArrayNode();
+        for (ApprovalStep step : steps) {
+            ObjectNode item = flow.addObject();
+            item.put("id", step.getNodeKey());
+            item.put("name", step.getNodeName());
+            item.put("type", step.getNodeType() == null ? null : step.getNodeType().toLowerCase());
+            if ("SIGN".equalsIgnoreCase(step.getNodeType())) {
+                item.put("rule", step.getSignRule());
+                ArrayNode roleNames = item.putArray("roles");
+                for (ApprovalStep.Role role : step.getRoles()) roleNames.add(role.getRoleName());
+            } else {
+                item.put("role", step.getSelectedRoleName());
+            }
+            if ("CONDITION".equalsIgnoreCase(step.getNodeType()) && step.getConditionMatched() != null) {
+                item.put("matched", step.getConditionMatched());
+            }
+        }
+        return flow;
     }
 
     /** 执行业务处理；关键参数：String、record。 */
@@ -190,8 +335,6 @@ public class ApprovalServiceImpl implements ApprovalService {
         Object amount = value(record, "totalAmount", "total_amount");
         if (amount instanceof BigDecimal decimal) row.put("totalAmount", decimal);
         else row.putNull("totalAmount");
-        Object formData = value(record, "formData", "form_data");
-        if (formData != null) row.set("formData", jsons.parse(formData.toString()));
         Object createdAt = value(record, "createdAt", "created_at");
         if (createdAt != null) put(row, "createdAt", format(createdAt));
         Object submittedAt = value(record, "submittedAt", "submitted_at");
@@ -240,6 +383,12 @@ public class ApprovalServiceImpl implements ApprovalService {
     private Number number(Map<String, Object> map, String camel, String snake) {
         Object found = value(map, camel, snake);
         return found instanceof Number number ? number : null;
+    }
+
+    /** 数据库布尔列兼容 Boolean、0/1 和字符串。 */
+    private boolean booleanValue(Object value) {
+        if (value == null) return false;
+        return Boolean.parseBoolean(value.toString()) || "1".equals(value.toString());
     }
 
     /** 执行业务处理；关键参数：target、field、value。 */

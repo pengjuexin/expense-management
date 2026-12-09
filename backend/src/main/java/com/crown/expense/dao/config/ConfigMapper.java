@@ -33,8 +33,6 @@ public interface ConfigMapper {
     Map<String, Object> selectSystemVersion(@Param("kind") String kind, @Param("key") String key);
     Integer nextVersion(@Param("kind") String kind, @Param("key") String key);
     int insertVersionHeader(Map<String, Object> version);
-    int updateVersionJson(@Param("json") String json, @Param("versionId") Long versionId);
-    List<String> latestVersion(@Param("kind") String kind, @Param("key") String key);
 
     List<Map<String, Object>> selectFormGroups(@Param("versionId") Long versionId);
     List<Map<String, Object>> selectFormFields(@Param("versionId") Long versionId);
