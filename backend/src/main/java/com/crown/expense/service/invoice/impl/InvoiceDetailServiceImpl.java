@@ -64,7 +64,7 @@ public class InvoiceDetailServiceImpl implements InvoiceDetailService {
     public void upsertVerification(String organizationId, String type, String documentId,
                                    InvoiceRow row, String verifyStatus, String verifyMessage) {
         mapper.upsert(UUID.randomUUID().toString(), organizationId, type, documentId,
-                row.invoiceCode(), InvoiceDetailService.normalizeInvoiceNo(row.invoiceNo()),
+                row.invoiceType(), row.invoiceCode(), InvoiceDetailService.normalizeInvoiceNo(row.invoiceNo()),
                 row.taxRate(), blankToNull(row.invoiceDate()),
                 row.amount(), row.taxAmount(), row.netAmount(), row.checkCode(),
                 verifyStatus, truncate(verifyMessage));
@@ -160,6 +160,7 @@ public class InvoiceDetailServiceImpl implements InvoiceDetailService {
     private InvoiceDetail detail(Map<String, Object> row) {
         return new InvoiceDetail(
                 string(row, "invoiceDetailId", "invoice_detail_id"),
+                string(row, "invoiceType", "invoice_type"),
                 string(row, "invoiceCode", "invoice_code"),
                 string(row, "invoiceNo", "invoice_no"),
                 string(row, "taxRate", "tax_rate"),
@@ -176,6 +177,7 @@ public class InvoiceDetailServiceImpl implements InvoiceDetailService {
     private JsonNode json(InvoiceDetail detail) {
         ObjectNode node = jsons.mapper().createObjectNode();
         node.put("invoiceDetailId", detail.invoiceDetailId());
+        node.put("invoiceType", detail.invoiceType());
         node.put("invoiceCode", detail.invoiceCode());
         node.put("invoiceNo", detail.invoiceNo());
         node.put("taxRate", detail.taxRate());

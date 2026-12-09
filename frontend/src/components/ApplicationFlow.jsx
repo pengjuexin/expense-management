@@ -1,6 +1,6 @@
 /** 报销申请步骤和事前审批选择。 */
 import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Checkbox, Form, Input, InputNumber, message, Modal, Select, Spin, Tag, Upload } from 'antd';
+import { Alert, Button, Checkbox, Form, Input, InputNumber, message, Modal, Select, Spin, Tag, Tooltip, Upload } from 'antd';
 import moment from 'moment';
 import { api, reportRequestError } from '../services/api';
 import { documentFamilies, findConfigNode, flattenConfigForms } from '../services/configSeed';
@@ -12,6 +12,26 @@ const { TextArea } = Input;
 const TYPE_NAMES = {
   PREAPPROVAL: '事前审批单', ADVANCE: '预付款单', LOAN: '借支单', REIMBURSEMENT: '报销单',
 };
+
+/** 发票类型编码以税局口径为准，页面仅展示中文名称；编码随查验请求上送。 */
+const INVOICE_TYPE_OPTIONS = [
+  { value: '01', label: '增值税专用发票' },
+  { value: '02', label: '货运发票' },
+  { value: '03', label: '机动车销售统一发票/电子发票（机动车销售统一发票）' },
+  { value: '04', label: '增值税普通发票' },
+  { value: '08', label: '增值税电子专用发票/电子发票（增值税专用发票）' },
+  { value: '10', label: '增值税电子普通发票/电子发票（普通发票）' },
+  { value: '11', label: '增值税普通发票（卷票）' },
+  { value: '14', label: '增值税电子普通发票（通行费）' },
+  { value: '15', label: '二手车销售统一发票' },
+  { value: '61', label: '电子发票（航空运输电子客票行程单）' },
+  { value: '72', label: '电子发票（普通发票）（通行费）' },
+  { value: '83', label: '电子发票（铁路电子客票）' },
+];
+/** 这些发票类型必须填写金额(含税)和不含税金额。 */
+const NET_AMOUNT_REQUIRED_INVOICE_TYPES = new Set(['01', '03', '08', '15']);
+/** 这些发票类型必须填写校验码后六位。 */
+const CHECK_CODE_REQUIRED_INVOICE_TYPES = new Set(['04', '10', '11', '14']);
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：value。 */
 function toMomentDate(value) {
@@ -46,8 +66,8 @@ const newInvoiceRowId = () => (window.crypto?.randomUUID?.()
 /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
 const emptyInvoiceRow = () => ({
   id: newInvoiceRowId(),
-  feeType: '', invoiceCode: '', invoiceNo: '', taxRate: '', invoiceDate: '', amount: '', taxAmount: '', netAmount: '',
-  checkCode: '', quantity: 1, memo: '', verifyStatus: '', verifyMessage: '',
+  feeType: '', invoiceType: '', invoiceCode: '', invoiceNo: '', taxRate: '', invoiceDate: '', amount: '', taxAmount: '', netAmount: '',
+  checkCode: '', quantity: 1, memo: '', verifyStatus: '', verifyMessage: '', ocrStatus: '', invoiceFileName: '',
 });
 /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
 const emptyPaymentRow = () => ({ payeeUnit: '', bankAccount: '', amount: '' });
@@ -78,6 +98,7 @@ function invoiceFormRows(rows) {
 /** 发票查验请求参数。 */
 function buildInvoicePayload(rows) {
   return (rows || []).map((row) => ({
+    invoiceType: String(row.invoiceType || '').trim(),
     invoiceCode: String(row.invoiceCode || '').trim(),
     invoiceNo: String(row.invoiceNo || '').trim(),
     taxRate: String(row.taxRate || '').trim(),
@@ -96,13 +117,28 @@ function invoiceRowsError(rows) {
   for (const row of rows) {
     const invoiceNo = String(row.invoiceNo || '').trim();
     const suffix = invoiceNo ? '（发票号码 ' + invoiceNo + '）' : '';
+    const invoiceType = String(row.invoiceType || '').trim();
+    const ocrStatus = String(row.ocrStatus || '').toUpperCase();
+    const fileName = String(row.invoiceFileName || '').trim();
+    const ocrSuffix = fileName ? '（' + fileName + '）' : suffix;
+    if (ocrStatus === 'PENDING') return '发票 OCR 识别中，请等待识别完成后再查验' + ocrSuffix;
+    if (ocrStatus === 'FAILED') return '发票 OCR 识别失败，请删除后重新上传' + ocrSuffix;
+    if (!invoiceType) return '请选择发票类型' + suffix;
     if (!String(row.invoiceCode || '').trim()) return '请填写发票代码' + suffix;
     if (!invoiceNo) return '请填写发票号码';
     if (!String(row.taxRate || '').trim()) return '请填写税率' + suffix;
     if (!normalizeInvoiceDate(row.invoiceDate)) return '请选择开票日期' + suffix;
     if (numericValue(row.amount) <= 0) return '请填写金额(含税)' + suffix;
     if (row.taxAmount === '' || row.taxAmount === null || row.taxAmount === undefined) return '请填写税额' + suffix;
-    if (row.netAmount === '' || row.netAmount === null || row.netAmount === undefined) return '请填写不含税金额' + suffix;
+    if (NET_AMOUNT_REQUIRED_INVOICE_TYPES.has(invoiceType) && numericValue(row.netAmount) <= 0) {
+      return '请填写不含税金额' + suffix;
+    }
+    if (CHECK_CODE_REQUIRED_INVOICE_TYPES.has(invoiceType)) {
+      const checkCode = String(row.checkCode || '').trim();
+      if (!checkCode) return '请填写校验码' + suffix;
+      if (checkCode.length < 6) return '校验码不足 6 位，请重新填写' + suffix;
+      if (!/^\d{6}$/.test(checkCode)) return '校验码应为 6 位数字' + suffix;
+    }
   }
   return null;
 }
@@ -121,6 +157,32 @@ function mergeInvoiceResults(rows, verification) {
   });
 }
 
+/** OCR 识别成功时，把识别结果写回发票行；未识别完成则保持原样。 */
+function applyOcrResult(row, ocrResult) {
+  const status = String(ocrResult?.status || '').toUpperCase();
+  if (status === 'FAILED') {
+    return { ...row, ocrStatus: 'FAILED', verifyMessage: ocrResult.message || 'OCR 识别失败' };
+  }
+  if (status !== 'PASSED') return row;
+  const item = (ocrResult.items || [])[0] || {};
+  const value = (key) => (item[key] === undefined || item[key] === null || item[key] === '' ? row[key] : item[key]);
+  return {
+    ...row,
+    invoiceType: value('invoiceType'),
+    invoiceCode: value('invoiceCode'),
+    invoiceNo: value('invoiceNo'),
+    taxRate: value('taxRate'),
+    invoiceDate: normalizeInvoiceDate(value('invoiceDate')),
+    amount: value('amount'),
+    taxAmount: value('taxAmount'),
+    netAmount: value('netAmount'),
+    checkCode: value('checkCode'),
+    ocrStatus: 'PASSED',
+    verifyStatus: '',
+    verifyMessage: '',
+  };
+}
+
 /** 汇总查验失败提示。 */
 function invoiceVerificationMessage(verification) {
   const invalid = (verification?.results || []).find((item) => item.valid === false);
@@ -130,6 +192,9 @@ function invoiceVerificationMessage(verification) {
 
 /** 发票查验结果标签。 */
 function invoiceVerifyTag(row) {
+  const ocrStatus = String(row.ocrStatus || '').toUpperCase();
+  if (ocrStatus === 'PENDING') return <Tag color="processing">OCR识别中</Tag>;
+  if (ocrStatus === 'FAILED') return <Tag color="red" title={row.verifyMessage}>OCR识别失败</Tag>;
   const status = String(row.verifyStatus || '').toUpperCase();
   if (status === 'PASSED') return <Tag color="green">查验通过</Tag>;
   if (status === 'FAILED') return <Tag color="red" title={row.verifyMessage}>查验未通过</Tag>;
@@ -152,6 +217,7 @@ function normalizeInvoiceRows(rows) {
       ...emptyInvoiceRow(), ...row,
       id: row.id || newInvoiceRowId(),
       feeType: row.projectName ?? row.feeType ?? '',
+      invoiceType: row.invoiceType ?? row.invoice_type ?? '',
       invoiceCode: row.invoiceCode ?? row.invoice_code ?? row.fpdm ?? '',
       invoiceNo: row.invoiceNo ?? row.invoice_no ?? row.fphm ?? '',
       taxRate: row.taxRate ?? row.rate ?? '',
@@ -162,6 +228,8 @@ function normalizeInvoiceRows(rows) {
       checkCode: row.checkCode ?? row.check_code ?? row.jym ?? '',
       verifyStatus: row.verifyStatus ?? row.verify_status ?? '',
       verifyMessage: row.verifyMessage ?? row.verify_message ?? '',
+      ocrStatus: row.ocrStatus ?? row.ocr_status ?? '',
+      invoiceFileName: row.invoiceFileName ?? row.invoice_file_name ?? '',
       quantity: row.quantity ?? row.count ?? 1,
     });
     delete normalizedRow.projectName;
@@ -437,6 +505,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const [roleOptions, setRoleOptions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [invoiceRefreshing, setInvoiceRefreshing] = useState(false);
   const [readOnly, setReadOnly] = useState(false);
   const [changeMode, setChangeMode] = useState(false);
   const [changeReason, setChangeReason] = useState('');
@@ -684,7 +753,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       message.error('请填写账套编码');
       return;
     }
-    const populatedInvoiceRows = feeRows.filter((row) => row.invoiceNo || row.feeType || row.amount !== '' || row.attachmentId);
+    const populatedInvoiceRows = feeRows.filter((row) => row.invoiceNo || row.feeType || row.invoiceType || row.amount !== '' || row.attachmentId);
     const invoiceTotal = populatedInvoiceRows.reduce((sum, row) => sum + numericValue(row.amount), 0);
     if (submitForApproval && invoiceCheckEnabled) {
       const invoiceError = invoiceRowsError(populatedInvoiceRows);
@@ -857,6 +926,69 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     }
   };
 
+  /** 查询待识别发票的 OCR 结果，识别完成后回填发票栏位。 */
+  const queryPendingOcr = async (sourceRows) => {
+    const rows = sourceRows || feeRowsRef.current || feeRows;
+    const pending = rows.filter((row) => String(row.ocrStatus || '').toUpperCase() === 'PENDING' && row.attachmentId);
+    if (!pending.length) return rows;
+    const attachmentIds = [...new Set(pending.map((row) => row.attachmentId))];
+    const result = await api.getInvoiceOcrTasks(attachmentIds);
+    const resultMap = new Map((result?.results || []).map((item) => [item.attachmentId, item]));
+    let changed = false;
+    const nextRows = rows.map((row) => {
+      if (String(row.ocrStatus || '').toUpperCase() !== 'PENDING') return row;
+      const ocrResult = resultMap.get(row.attachmentId);
+      if (!ocrResult) return row;
+      const nextRow = applyOcrResult(row, ocrResult);
+      if (nextRow !== row) changed = true;
+      return nextRow;
+    });
+    if (changed) updateInvoiceRows(nextRows);
+    return nextRows;
+  };
+
+  /** 刷新按钮：重新读取单据发票数据、OCR 识别状态和发票查验状态。 */
+  const refreshInvoiceStatus = async () => {
+    if (readOnly || invoiceRefreshing) return;
+    setInvoiceRefreshing(true);
+    try {
+      let rows = feeRowsRef.current || feeRows;
+      const type = editDocument?.documentType || selection?.key;
+      const documentId = editDocument?.documentId;
+      if (type && documentId) {
+        const detail = await api.getDocument(type, documentId);
+        const data = detail?.formData || {};
+        const verifyMap = new Map((detail?.invoiceDetails || [])
+          .map((item) => [String(item.invoiceNo || '').toUpperCase(), item]));
+        const decorate = (row) => {
+          const verify = verifyMap.get(String(row.invoiceNo || '').toUpperCase());
+          return verify
+            ? { ...row, verifyStatus: verify.verifyStatus || '', verifyMessage: verify.verifyMessage || '' }
+            : row;
+        };
+        const savedRows = normalizeInvoiceRows(data.expenseItems || data.invoiceItems).map(decorate);
+        const savedByAttachment = new Map(savedRows.filter((row) => row.attachmentId)
+          .map((row) => [row.attachmentId, row]));
+        const savedByInvoiceNo = new Map(savedRows.filter((row) => row.invoiceNo)
+          .map((row) => [String(row.invoiceNo).toUpperCase(), row]));
+        // 仅刷新已存在的发票行，不回填或新增本地不存在的行，避免刷新时多出手动填写行。
+        rows = rows.map((row) => {
+          const saved = row.attachmentId
+            ? savedByAttachment.get(row.attachmentId)
+            : row.invoiceNo ? savedByInvoiceNo.get(String(row.invoiceNo).toUpperCase()) : null;
+          return saved ? { ...saved, id: row.id } : row;
+        });
+        updateInvoiceRows(rows);
+      }
+      await queryPendingOcr(rows);
+      message.success('发票状态已刷新');
+    } catch (error) {
+      reportRequestError(error, '刷新发票状态失败');
+    } finally {
+      setInvoiceRefreshing(false);
+    }
+  };
+
   /** 实现此模块的界面或数据处理逻辑；关键参数：index、key、value。 */
   const editFeeRow = (index, key, value) => {
     const nextRows = (feeRowsRef.current || feeRows).map((row, rowIndex) => {
@@ -872,7 +1004,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         next.netAmount = next.amount === '' ? '' : roundedAmount(numericValue(next.amount) - numericValue(value));
       }
       // 任一发票关键要素变化后，原查验结果失效。
-      if (['invoiceCode', 'invoiceNo', 'taxRate', 'invoiceDate', 'amount', 'taxAmount', 'netAmount', 'checkCode'].includes(key)) {
+      if (['invoiceType', 'invoiceCode', 'invoiceNo', 'taxRate', 'invoiceDate', 'amount', 'taxAmount', 'netAmount', 'checkCode'].includes(key)) {
         next.verifyStatus = '';
         next.verifyMessage = '';
       }
@@ -894,32 +1026,49 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   });
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const newInvoiceRow = () => emptyInvoiceRow();
-  /** 实现此模块的界面或数据处理逻辑；关键参数：items、attachment。 */
-  const addRecognizedInvoices = (items, attachment) => {
-    const recognized = (Array.isArray(items) ? items : []).map((item) => ({
-      ...emptyInvoiceRow(), ...item,
-      feeType: item.projectName || item.feeType || '',
-      attachmentId: item.attachmentId || attachment?.attachmentId,
-      invoiceFileName: item.invoiceFileName || attachment?.name,
-    }));
-    const latestRows = feeRowsRef.current || [];
-    updateInvoiceRows([
-      ...latestRows.filter((row) => row.invoiceNo || row.feeType || row.amount !== '' || row.attachmentId),
-      ...(recognized.length ? normalizeInvoiceRows(recognized) : [{ ...emptyInvoiceRow(), attachmentId: attachment?.attachmentId, invoiceFileName: attachment?.name }]),
-    ]);
-  };
-  /** 实现此模块的界面或数据处理逻辑；关键参数：{ file、onSuccess、onError }。 */
+  /** 上传发票：先登记 OCR 识别中的占位行，再调用 OCR 接口回填识别结果。 */
   const uploadAndRecognizeInvoice = ({ file, onSuccess, onError }) => api.uploadAttachment(file)
     .then(async (attachment) => {
+      const fileName = attachment?.name || file?.name || '';
+      const rowId = newInvoiceRowId();
+      const latestRows = (feeRowsRef.current || feeRows)
+        .filter((row) => row.invoiceNo || row.feeType || row.invoiceType || row.amount !== '' || row.attachmentId);
+      updateInvoiceRows([
+        ...latestRows,
+        {
+          ...emptyInvoiceRow(), id: rowId,
+          feeType: fileName,
+          invoiceFileName: fileName,
+          attachmentId: attachment?.attachmentId,
+          ocrStatus: 'PENDING',
+        },
+      ]);
       try {
         const result = await api.recognizeInvoice(attachment.attachmentId);
         const items = result?.items || result?.invoices || [];
-        addRecognizedInvoices(items, attachment);
-        if (items.length) message.success('发票已上传并完成 OCR 识读');
-        else message.warning('发票已上传，但未识别出发票字段，请手动补录');
+        if (items.length) {
+          const recognized = items.map((item) => ({
+            ...emptyInvoiceRow(), ...item,
+            feeType: item.projectName || item.feeType || fileName,
+            invoiceFileName: item.invoiceFileName || fileName,
+            attachmentId: item.attachmentId || attachment?.attachmentId,
+            ocrStatus: item.ocrStatus || 'PASSED',
+          }));
+          updateInvoiceRows((feeRowsRef.current || []).flatMap((row) =>
+            row.id === rowId ? normalizeInvoiceRows(recognized) : [row]));
+          if (recognized.some((row) => String(row.ocrStatus || '').toUpperCase() === 'PENDING')) {
+            message.info('发票已上传，OCR 识别中');
+          } else {
+            message.success('发票已完成 OCR 识读');
+          }
+        } else {
+          message.info('发票已上传，OCR 识别中');
+        }
       } catch (error) {
-        addRecognizedInvoices([], attachment);
-        message.warning('发票已上传，OCR服务暂不可用，请手动补录发票信息');
+        updateInvoiceRows((feeRowsRef.current || []).map((row) => row.id === rowId
+          ? { ...row, ocrStatus: 'FAILED', verifyMessage: error?.message || 'OCR 识别失败' }
+          : row));
+        message.warning('发票 OCR 识别失败，请删除后重新上传');
       }
       onSuccess?.(attachment);
     })
@@ -998,6 +1147,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const reimbursementAmountInBasicInfo = !!schemaAmount && isReimbursement && paymentDetailsEnabled && !invoiceCheckEnabled;
   const amountInApplication = !!schemaAmount && isAdvanceOrLoan && !invoiceCheckEnabled;
   const amountInBasicInfo = !!schemaAmount && (isPreapproval || reimbursementAmountInBasicInfo);
+  // OCR 结果由后端 Quartz 定时查询，页面通过“刷新”按钮读取任务状态并回填。
   const invoiceTotal = feeRows.reduce((sum, row) => sum + numericValue(row.amount), 0);
   const selectedInvoiceCount = feeRows.filter((row) => selectedInvoiceIds.includes(row.id)).length;
   const allInvoicesSelected = feeRows.length > 0 && selectedInvoiceCount === feeRows.length;
@@ -1312,7 +1462,17 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
 
         {invoiceCheckEnabled && <>
           <div className="form-section-title invoice-section-title"><b>发票校验</b>
-            <span>上传发票后在左侧勾选需要校验的发票；选中 1 张执行单个校验，选中多张执行批量校验。手工填写需补全发票代码、发票号码、税率、开票日期、金额、税额、不含税金额和校验码（如有）；未查验通过的发票不能提交审核</span>
+            <Tooltip
+              placement="topLeft"
+              overlayStyle={{ maxWidth: 560 }}
+              title={<div className="invoice-manual-tip">
+                <div>1.发票代码：发票种类为数电发票时无需填写；</div>
+                <div>2.金额：发票类型为增值税专用发票，机动车销售统一发票，数电电子发票（机动车销售统一发票），增值税电子专用发票，数电电子发票（增值税专用发票），二手车销售统一发票时，金额必须填写。二手车销售统一发票的发票车价合计填写于金额（含税）栏即可；</div>
+                <div>3.校验码：发票类型为增值税普通发票，增值税电子普通发票，数电电子发票（普通发票），增值税普通发票（卷票），增值税电子普通发票（通行费）时，校验码必须填写，填写校验码后六位即可。</div>
+              </div>}
+            >
+              <span className="invoice-manual-tip-trigger" tabIndex={0} role="button" aria-label="手工填写提示">手工填写提示❓</span>
+            </Tooltip>
           </div>
           <div className="invoice-verification-content">
             {!readOnly && <div className="invoice-toolbar">
@@ -1323,6 +1483,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
               <Button onClick={verifySelected} loading={submitting} disabled={!selectedInvoiceCount}>
                 {selectedInvoiceCount > 1 ? '批量校验选中' : '校验选中'}{selectedInvoiceCount ? '（' + selectedInvoiceCount + '）' : ''}
               </Button>
+              <Button onClick={refreshInvoiceStatus} loading={invoiceRefreshing}>刷新</Button>
             </div>}
             <div className="report-table-wrap invoice-table-wrap">
               <table className="report-detail-table invoice-detail-table"><thead><tr>
@@ -1331,30 +1492,39 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
                     disabled={readOnly || !feeRows.length} title="全选"
                     onChange={(event) => toggleAllInvoiceSelection(event.target.checked)} />
                 </th>
-                <th>项目名称</th><th>发票代码</th><th>发票号码</th><th>税率</th><th>开票日期</th>
+                <th>项目名称</th><th><span className="required-mark">*</span> 发票类型</th><th>发票代码</th><th>发票号码</th><th>税率</th><th>开票日期</th>
                 <th>金额(含税)</th><th>税额</th><th>不含税金额</th><th>校验码（如有）</th><th>查验结果</th><th>操作</th>
-              </tr></thead><tbody>{feeRows.map((row, index) => <tr key={row.id || index}>
+              </tr></thead><tbody>{feeRows.map((row, index) => {
+                const rowLocked = readOnly || String(row.ocrStatus || '').toUpperCase() === 'PENDING';
+                return <tr key={row.id || index}>
                 <td className="invoice-select-cell">
                   <Checkbox checked={selectedInvoiceIds.includes(row.id)} disabled={readOnly}
                     title="选择此发票" onChange={(event) => toggleInvoiceSelection(row.id, event.target.checked)} />
                 </td>
-                <td><Input value={row.feeType} disabled={readOnly} placeholder="请输入项目名称" onChange={(event) => editFeeRow(index, 'feeType', event.target.value)} /></td>
-                <td><Input value={row.invoiceCode} disabled={readOnly} placeholder="请输入发票代码" maxLength={32} onChange={(event) => editFeeRow(index, 'invoiceCode', event.target.value)} /></td>
-                <td><Input value={row.invoiceNo} disabled={readOnly} placeholder="请输入发票号码" maxLength={64} onChange={(event) => editFeeRow(index, 'invoiceNo', event.target.value)} /></td>
-                <td><Input value={row.taxRate} disabled={readOnly} placeholder="如 6%" maxLength={32} onChange={(event) => editFeeRow(index, 'taxRate', event.target.value)} /></td>
-                <td><DateField value={invoiceDateMoment(row.invoiceDate)} disabled={readOnly} placeholder="开票日期"
+                <td><Input value={row.feeType} disabled={rowLocked} placeholder="请输入项目名称" onChange={(event) => editFeeRow(index, 'feeType', event.target.value)} /></td>
+                <td><Select value={row.invoiceType || undefined} disabled={rowLocked} placeholder="请选择发票类型"
+                  style={{ width: '100%' }} options={INVOICE_TYPE_OPTIONS} showSearch optionFilterProp="label"
+                  popupClassName="invoice-type-dropdown" dropdownMatchSelectWidth={false}
+                  dropdownStyle={{ width: 340 }} virtual={false}
+                  onChange={(value) => editFeeRow(index, 'invoiceType', value)} /></td>
+                <td><Input value={row.invoiceCode} disabled={rowLocked} placeholder="请输入发票代码" maxLength={32} onChange={(event) => editFeeRow(index, 'invoiceCode', event.target.value)} /></td>
+                <td><Input value={row.invoiceNo} disabled={rowLocked} placeholder="请输入发票号码" maxLength={64} onChange={(event) => editFeeRow(index, 'invoiceNo', event.target.value)} /></td>
+                <td><Input value={row.taxRate} disabled={rowLocked} placeholder="如 6%" maxLength={32} onChange={(event) => editFeeRow(index, 'taxRate', event.target.value)} /></td>
+                <td><DateField value={invoiceDateMoment(row.invoiceDate)} disabled={rowLocked} placeholder="开票日期"
                   style={{ width: '100%' }}
                   onChange={(date, dateString) => editFeeRow(index, 'invoiceDate', dateString || '')} /></td>
-                <td><InputNumber min={0} precision={2} value={row.amount === '' ? null : numericValue(row.amount)} disabled={readOnly} placeholder="0.00"
+                <td><InputNumber min={0} precision={2} value={row.amount === '' ? null : numericValue(row.amount)} disabled={rowLocked} placeholder="0.00"
                   formatter={readOnly ? formatCurrencyAmountInput : formatAmountInput} parser={parseAmountInput} onChange={(value) => editFeeRow(index, 'amount', value ?? '')} /></td>
-                <td><InputNumber min={0} precision={2} value={row.taxAmount === '' ? null : numericValue(row.taxAmount)} disabled={readOnly} placeholder="0.00"
+                <td><InputNumber min={0} precision={2} value={row.taxAmount === '' ? null : numericValue(row.taxAmount)} disabled={rowLocked} placeholder="0.00"
                   formatter={readOnly ? formatCurrencyAmountInput : formatAmountInput} parser={parseAmountInput} onChange={(value) => editFeeRow(index, 'taxAmount', value ?? '')} /></td>
-                <td><InputNumber min={0} precision={2} value={row.netAmount === '' ? null : numericValue(row.netAmount)} disabled={readOnly} placeholder="0.00"
+                <td><InputNumber min={0} precision={2} value={row.netAmount === '' ? null : numericValue(row.netAmount)} disabled={rowLocked} placeholder="0.00"
                   formatter={readOnly ? formatCurrencyAmountInput : formatAmountInput} parser={parseAmountInput} onChange={(value) => editFeeRow(index, 'netAmount', value ?? '')} /></td>
-                <td><Input value={row.checkCode} disabled={readOnly} placeholder="如有" maxLength={64} onChange={(event) => editFeeRow(index, 'checkCode', event.target.value)} /></td>
+                <td><Input value={row.checkCode} disabled={rowLocked} placeholder="校验码后 6 位数字" maxLength={6} inputMode="numeric"
+                  onChange={(event) => editFeeRow(index, 'checkCode', event.target.value.replace(/\D/g, '').slice(0, 6))} /></td>
                 <td className="invoice-verify-cell">{invoiceVerifyTag(row)}</td>
                 <td><button type="button" className="table-action" disabled={readOnly} onClick={() => updateInvoiceRows((feeRowsRef.current || feeRows).filter((_, i) => i !== index))}>删除</button></td>
-              </tr>)}{!feeRows.length && <tr><td className="invoice-empty" colSpan={12}>暂无发票明细，请上传发票或点击“手动填写”新增一行</td></tr>}</tbody></table>
+              </tr>;
+              })}{!feeRows.length && <tr><td className="invoice-empty" colSpan={13}>暂无发票明细，请上传发票或点击“手动填写”新增一行</td></tr>}</tbody></table>
               <div className="amount-summary invoice-total">明细合计： <b>{formatCnyAmount(invoiceTotal)}</b></div>
             </div>
           </div>

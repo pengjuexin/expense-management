@@ -37,6 +37,18 @@ public class ConfigAction {
         return ApiEnvelope.ok(configService.saveCatalog(body, actors.current(request)));
     }
 
+    @PutMapping("/config/catalog/tree/nodes/{nodeId}/name")
+    public ApiEnvelope<Void> renameCatalogNode(@PathVariable String nodeId, @RequestBody JsonNode body, HttpServletRequest request) {
+        configService.renameCatalogNode(nodeId, body.path("name").asText(null), actors.current(request));
+        return ApiEnvelope.ok(null);
+    }
+
+    @PatchMapping("/config/catalog/tree/nodes/{nodeId}/settings")
+    public ApiEnvelope<Void> updateCatalogNodeSettings(@PathVariable String nodeId, @RequestBody JsonNode body, HttpServletRequest request) {
+        configService.updateCatalogNodeSettings(nodeId, body, actors.current(request));
+        return ApiEnvelope.ok(null);
+    }
+
     @PostMapping({"/admin/config/catalog/tree/publish", "/admin/config/catalog/publish"})
     /** 执行业务处理；关键参数：request。 */
     public ApiEnvelope<Map<String, Long>> activateCatalog(HttpServletRequest request) {

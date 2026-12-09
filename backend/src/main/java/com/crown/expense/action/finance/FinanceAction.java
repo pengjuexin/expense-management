@@ -91,4 +91,10 @@ public class FinanceAction {
         return ApiEnvelope.ok(finance.recognizeInvoice(body, actors.current(request)));
     }
 
+    @PostMapping("/finance/invoices/ocr-tasks")
+    /** 查询发票 OCR 识别结果；关键参数：body、request。 */
+    public ApiEnvelope<JsonNode> queryInvoiceOcr(@RequestBody JsonNode body, HttpServletRequest request) {
+        return ApiEnvelope.ok(finance.queryInvoiceOcr(body, actors.current(request)));
+    }
+
 }

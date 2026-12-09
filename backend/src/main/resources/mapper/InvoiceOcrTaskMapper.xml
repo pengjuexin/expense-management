@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- 发票 OCR 识别任务 SQL 映射。 -->
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.crown.expense.dao.invoice.InvoiceOcrTaskMapper">
+  <sql id="taskColumns">
+    ocr_task_id AS ocrTaskId,
+    organization_id AS organizationId,
+    attachment_id AS attachmentId,
+    status AS status,
+    result_json AS resultJson,
+    message AS message
+  </sql>
+
+  <insert id="upsertSubmitted">
+    INSERT INTO feikong_invoice_ocr_task(
+      ocr_task_id, organization_id, attachment_id, status, result_json, message, submitted_at
+    ) VALUES (
+      #{ocrTaskId}, #{organizationId}, #{attachmentId}, 'SUBMITTED', NULL, NULL, CURRENT_TIMESTAMP(3)
+    )
+    ON DUPLICATE KEY UPDATE
+      status='SUBMITTED',
+      result_json=NULL,
+      message=NULL,
+      submitted_at=CURRENT_TIMESTAMP(3),
+      queried_at=NULL,
+      completed_at=NULL
+  </insert>
+
+  <select id="pendingTasks" resultType="map">
+    SELECT <include refid="taskColumns"/>, submitted_at AS submittedAt
+    FROM feikong_invoice_ocr_task
+    WHERE status='SUBMITTED'
+    ORDER BY submitted_at
+    LIMIT #{limit}
+  </select>
+
+  <update id="markQueried">
+    UPDATE feikong_invoice_ocr_task SET queried_at=CURRENT_TIMESTAMP(3) WHERE ocr_task_id=#{ocrTaskId}
+  </update>
+
+  <update id="complete">
+    UPDATE feikong_invoice_ocr_task
+    SET status=#{status}, result_json=#{resultJson}, message=#{message},
+        queried_at=CURRENT_TIMESTAMP(3), completed_at=CURRENT_TIMESTAMP(3)
+    WHERE ocr_task_id=#{ocrTaskId}
+  </update>
+
+  <select id="byAttachments" resultType="map">
+    SELECT <include refid="taskColumns"/>
+    FROM feikong_invoice_ocr_task
+    WHERE organization_id=#{organizationId}
+      AND attachment_id IN
+      <foreach collection="attachmentIds" item="attachmentId" open="(" separator="," close=")">
+        #{attachmentId}
+      </foreach>
+  </select>
+</mapper>

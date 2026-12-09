@@ -57,7 +57,7 @@ POST /api/documents/{type}/{id}/submit
 ../sql/insert-all-data.sql（必需：标准配置、五字段账簿科目、基础资料及本地演示数据）
 ```
 
-按顺序执行建表脚本和插数脚本。建表脚本会兼容升级旧版三列账簿科目表。需要重置时单独执行 `../sql/drop-all-tables.sql`；它会删除业务库中的全部表和数据。
+按顺序执行建表脚本和插数脚本。新增的配置关系化表已经合并到 `../sql/schema-oceanbase-mysql.sql`；已有数据库先执行完整 schema（`CREATE TABLE IF NOT EXISTS` 会补齐新增表），再执行一次 `../sql/migrate-config-relational.sql` 补充 `feikong_config_version` 的版本字段。全新数据库直接执行完整 schema 即可。建表脚本会兼容升级旧版三列账簿科目表。需要重置时单独执行 `../sql/drop-all-tables.sql`；它会删除业务库中的全部表和数据。
 
 在 `backend/` 目录启动服务：
 
@@ -87,8 +87,9 @@ SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 ## 数据模型
 
 - 四类单据分别写入 `feikong_reimbursement_doc`、`feikong_preapproval_doc`、`feikong_advance_doc`、`feikong_loan_doc`；`v_doc_index` 提供跨类型查询视图。动态字段以 `form_data` JSON 保存，常用的状态、金额、申请人、账套、表单类型和版本另列为可索引字段。
-- `feikong_config_catalog` 保存菜单树的草稿与生效版本；`feikong_config_version` 保存不可变的表单/流程版本。表单和流程各自继承或独立生效。每张单据记录表单版本号，历史单据按原版本读取；审批实例保存流程快照，流程后续变更不改写已启动的审批。
-- `feikong_config_default` 保存标准默认目录、38 组具体单据表单/流程、4 组单据类型通用表单/流程、5 组文件夹表单和 15 个分组模板；基线由 `../sql/insert-all-data.sql` 初始化。`feikong_ledger_subject` 保存科目编码、名称、可用辅助核算、余额方向和科目属性，由同一插数脚本按规则表第二个工作表初始化，科目映射名称按编码层级在服务端拼接。配置管理中的用户变更保存到 `feikong_config_catalog`、`feikong_config_version` 和模板业务表，不覆盖标准默认值。
+- `feikong_config_catalog_node` 保存业务管理的菜单/表单树及业务开关，`feikong_config_node_preapproval_form` 保存表单允许关联的事前审批类型；目录节点通过 `form_config_id` / `flow_config_id` 指向当前生效版本，继承节点留空并沿父节点解析。
+- `feikong_config_version` 是不可变版本头，`config_kind` 为 `form`、`folder-form` 或 `flow`，记录版本号、发布状态和系统默认标记。表单明细拆到 `feikong_form_group`、`feikong_form_field`、`feikong_form_field_option`、`feikong_form_field_column`、`feikong_form_version_setting`；流程明细拆到 `feikong_flow_node`、`feikong_flow_node_role`、`feikong_flow_condition`。设计器接口仍组装为原嵌套 JSON，历史单据按 `form_version_id` 读取原版本；审批实例继续保存流程快照。
+- `feikong_config_default` 和 `feikong_config_template` 仅作为迁移/初始化来源保留。后端首次启动会把 42 组表单、5 组文件夹表单、42 组流程和 15 个分组模板迁移到关系表，并写入 `feikong_config_migration` 标记；已有数据库需先执行 `../sql/migrate-config-relational.sql`。`feikong_ledger_subject` 保存科目编码、名称、可用辅助核算、余额方向和科目属性，科目映射名称按编码层级在服务端拼接。
 - `feikong_approval_task` 保存当前待办及处理结果，`feikong_approval_log` 保存按时间排列的操作轨迹。支持角色节点、条件节点和会签节点；审批节点按角色成员分配，条件节点使用前端流程设计器的字段/关系/值 JSON。
 - `feikong_resource` 承载组织、账套及部门树、人员、角色成员、供应商、项目和租赁记录。结构化核心交易使用单独主表，变化频繁的配置资料使用 JSON。
 - `feikong_invoice_claim` 在提交时登记发票号码，提供单据内重复检查和跨单据重复拦截。
@@ -116,7 +117,7 @@ SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 - `AisinoInvoiceVerifyGateway` 按爱信诺开放平台对接流程调用发票查验、批量查验申请和批量结果查询：先按 `userName+taxpayerId+terminalId+signtype+authorizationCode+timestamp` 规则申请 `access_token`，再把内层业务报文按 `encryptCode/zipCode` 加密为 `datagram`，最后按 `interfaceCode+zipCode+encryptCode+access_token+datagram+signtype` 计算 HMacSHA256 外层签名并调用网关；响应 `datagram` 解密后再解析查验结果。批量申请或结果查询失败时自动回退为逐张查验。
 - 发票查验配置：`INVOICE_VERIFY_USER_NAME`、`INVOICE_VERIFY_TAXPAYER_ID`、`INVOICE_VERIFY_AUTHORIZATION_CODE`、`INVOICE_VERIFY_REGISTRATION_CODE` 为令牌和签名必填项；`INVOICE_VERIFY_ENCRYPT_CODE` 支持 `2`（CA 标准加密，需要 CA 动态库）、`3`（CA 通用加密）、`5`（SM2 加密，默认）；`INVOICE_VERIFY_ZIP_CODE` 默认 `2`（GZip）。SM2 通过 `INVOICE_VERIFY_SM2_PUBLIC_KEY`、`INVOICE_VERIFY_SM2_PRIVATE_KEY` 配置十六进制密钥；CA 通过 `INVOICE_VERIFY_CA_SERVER_CERT_PATH`、`INVOICE_VERIFY_CA_CLIENT_PFX_PATH`、`INVOICE_VERIFY_CA_CLIENT_PFX_PASSWORD`、`INVOICE_VERIFY_CA_DLL_PATH` 配置证书、私钥和动态库。网关和令牌地址默认 `https://digi.51fapiao.cn` 下对应路径，可用 `INVOICE_VERIFY_GATEWAY_URL`、`INVOICE_VERIFY_TOKEN_URL` 覆盖。
 - CA 加解密厂商 JAR（`aisinoEnc`/`ca.api`）不随项目分发，放入 `backend/libs/` 后由 Gradle 自动加载；未引入时选择加密类型 2/3 会返回明确的 503 配置提示。`local` profile 默认 `INVOICE_VERIFY_MOCK=true`，使用本地模拟查验结果，不调用税局接口；其他环境默认 `false`，未配置凭证时查验接口返回 503。
-- 发票 OCR 当前返回 501；批量上传发票后需手工补录发票要素，再点击“批量查验”。接入 OCR 服务后可自动带入发票字段。
+- 发票 OCR 当前为本地 mock：上传时写入 `feikong_invoice_ocr_task`，Quartz 每 5 秒查询已提交未返回结果的任务并回填模拟发票字段；没有待查询任务时不调用外部接口。手动填写的发票无需 OCR，可直接查验。
 - 凭证预览只读取 `feikong_voucher` 已保存的数据。凭证分录规则暂未实现或臆造；规则确认后接入财务生成器并调用 `FinanceService.saveGeneratedVoucher(...)` 保存结果。
 - 附件当前采用本地文件系统，生产应替换为对象存储适配器。银行直联、回调验签、支付查询和降级导出需要银行/BBIP 的具体协议后再实现；当前前端没有这些接口契约。
 - SQL 已建事务 outbox 表，SofaMQ/Redis 尚未启用。部署时按 BBIP/SofaMQ 版本、消息主题和重试策略补充 publisher/consumer。

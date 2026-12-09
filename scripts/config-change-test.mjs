@@ -116,7 +116,7 @@ async function stepA() {
   console.log(`  已发布新表单版本 versionId=${versionId}`);
 
   const catalog = await getCatalog();
-  await saveCatalogWith(catalog, 'travel-preapproval', { activeFormVersionId: versionId });
+  await saveCatalogWith(catalog, 'travel-preapproval', { formConfigId: versionId });
   console.log('  已更新目录并激活');
 
   const active = await must('/api/config/forms/travel-preapproval/active', {}, '读取生效表单');
@@ -170,15 +170,15 @@ async function stepB() {
   const folder = findNode(catalog, 'PREAPPROVAL');
   const existing = findNode(catalog, formId);
   if (existing) {
-    existing.activeFormVersionId = formVersionId;
-    existing.activeFlowVersionId = flowVersionId;
+    existing.formConfigId = formVersionId;
+    existing.flowConfigId = flowVersionId;
   } else {
     folder.children.push({
       id: formId, kind: 'form', name: '保证金事项审批',
       other: { needDetail: false, needInvoice: false, requirePreapproval: false, projectBudgetControl: false },
       family: 'PREAPPROVAL', formId, status: '已发布', enabled: true,
       ownFlow: true, ownForm: true, accountMappings: [],
-      activeFlowVersionId: flowVersionId, activeFormVersionId: formVersionId,
+      flowConfigId: flowVersionId, formConfigId: formVersionId,
     });
   }
   await saveCatalogWith(catalog, formId, {});
@@ -234,7 +234,7 @@ async function stepC() {
   console.log(`  已发布新流程版本 flowVersionId=${flowVersionId}`);
 
   const catalog = await getCatalog();
-  await saveCatalogWith(catalog, 'dorm-preapproval', { activeFlowVersionId: flowVersionId });
+  await saveCatalogWith(catalog, 'dorm-preapproval', { flowConfigId: flowVersionId });
   console.log('  已更新目录并激活');
 
   const activeFlow = await must('/api/config/flows/dorm-preapproval/active', {}, '读取生效流程');

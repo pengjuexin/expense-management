@@ -15,6 +15,12 @@ public interface ConfigService {
     /** 创建或保存数据；关键参数：catalog、actor。 */
     JsonNode saveCatalog(JsonNode catalog, Actor actor);
 
+    /** 只更新指定目录或表单节点的显示名称。 */
+    void renameCatalogNode(String nodeId, String nodeName, Actor actor);
+
+    /** 只更新指定目录/表单节点传入的设置字段。 */
+    void updateCatalogNodeSettings(String nodeId, JsonNode settings, Actor actor);
+
     /** 执行业务处理；关键参数：actor。 */
     long activateCatalog(Actor actor);
 

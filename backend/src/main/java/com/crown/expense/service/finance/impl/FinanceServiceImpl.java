@@ -13,6 +13,7 @@ import com.crown.expense.service.config.ConfigService;
 import com.crown.expense.service.document.DocumentService;
 import com.crown.expense.service.finance.FinanceService;
 import com.crown.expense.service.invoice.InvoiceDetailService;
+import com.crown.expense.service.invoice.InvoiceOcrTaskService;
 import com.crown.expense.service.resource.AccountSetService;
 import com.crown.expense.service.resource.StaffService;
 import com.crown.expense.pojo.resource.Department;
@@ -41,6 +42,15 @@ import java.util.UUID;
 @Service
 public class FinanceServiceImpl implements FinanceService {
     private static final Logger log = LoggerFactory.getLogger(FinanceServiceImpl.class);
+    /** 发票类型编码，与前端下拉框及税局查验口径保持一致。 */
+    private static final Set<String> INVOICE_TYPES = Set.of(
+            "01", "02", "03", "04", "08", "10", "11", "14", "15", "61", "72", "83");
+    /** 这些发票类型必须填写金额(含税)和不含税金额。 */
+    private static final Set<String> NET_AMOUNT_REQUIRED_TYPES = Set.of("01", "03", "08", "15");
+    /** 这些发票类型的查验金额(je)取不含税金额，其余类型取金额(含税)。 */
+    private static final Set<String> NET_AMOUNT_VERIFY_TYPES = Set.of("01", "03", "08");
+    /** 这些发票类型必须填写 6 位校验码。 */
+    private static final Set<String> CHECK_CODE_REQUIRED_TYPES = Set.of("04", "10", "11", "14");
     private final FinanceMapper mapper;
     private final Jsons jsons;
     private final DocumentService documents;
@@ -50,10 +60,12 @@ public class FinanceServiceImpl implements FinanceService {
     private final U9VoucherGateway u9;
     private final InvoiceDetailService invoiceDetails;
     private final InvoiceVerifyGateway invoiceGateway;
+    private final InvoiceOcrTaskService ocrTasks;
 
     public FinanceServiceImpl(FinanceMapper mapper, Jsons jsons, DocumentService documents, ConfigService configs,
                               AccountSetService accountSets, StaffService staffService, U9VoucherGateway u9,
-                              InvoiceDetailService invoiceDetails, InvoiceVerifyGateway invoiceGateway) {
+                              InvoiceDetailService invoiceDetails, InvoiceVerifyGateway invoiceGateway,
+                              InvoiceOcrTaskService ocrTasks) {
         this.mapper = mapper;
         this.jsons = jsons;
         this.documents = documents;
@@ -63,6 +75,7 @@ public class FinanceServiceImpl implements FinanceService {
         this.u9 = u9;
         this.invoiceDetails = invoiceDetails;
         this.invoiceGateway = invoiceGateway;
+        this.ocrTasks = ocrTasks;
     }
 
     /** 执行业务处理；关键参数：actor。 */
@@ -242,8 +255,11 @@ public class FinanceServiceImpl implements FinanceService {
                 messages[index] = error;
             } else {
                 verifyIndexes.add(index);
+                // 专票/机动车/电子专票的查验金额取不含税金额，其余发票类型取含税金额。
+                String verifyAmount = NET_AMOUNT_VERIFY_TYPES.contains(row.invoiceType())
+                        ? row.netAmount().toPlainString() : row.amount().toPlainString();
                 queries.add(new InvoiceVerifyGateway.InvoiceQuery(row.invoiceCode(), row.invoiceNo(),
-                        row.invoiceDate(), row.amount().toPlainString(), row.checkCode()));
+                        row.invoiceDate(), verifyAmount, row.checkCode()));
             }
         }
 
@@ -294,6 +310,7 @@ public class FinanceServiceImpl implements FinanceService {
 
     /** 校验单张发票的必填要素、长度、日期格式和金额精度。 */
     private String validateInvoiceRow(InvoiceDetailService.InvoiceRow row) {
+        if (!INVOICE_TYPES.contains(row.invoiceType())) return "请选择有效的发票类型";
         if (row.invoiceCode().isBlank()) return "发票代码不能为空";
         if (row.invoiceCode().length() > 32) return "发票代码长度不能超过32个字符";
         if (row.invoiceNo().isBlank()) return "发票号码不能为空";
@@ -311,7 +328,15 @@ public class FinanceServiceImpl implements FinanceService {
         if (amountError != null) return amountError;
         String taxError = validateInvoiceAmount(row.taxAmount(), "税额");
         if (taxError != null) return taxError;
-        return validateInvoiceAmount(row.netAmount(), "不含税金额");
+        if (NET_AMOUNT_REQUIRED_TYPES.contains(row.invoiceType())) {
+            String netError = validateInvoiceAmount(row.netAmount(), "不含税金额");
+            if (netError != null) return netError;
+        }
+        if (CHECK_CODE_REQUIRED_TYPES.contains(row.invoiceType())) {
+            if (row.checkCode().isBlank()) return "校验码不能为空";
+            if (!row.checkCode().matches("\\d{6}")) return "校验码应为 6 位数字";
+        }
+        return null;
     }
 
     private String validateInvoiceAmount(BigDecimal amount, String label) {
@@ -322,10 +347,32 @@ public class FinanceServiceImpl implements FinanceService {
         return null;
     }
 
-    /** 执行业务处理；关键参数：body、actor。 */
+    /** 发票 OCR 识读：登记识别任务，由后台 Quartz 定时任务查询识别结果。 */
     @Override
     public JsonNode recognizeInvoice(JsonNode body, Actor actor) {
-        throw new ApiException(HttpStatus.NOT_IMPLEMENTED, "OCR 识票适配器尚未配置；接入发票识别服务后开放此接口");
+        String attachmentId = jsons.text(body, "attachmentId", "").trim();
+        if (attachmentId.isBlank()) throw ApiException.badRequest("发票附件不能为空");
+        ocrTasks.submit(actor.organizationId(), attachmentId);
+        ObjectNode result = jsons.mapper().createObjectNode();
+        result.put("attachmentId", attachmentId);
+        result.put("status", "PENDING");
+        result.put("message", "OCR 识别中");
+        result.set("items", jsons.mapper().createArrayNode());
+        return result;
+    }
+
+    /** 读取当前组织已登记的 OCR 任务状态及识别结果，外部查询由后台定时任务执行。 */
+    @Override
+    public JsonNode queryInvoiceOcr(JsonNode body, Actor actor) {
+        List<String> attachmentIds = new ArrayList<>();
+        for (JsonNode idNode : jsons.array(body.path("attachmentIds"))) {
+            String attachmentId = idNode.asText("").trim();
+            if (!attachmentId.isBlank()) attachmentIds.add(attachmentId);
+        }
+        ObjectNode result = jsons.mapper().createObjectNode();
+        ArrayNode results = result.putArray("results");
+        ocrTasks.results(actor.organizationId(), attachmentIds).forEach(results::add);
+        return result;
     }
 
     @Transactional

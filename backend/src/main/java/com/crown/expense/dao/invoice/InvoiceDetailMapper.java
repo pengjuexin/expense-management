@@ -35,6 +35,7 @@ public interface InvoiceDetailMapper {
                @Param("organizationId") String organizationId,
                @Param("type") String type,
                @Param("documentId") String documentId,
+               @Param("invoiceType") String invoiceType,
                @Param("invoiceCode") String invoiceCode,
                @Param("invoiceNo") String invoiceNo,
                @Param("taxRate") String taxRate,
