@@ -21,6 +21,9 @@ public interface StaffService {
     /** 查询单个员工。 */
     Staff get(String id, Actor actor);
 
+    /** 根据当前登录身份匹配员工档案。 */
+    Staff getCurrent(Actor actor);
+
     /** 新增或更新员工；id 为空时使用请求体中的 id，均缺失时生成 UUID。 */
     Staff save(String id, Staff body, Actor actor);
 

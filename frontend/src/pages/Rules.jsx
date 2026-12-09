@@ -95,6 +95,7 @@ export default function Rules() {
   const [dirty, setDirty] = useState(false);
   const [nameForm] = Form.useForm();
   const [mappingForm] = Form.useForm();
+  const mappingAuxiliaryRef = useRef([]);
   const [designerData, setDesignerData] = useState(null);
   const [flowRoles, setFlowRoles] = useState([]);
   const [templateName, setTemplateName] = useState('');
@@ -175,6 +176,11 @@ export default function Rules() {
   };
   /** 实现此模块的界面或数据处理逻辑；关键参数：key、checked。 */
   const changeOtherOption = (key, checked) => {
+    if (key === 'needDetail' && !checked && (node?.accountMappings || []).some((mapping) =>
+      (mapping.auxiliaryAccounting || mapping.auxiliary || []).some((value) => value === '银行账号' || value === '银行卡'))) {
+      message.warning('科目映射已勾选银行账号，请先取消该辅助核算，再关闭关联付款');
+      return;
+    }
     const other = { ...(node.other || {}), [key]: checked };
     if (key === 'requirePreapproval' && checked && !Array.isArray(other.preapprovalFormIds)) {
       other.preapprovalFormIds = [];
@@ -370,6 +376,7 @@ export default function Rules() {
     ...(configFamily === 'LOAN' ? [] : [['requirePreapproval', '关联事前审批']]),
     ['projectBudgetControl', '启用立项预算控制'],
   ];
+  const bankAccountAuxiliaryAllowed = node?.other?.needDetail === true;
   /** 转换或呈现数据；无输入参数。 */
   const renderDesignerCards = () => {
     const ownerName = node?.kind === 'form' ? '此表单' : '此目录';
@@ -478,7 +485,19 @@ export default function Rules() {
       </Form>}
     </Modal>
     <Modal visible={mappingModalVisible} title={editingMappingIndex === null ? '新增科目映射' : '编辑科目映射'} width={620} onCancel={closeMappingDialog} onOk={saveMapping} confirmLoading={savingConfig} okText="保存" cancelText="取消">
-      <Form form={mappingForm} layout="horizontal" labelCol={{ span: 7 }} wrapperCol={{ span: 17 }}>
+      <Form form={mappingForm} layout="horizontal" labelCol={{ span: 7 }} wrapperCol={{ span: 17 }} onValuesChange={(changedValues) => {
+        if (!Array.isArray(changedValues.auxiliaryAccounting)) return;
+        const values = changedValues.auxiliaryAccounting;
+        const isNewBankAccountSelection = values.includes('银行账号') && !mappingAuxiliaryRef.current.includes('银行账号');
+        if (!bankAccountAuxiliaryAllowed && isNewBankAccountSelection) {
+          const nextValues = values.filter((value) => value !== '银行账号');
+          mappingAuxiliaryRef.current = nextValues;
+          mappingForm.setFieldsValue({ auxiliaryAccounting: nextValues });
+          message.warning('请先在“单据其他配置”中开启“关联付款”，再勾选银行账号');
+          return;
+        }
+        mappingAuxiliaryRef.current = values;
+      }}>
         <Form.Item name="departmentFeeCategory" label="部门费用分类" rules={[{ required: true, message: '请选择部门费用分类' }]}>
           <Select options={['管理部门', '销售部门', '制造部门'].map((value) => ({ value, label: value }))} placeholder="请选择部门费用分类" />
         </Form.Item>
@@ -488,8 +507,8 @@ export default function Rules() {
             onSearch={setSubjectQuery} onChange={onMappingSubjectChange} />
         </Form.Item>
         <Form.Item name="subjectName" label="科目名称"><Input readOnly placeholder="选择科目代码后自动带出" /></Form.Item>
-        <Form.Item name="auxiliaryAccounting" label="辅助核算">
-          <Checkbox.Group options={['个人', '部门', '项目', '供应商', '合同', '银行卡', '业务员']} />
+        <Form.Item name="auxiliaryAccounting" label="辅助核算" extra={!bankAccountAuxiliaryAllowed ? '开启“关联付款”后才能勾选银行账号。' : null}>
+          <Checkbox.Group options={['供应商', '部门', '员工', '项目', '银行账号', '业务员']} />
         </Form.Item>
       </Form>
     </Modal>
@@ -506,12 +525,15 @@ export default function Rules() {
     const mappings = node?.accountMappings || [];
     const mapping = index === null ? {} : mappings[index] || {};
     mappingForm.resetFields();
+    const auxiliaryValue = mapping.auxiliaryAccounting || mapping.auxiliary || [];
+    const auxiliaryAccounting = Array.isArray(auxiliaryValue) ? auxiliaryValue : [];
+    mappingAuxiliaryRef.current = auxiliaryAccounting;
     mappingForm.setFieldsValue({
       feeType: node?.name || mapping.feeType || undefined,
       departmentFeeCategory: mapping.departmentFeeCategory || mapping.departmentCategory || (index === null ? '管理部门' : ''),
       subjectCode: mapping.subjectCode || '',
       subjectName: ledgerSubjectByCode.get(mapping.subjectCode)?.name || mapping.subjectName || '',
-      auxiliaryAccounting: mapping.auxiliaryAccounting || mapping.auxiliary || [],
+      auxiliaryAccounting,
     });
     setEditingMappingIndex(index);
     setSubjectQuery(mapping.subjectCode || '');
@@ -565,6 +587,10 @@ export default function Rules() {
   async function saveMapping() {
     let values;
     try { values = await mappingForm.validateFields(); } catch { return; }
+    if (!bankAccountAuxiliaryAllowed && (values.auxiliaryAccounting || []).includes('银行账号')) {
+      message.warning('请先在“单据其他配置”中开启“关联付款”，再配置银行账号辅助核算');
+      return;
+    }
     const mappings = node.accountMappings || [];
     const existing = editingMappingIndex === null ? null : mappings[editingMappingIndex];
     const subject = ledgerSubjectByCode.get(values.subjectCode);

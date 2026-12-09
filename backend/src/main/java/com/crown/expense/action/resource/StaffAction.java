@@ -40,6 +40,12 @@ public class StaffAction {
         return ApiEnvelope.ok(staffService.page(pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize, keyword, status, department, actor));
     }
 
+    @GetMapping("/settings/staff/current")
+    /** 查询当前登录用户关联的员工档案。 */
+    public ApiEnvelope<Staff> currentStaff(HttpServletRequest request) {
+        return ApiEnvelope.ok(staffService.getCurrent(actors.current(request)));
+    }
+
     @PostMapping("/settings/staff/sync")
     /** 同步员工数据。 */
     public ApiEnvelope<Map<String, Object>> syncStaff(HttpServletRequest request) {

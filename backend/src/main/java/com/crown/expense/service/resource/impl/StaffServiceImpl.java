@@ -48,6 +48,17 @@ public class StaffServiceImpl implements StaffService {
     }
 
     @Override
+    public Staff getCurrent(Actor actor) {
+        Staff byId = mapper.selectOne(actor.organizationId(), actor.id());
+        if (byId != null) return byId;
+        if (actor.name() == null || actor.name().isBlank()) return null;
+        List<Staff> nameMatches = mapper.selectAll(actor.organizationId()).stream()
+                .filter(staff -> actor.name().equals(staff.getName()))
+                .toList();
+        return nameMatches.size() == 1 ? nameMatches.get(0) : null;
+    }
+
+    @Override
     public Staff save(String id, Staff body, Actor actor) {
         Staff staff = body == null ? new Staff() : body;
         String requested = id != null ? id : staff.getId();

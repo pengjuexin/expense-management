@@ -62,6 +62,7 @@ public class DocumentWorkflowServiceImpl implements DocumentWorkflowService {
     /** 提交业务数据；关键参数：type、id、actor。 */
     public JsonNode submit(String type, String id, Actor actor) {
         documents.submit(type, id, actor);
+        if (!"PREAPPROVAL".equalsIgnoreCase(type)) finance.generateForSubmittedDocument(type, id, actor);
         finance.claimInvoices(type, id, actor);
         approvals.start(type, id, actor);
         return documents.findRaw(type, id);

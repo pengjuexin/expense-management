@@ -93,6 +93,7 @@ export const api = {
   deleteAccountMapping: (formId, mappingId) => request('/config/forms/' + encodeURIComponent(formId) + '/account-mappings/' + encodeURIComponent(mappingId), { method: 'DELETE' }),
   activateConfigCatalog: () => request('/admin/config/catalog/tree/publish', { method: 'POST', body: JSON.stringify({}) }),
   listStaff: () => request('/settings/staff'),
+  getCurrentStaff: () => request('/settings/staff/current'),
   syncStaff: () => request('/settings/staff/sync', { method: 'POST' }),
   saveStaff: (data, id) => request(id ? '/settings/staff/' + encodeURIComponent(id) : '/settings/staff', { method: id ? 'PUT' : 'POST', body: JSON.stringify(data) }),
   deleteStaff: (id) => request('/settings/staff/' + encodeURIComponent(id), { method: 'DELETE' }),

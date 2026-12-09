@@ -54,8 +54,8 @@ function rowNameOf(row) {
   return row.name || row.staffName || '';
 }
 
-function employeeNumberOf(row) {
-  return row.employeeNo || row.employeeNumber || row.jobNo || row.jobNumber || row.staffNo || '';
+function staffIdOf(row) {
+  return row.staffId || row.id || '';
 }
 
 /** 状态展示：1 在职、0 离职，兼容历史中文值。 */
@@ -178,7 +178,7 @@ export default function Staff() {
 
   const columns = [
     { title: '序号', key: 'index', width: 72, render: (_, __, index) => index + 1 },
-    { title: '工号', key: 'employeeNo', width: 120, render: (_, row) => employeeNumberOf(row) || '—' },
+    { title: '工号（staff_id）', key: 'staffId', width: 132, render: (_, row) => staffIdOf(row) || '—' },
     { title: '姓名', dataIndex: 'name', width: 130, render: (_, row) => rowNameOf(row) || '—' },
     { title: '部门', dataIndex: 'department', width: 180, render: (_, row) => departmentNameOf(row, departmentsById) || '—' },
     { title: '岗位', dataIndex: 'position', width: 140, render: (value, row) => value || row.positionName || '—' },
@@ -202,7 +202,7 @@ export default function Staff() {
   };
 
   const exportRows = filteredRows.map((row) => [
-    employeeNumberOf(row), rowNameOf(row), departmentNameOf(row, departmentsById), row.position || row.positionName || '',
+    staffIdOf(row), rowNameOf(row), departmentNameOf(row, departmentsById), row.position || row.positionName || '',
     row.mobile || row.phone || '', row.cardNo || '', statusLabelOf(row),
   ]);
 
