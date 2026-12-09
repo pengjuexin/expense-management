@@ -6,16 +6,6 @@ SET NAMES utf8mb4;
 -- Consolidated schema for the my_app business database.
 -- Application JSON payloads are retained alongside indexed business columns so form schemas can evolve independently.
 
--- 旧版 JSON 目录表暂时保留，仅用于升级时首次读取并迁移旧数据。
-CREATE TABLE IF NOT EXISTS feikong_config_catalog (
-  catalog_id TINYINT NOT NULL PRIMARY KEY COMMENT '目录记录主键，当前为单条配置',
-  draft_json JSON NOT NULL COMMENT '配置目录草稿 JSON',
-  active_json JSON NOT NULL COMMENT '当前生效的配置目录 JSON',
-  revision BIGINT NOT NULL DEFAULT 1 COMMENT '目录配置修订号',
-  updated_by VARCHAR(100) NOT NULL COMMENT '最后修改人用户标识',
-  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '最后修改时间'
-) COMMENT='旧版配置管理目录 JSON 迁移来源';
-
 -- 新版菜单与表单树：每个目录或表单单独一行，菜单层级通过 parent_node_id 表示。
 -- 表单配置和审批流配置的内容仍由各自配置表保存，这里只保存关联主键。
 CREATE TABLE IF NOT EXISTS feikong_config_catalog_node (
@@ -36,7 +26,6 @@ CREATE TABLE IF NOT EXISTS feikong_config_catalog_node (
   need_application_content TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否显示申请内容',
   require_preapproval TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否要求关联事前审批',
   project_budget_control TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否启用立项预算控制',
-  preapproval_form_ids_json JSON NULL COMMENT '允许关联的事前审批表单标识列表',
   PRIMARY KEY (node_id),
   KEY idx_catalog_parent_order (parent_node_id, sort_order)
 ) COMMENT='业务管理菜单与表单树节点';
@@ -49,6 +38,7 @@ CREATE TABLE IF NOT EXISTS feikong_config_account_mapping (
   department_fee_category VARCHAR(100) NOT NULL COMMENT '部门费用分类',
   subject_code VARCHAR(64) NOT NULL COMMENT '科目代码',
   subject_name VARCHAR(200) NOT NULL COMMENT '科目名称',
+  auxiliary_customer TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否需要客户辅助核算',
   auxiliary_person TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否需要个人辅助核算',
   auxiliary_department TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否需要部门辅助核算',
   auxiliary_project TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否需要项目辅助核算',
@@ -62,7 +52,7 @@ CREATE TABLE IF NOT EXISTS feikong_config_account_mapping (
     REFERENCES feikong_config_catalog_node (node_id) ON DELETE CASCADE
 ) COMMENT='报销表单科目映射及辅助核算设置';
 
--- 表单允许关联的事前审批类型。替代原 preapproval_form_ids_json 数组字段。
+-- 表单允许关联的事前审批类型。
 CREATE TABLE IF NOT EXISTS feikong_config_node_preapproval_form (
   node_id VARCHAR(128) NOT NULL COMMENT '表单节点标识',
   preapproval_node_id VARCHAR(128) NOT NULL COMMENT '允许关联的事前审批表单节点标识',
@@ -75,23 +65,12 @@ CREATE TABLE IF NOT EXISTS feikong_config_node_preapproval_form (
     REFERENCES feikong_config_catalog_node (node_id)
 ) COMMENT='表单允许关联的事前审批类型';
 
-CREATE TABLE IF NOT EXISTS feikong_config_default (
-  config_kind VARCHAR(32) NOT NULL COMMENT '标准配置类别，如 catalog、form、folder-form、flow、template 或 subjects',
-  config_key VARCHAR(128) NOT NULL COMMENT '标准配置唯一键',
-  sort_order INT NOT NULL DEFAULT 0 COMMENT '标准配置默认排序值',
-  config_json JSON NOT NULL COMMENT '标准配置内容 JSON',
-  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '标准配置记录创建时间',
-  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '标准配置记录更新时间',
-  PRIMARY KEY (config_kind, config_key),
-  KEY idx_config_default_order (config_kind, sort_order)
-) COMMENT='系统标准配置默认值，只读供业务接口读取';
-
 CREATE TABLE IF NOT EXISTS feikong_ledger_subject (
   subject_code VARCHAR(32) NOT NULL PRIMARY KEY COMMENT '标准科目编码',
   subject_name VARCHAR(255) NOT NULL COMMENT '标准科目名称',
-  available_auxiliary_accounting VARCHAR(255) NOT NULL DEFAULT '' COMMENT '可用辅助核算',
   balance_direction VARCHAR(32) NOT NULL COMMENT '科目余额方向',
   subject_attribute_name VARCHAR(255) NOT NULL DEFAULT '' COMMENT '标准科目属性名称',
+  available_auxiliary_accounting VARCHAR(255) NOT NULL DEFAULT '' COMMENT '可用辅助核算',
   KEY idx_ledger_subject_name (subject_name)
 ) COMMENT='账簿科目表，数据来自 U9 账簿科目';
 
@@ -100,12 +79,11 @@ CREATE TABLE IF NOT EXISTS feikong_config_version (
   config_kind VARCHAR(16) NOT NULL COMMENT '配置类型：form、folder-form 或 flow',
   config_key VARCHAR(128) NOT NULL COMMENT '表单或流程配置标识',
   version_no INT NOT NULL COMMENT '同一配置下的递增版本序号',
-  config_json JSON NOT NULL COMMENT '迁移期原始 JSON 快照，关系表生效后只作回滚依据',
+  config_json JSON NOT NULL COMMENT '配置版本 JSON 快照',
   version_status VARCHAR(16) NOT NULL DEFAULT 'PUBLISHED' COMMENT 'DRAFT、PUBLISHED 或 ARCHIVED',
-  is_system TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否从标准默认值迁移的系统配置',
+  is_system TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否为系统默认配置',
   published_at DATETIME(3) NULL COMMENT '发布时间',
   published_by VARCHAR(100) NULL COMMENT '发布人用户标识',
-  legacy_json JSON NULL COMMENT '迁移期原始 JSON 副本，校验通过后删除',
   created_by VARCHAR(100) NOT NULL COMMENT '版本创建人用户标识',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '版本创建时间',
   UNIQUE KEY uk_config_version (config_kind, config_key, version_no),
@@ -268,24 +246,6 @@ CREATE TABLE IF NOT EXISTS feikong_form_template_field (
   CONSTRAINT fk_form_template_field FOREIGN KEY (template_id)
     REFERENCES feikong_form_template (template_id) ON DELETE CASCADE
 ) COMMENT='表单分组模板字段';
-
-CREATE TABLE IF NOT EXISTS feikong_config_migration (
-  migration_key VARCHAR(64) NOT NULL PRIMARY KEY COMMENT '迁移任务标识',
-  applied_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '完成时间'
-) COMMENT='配置关系化迁移标记';
-
-CREATE TABLE IF NOT EXISTS feikong_config_template (
-  template_id VARCHAR(128) NOT NULL PRIMARY KEY COMMENT '分组模板标识',
-  template_json JSON NOT NULL COMMENT '分组模板内容 JSON',
-  updated_by VARCHAR(100) NOT NULL COMMENT '最后修改人用户标识',
-  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '最后修改时间'
-) COMMENT='动态表单分组模板库';
-
-CREATE TABLE IF NOT EXISTS feikong_config_template_state (
-  state_id TINYINT NOT NULL PRIMARY KEY COMMENT '模板状态记录主键',
-  updated_by VARCHAR(100) NOT NULL COMMENT '最后修改人用户标识',
-  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '最后修改时间'
-) COMMENT='分组模板库的保存状态标记';
 
 CREATE TABLE IF NOT EXISTS feikong_document_sequence (
   document_type VARCHAR(32) NOT NULL COMMENT '单据类型编码',
@@ -623,21 +583,7 @@ CREATE TABLE IF NOT EXISTS feikong_outbox_event (
   KEY idx_outbox_delivery (delivery_status, next_retry_at)
 ) COMMENT='待异步投递的集成事件及重试状态';
 
--- 兼容已存在的三列版 feikong_ledger_subject；新库已有这两列时会跳过。
-SET @ledger_aux_column_missing = NOT EXISTS (
-  SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
-  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'feikong_ledger_subject'
-    AND COLUMN_NAME = 'available_auxiliary_accounting'
-);
-SET @ledger_aux_column_ddl = IF(
-  @ledger_aux_column_missing,
-  CONCAT('ALTER TABLE feikong_ledger_subject ADD COLUMN available_auxiliary_accounting VARCHAR(255) NOT NULL DEFAULT ', QUOTE(''), ' COMMENT ''可用辅助核算'' AFTER subject_name'),
-  'SELECT 1'
-);
-PREPARE ledger_aux_column_stmt FROM @ledger_aux_column_ddl;
-EXECUTE ledger_aux_column_stmt;
-DEALLOCATE PREPARE ledger_aux_column_stmt;
-
+-- 兼容已存在的三列版 feikong_ledger_subject；最终字段顺序与 Excel 第一张表一致。
 SET @ledger_attribute_column_missing = NOT EXISTS (
   SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'feikong_ledger_subject'
@@ -651,6 +597,20 @@ SET @ledger_attribute_column_ddl = IF(
 PREPARE ledger_attribute_column_stmt FROM @ledger_attribute_column_ddl;
 EXECUTE ledger_attribute_column_stmt;
 DEALLOCATE PREPARE ledger_attribute_column_stmt;
+
+SET @ledger_aux_column_missing = NOT EXISTS (
+  SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'feikong_ledger_subject'
+    AND COLUMN_NAME = 'available_auxiliary_accounting'
+);
+SET @ledger_aux_column_ddl = IF(
+  @ledger_aux_column_missing,
+  CONCAT('ALTER TABLE feikong_ledger_subject ADD COLUMN available_auxiliary_accounting VARCHAR(255) NOT NULL DEFAULT ', QUOTE(''), ' COMMENT ''可用辅助核算'' AFTER subject_attribute_name'),
+  'SELECT 1'
+);
+PREPARE ledger_aux_column_stmt FROM @ledger_aux_column_ddl;
+EXECUTE ledger_aux_column_stmt;
+DEALLOCATE PREPARE ledger_aux_column_stmt;
 
 -- 基础资料与组织表。原分散脚本中的 DROP TABLE 已移除，避免建表时误删数据。
 -- 基础资料建表脚本：账套与部门、员工、角色与角色成员、项目管理、供应商

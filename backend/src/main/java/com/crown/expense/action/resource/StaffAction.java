@@ -34,11 +34,16 @@ public class StaffAction {
     /** 查询员工列表；支持分页和关键字、状态、部门过滤。 */
     public ApiEnvelope<?> staff(@RequestParam(required = false) Integer pageNum, @RequestParam(required = false) Integer pageSize,
                                 @RequestParam(required = false) String keyword, @RequestParam(required = false) String status,
-                                @RequestParam(required = false) String department, HttpServletRequest request) {
+                                @RequestParam(required = false) String department, @RequestParam(required = false) String accountSetCode,
+                                @RequestParam(required = false) String departmentIds, @RequestParam(required = false) String departmentNames,
+                                HttpServletRequest request) {
         var actor = actors.current(request);
-        if (pageNum == null && pageSize == null) return ApiEnvelope.ok(staffService.list(actor));
-        return ApiEnvelope.ok(staffService.page(pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize, keyword, status, department, actor));
+        return ApiEnvelope.ok(staffService.page(pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize, keyword, status, department,
+                accountSetCode, splitValues(departmentIds), splitValues(departmentNames), actor));
     }
+
+    @GetMapping("/settings/staff/options")
+    public ApiEnvelope<?> staffOptions(HttpServletRequest request) { return ApiEnvelope.ok(staffService.list(actors.current(request))); }
 
     @GetMapping("/settings/staff/current")
     /** 查询当前登录用户关联的员工档案。 */
@@ -69,5 +74,10 @@ public class StaffAction {
     public ApiEnvelope<Void> deleteStaff(@PathVariable String id, HttpServletRequest request) {
         staffService.delete(id, actors.current(request));
         return ApiEnvelope.ok(null);
+    }
+
+    private java.util.List<String> splitValues(String value) {
+        if (value == null || value.isBlank()) return java.util.List.of();
+        return java.util.Arrays.stream(value.split(",")).map(String::trim).filter(item -> !item.isEmpty()).toList();
     }
 }

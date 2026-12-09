@@ -12,7 +12,7 @@ import java.util.List;
 public interface FinanceService {
     /** 执行业务处理；关键参数：actor。 */
     List<JsonNode> vouchers(Actor actor);
-    PageResult<JsonNode> pageVouchers(int pageNum, int pageSize, Actor actor);
+    PageResult<JsonNode> pageVouchers(int pageNum, int pageSize, String type, String summary, String department, String status, Actor actor);
 
     /** 执行业务处理；关键参数：type、id、actor。 */
     JsonNode preview(String type, String id, Actor actor);

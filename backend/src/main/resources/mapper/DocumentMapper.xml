@@ -37,13 +37,20 @@
   </select>
   <select id="countDocuments" resultType="long">
     SELECT COUNT(*) FROM v_doc_index WHERE organization_id=#{organizationId} AND applicant_id=#{applicantId}
-    <if test="type != null and type != ''">AND document_type=#{type}</if>
+    <include refid="documentFilters"/>
   </select>
   <select id="pageDocuments" resultType="map">
     SELECT * FROM v_doc_index WHERE organization_id=#{organizationId} AND applicant_id=#{applicantId}
-    <if test="type != null and type != ''">AND document_type=#{type}</if>
+    <include refid="documentFilters"/>
     ORDER BY created_at DESC LIMIT #{limit} OFFSET #{offset}
   </select>
+  <sql id="documentFilters">
+    <if test="type != null and type != ''">AND document_type=#{type}</if>
+    <if test="documentNo != null and documentNo != ''">AND (document_no LIKE CONCAT('%',#{documentNo},'%') OR document_id LIKE CONCAT('%',#{documentNo},'%'))</if>
+    <if test="businessType != null and businessType != ''">AND (document_type=#{businessType} OR business_type_id=#{businessType} OR document_type_name LIKE CONCAT('%',#{businessType},'%'))</if>
+    <if test="summary != null and summary != ''">AND summary LIKE CONCAT('%',#{summary},'%')</if>
+    <if test="status != null and status != ''">AND status=#{status}</if>
+  </sql>
   <select id="allByType" resultType="map">SELECT * FROM ${table} WHERE organization_id=#{organizationId} AND deleted=0 ORDER BY created_at DESC</select>
   <select id="findById" resultType="map">SELECT * FROM ${table} WHERE document_id=#{id} AND deleted=0</select>
   <select id="findByDocumentNo" resultType="map">SELECT * FROM ${table} WHERE document_no=#{documentNo} AND organization_id=#{organizationId} AND deleted=0</select>
@@ -57,6 +64,37 @@
   </select>
   <select id="projectReimbursements" resultType="map">
     SELECT total_amount,form_data FROM feikong_reimbursement_doc WHERE organization_id=#{organizationId} AND deleted=0 AND status IN ('APPROVED','PAID','COMPLETED')
+  </select>
+  <sql id="projectLedgerRows">
+    SELECT p.*, COALESCE(r.reimbursed_amount,0) AS reimbursedAmount,
+      CASE WHEN p.status='CHANGE_PENDING' THEN '补充审批中'
+        WHEN p.total_amount&gt;COALESCE(r.reimbursed_amount,0) THEN '进行中' ELSE '已完成' END AS project_status
+    FROM feikong_preapproval_doc p
+    LEFT JOIN (
+      SELECT organization_id, JSON_UNQUOTE(JSON_EXTRACT(form_data,'$.sourcePreapprovalId')) AS preapproval_no,
+        SUM(total_amount) AS reimbursed_amount
+      FROM feikong_reimbursement_doc
+      WHERE organization_id=#{organizationId} AND deleted=0 AND status IN ('APPROVED','PAID','COMPLETED')
+      GROUP BY organization_id, JSON_UNQUOTE(JSON_EXTRACT(form_data,'$.sourcePreapprovalId'))
+    ) r ON r.organization_id=p.organization_id AND r.preapproval_no=p.document_no
+    WHERE p.organization_id=#{organizationId} AND p.deleted=0
+      AND p.status IN ('APPROVED','EFFECTIVE','CHANGED','CHANGE_PENDING')
+  </sql>
+  <sql id="projectLedgerFilters">
+    <if test="preapprovalNo != null and preapprovalNo != ''">AND (p.document_no LIKE CONCAT('%',#{preapprovalNo},'%') OR p.document_id LIKE CONCAT('%',#{preapprovalNo},'%'))</if>
+    <if test="projectName != null and projectName != ''">AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(p.form_data,'$.projectName')),JSON_UNQUOTE(JSON_EXTRACT(p.form_data,'$.summary')),p.summary) LIKE CONCAT('%',#{projectName},'%')</if>
+    <if test="department != null and department != ''">AND p.department LIKE CONCAT('%',#{department},'%')</if>
+    <if test="applicant != null and applicant != ''">AND p.applicant_name LIKE CONCAT('%',#{applicant},'%')</if>
+    <if test="status != null and status != ''">AND project_status=#{status}</if>
+  </sql>
+  <select id="countProjectLedger" resultType="long">
+    SELECT COUNT(*) FROM (<include refid="projectLedgerRows"/>) p WHERE 1=1
+    <include refid="projectLedgerFilters"/>
+  </select>
+  <select id="pageProjectLedger" resultType="map">
+    SELECT p.* FROM (<include refid="projectLedgerRows"/>) p WHERE 1=1
+    <include refid="projectLedgerFilters"/>
+    ORDER BY p.submitted_at DESC, p.document_id LIMIT #{limit} OFFSET #{offset}
   </select>
   <select id="latestPendingChange" resultType="map">
     SELECT change_id,proposed_json FROM feikong_document_change WHERE document_type=#{type} AND document_id=#{id} AND status='PENDING' ORDER BY requested_at DESC LIMIT 1

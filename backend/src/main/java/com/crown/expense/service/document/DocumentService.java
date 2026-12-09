@@ -16,7 +16,8 @@ public interface DocumentService {
     /** 查询数据；关键参数：type、actor。 */
     List<JsonNode> list(String type, Actor actor);
 
-    PageResult<JsonNode> page(int pageNum, int pageSize, String type, Actor actor);
+    PageResult<JsonNode> page(int pageNum, int pageSize, String type, String documentNo, String businessType,
+                              String summary, String status, Actor actor);
 
     /** 执行业务处理；关键参数：type、actor。 */
     List<JsonNode> allByType(String type, Actor actor);
@@ -50,6 +51,7 @@ public interface DocumentService {
 
     /** 执行业务处理；关键参数：actor。 */
     List<JsonNode> projectLedger(Actor actor);
+    PageResult<JsonNode> pageProjectLedger(int pageNum, int pageSize, String preapprovalNo, String projectName, String department, String applicant, String status, Actor actor);
 
     /** 查询数据；关键参数：type、id。 */
     JsonNode findRaw(String type, String id);

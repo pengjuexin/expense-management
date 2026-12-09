@@ -16,7 +16,8 @@ public interface StaffService {
     List<Staff> list(Actor actor);
 
     /** 分页查询员工。 */
-    PageResult<Staff> page(int pageNum, int pageSize, String keyword, String status, String department, Actor actor);
+    PageResult<Staff> page(int pageNum, int pageSize, String keyword, String status, String department,
+                           String accountSetCode, List<String> departmentIds, List<String> departmentNames, Actor actor);
 
     /** 查询单个员工。 */
     Staff get(String id, Actor actor);

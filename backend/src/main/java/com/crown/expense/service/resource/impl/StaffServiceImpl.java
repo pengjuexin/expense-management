@@ -33,12 +33,14 @@ public class StaffServiceImpl implements StaffService {
     }
 
     @Override
-    public PageResult<Staff> page(int pageNum, int pageSize, String keyword, String status, String department, Actor actor) {
+    public PageResult<Staff> page(int pageNum, int pageSize, String keyword, String status, String department,
+                                  String accountSetCode, List<String> departmentIds, List<String> departmentNames, Actor actor) {
         int safePage = Math.max(1, pageNum);
         int safeSize = Math.min(100, Math.max(1, pageSize));
-        long total = mapper.count(actor.organizationId(), keyword, filterValue(status), filterValue(department));
+        long total = mapper.count(actor.organizationId(), keyword, filterValue(status), filterValue(department), filterValue(accountSetCode), departmentIds, departmentNames);
         long offset = (long) (safePage - 1) * safeSize;
-        List<Staff> records = mapper.page(actor.organizationId(), keyword, filterValue(status), filterValue(department), safeSize, offset);
+        List<Staff> records = mapper.page(actor.organizationId(), keyword, filterValue(status), filterValue(department), filterValue(accountSetCode),
+                departmentIds, departmentNames, safeSize, offset);
         return new PageResult<>(safePage, safeSize, total, records);
     }
 

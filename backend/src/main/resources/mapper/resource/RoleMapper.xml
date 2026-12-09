@@ -3,7 +3,8 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.crown.expense.dao.resource.RoleMapper">
   <sql id="roleColumns">
-    role_id AS id, role_code AS code, role_name AS name, description, enabled
+    role_id AS id, role_code AS code, role_name AS name, description, enabled,
+    (SELECT COUNT(*) FROM feikong_resource_role_member m WHERE m.organization_id=feikong_resource_role.organization_id AND m.role_id=feikong_resource_role.role_id) AS memberCount
   </sql>
   <sql id="roleFilters">
     <if test="keyword != null and keyword != ''">AND (role_code LIKE CONCAT('%',#{keyword},'%') OR role_name LIKE CONCAT('%',#{keyword},'%') OR description LIKE CONCAT('%',#{keyword},'%'))</if>
@@ -49,6 +50,20 @@
     SELECT <include refid="memberColumns"/> FROM feikong_resource_role_member
     WHERE organization_id = #{organizationId} AND role_id = #{roleId}
     ORDER BY role_member_id
+  </select>
+  <sql id="memberFilters">
+    <if test="keyword != null and keyword != ''">AND (member_name LIKE CONCAT('%',#{keyword},'%') OR department LIKE CONCAT('%',#{keyword},'%') OR position LIKE CONCAT('%',#{keyword},'%') OR mobile LIKE CONCAT('%',#{keyword},'%') OR certificate_no LIKE CONCAT('%',#{keyword},'%'))</if>
+  </sql>
+  <select id="countMembers" resultType="long">
+    SELECT COUNT(*) FROM feikong_resource_role_member WHERE organization_id=#{organizationId} AND role_id=#{roleId}<include refid="memberFilters"/>
+  </select>
+  <select id="pageMembers" resultType="com.crown.expense.pojo.resource.RoleMember">
+    SELECT <include refid="memberColumns"/> FROM feikong_resource_role_member
+    WHERE organization_id=#{organizationId} AND role_id=#{roleId}<include refid="memberFilters"/>
+    ORDER BY role_member_id LIMIT #{limit} OFFSET #{offset}
+  </select>
+  <select id="memberUserIds" resultType="string">
+    SELECT user_id FROM feikong_resource_role_member WHERE organization_id=#{organizationId} AND role_id=#{roleId}
   </select>
   <select id="selectMember" resultType="com.crown.expense.pojo.resource.RoleMember">
     SELECT <include refid="memberColumns"/> FROM feikong_resource_role_member

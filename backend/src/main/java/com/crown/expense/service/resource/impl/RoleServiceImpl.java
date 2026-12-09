@@ -41,13 +41,15 @@ public class RoleServiceImpl implements RoleService {
     }
 
     @Override
+    public List<Role> options(Actor actor) { return mapper.selectRoles(actor.organizationId()); }
+
+    @Override
     public PageResult<Role> page(int pageNum, int pageSize, String keyword, String status, Actor actor) {
         int safePage = Math.max(1, pageNum);
         int safeSize = Math.min(100, Math.max(1, pageSize));
         long total = mapper.countRoles(actor.organizationId(), keyword, filterValue(status));
         long offset = (long) (safePage - 1) * safeSize;
         List<Role> records = mapper.pageRoles(actor.organizationId(), keyword, filterValue(status), safeSize, offset);
-        for (Role role : records) role.setMembers(mapper.selectMembers(actor.organizationId(), role.getId()));
         return new PageResult<>(safePage, safeSize, total, records);
     }
 
@@ -80,6 +82,22 @@ public class RoleServiceImpl implements RoleService {
     @Override
     public List<RoleMember> members(String roleId, Actor actor) {
         return mapper.selectMembers(actor.organizationId(), roleId);
+    }
+
+    @Override
+    public PageResult<RoleMember> pageMembers(String roleId, int pageNum, int pageSize, String keyword, Actor actor) {
+        if (mapper.selectRole(actor.organizationId(), roleId) == null) throw ApiException.notFound("角色不存在");
+        int safePage = Math.max(1, pageNum);
+        int safeSize = Math.min(100, Math.max(1, pageSize));
+        long total = mapper.countMembers(actor.organizationId(), roleId, filterValue(keyword));
+        long offset = (long) (safePage - 1) * safeSize;
+        return new PageResult<>(safePage, safeSize, total, mapper.pageMembers(actor.organizationId(), roleId, filterValue(keyword), safeSize, offset));
+    }
+
+    @Override
+    public List<String> memberUserIds(String roleId, Actor actor) {
+        if (mapper.selectRole(actor.organizationId(), roleId) == null) throw ApiException.notFound("角色不存在");
+        return mapper.memberUserIds(actor.organizationId(), roleId);
     }
 
     @Override

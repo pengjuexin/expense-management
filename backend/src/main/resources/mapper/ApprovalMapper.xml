@@ -34,15 +34,25 @@
     JOIN v_doc_index d ON d.organization_id=t.organization_id AND d.document_type=t.document_type AND d.document_id=t.document_id
     WHERE t.task_status='PENDING' AND t.assigned_user_id=#{userId} AND t.organization_id=#{organizationId} ORDER BY t.arrived_at
   </select>
+  <sql id="approvalDocumentFilters">
+    <if test="documentNo != null and documentNo != ''">AND d.document_no LIKE CONCAT('%',#{documentNo},'%')</if>
+    <if test="businessType != null and businessType != ''">AND (d.document_type=#{businessType} OR d.business_type_id=#{businessType} OR d.document_type_name LIKE CONCAT('%',#{businessType},'%'))</if>
+    <if test="summary != null and summary != ''">AND d.summary LIKE CONCAT('%',#{summary},'%')</if>
+    <if test="applicant != null and applicant != ''">AND (d.applicant_name LIKE CONCAT('%',#{applicant},'%') OR d.applicant_id LIKE CONCAT('%',#{applicant},'%'))</if>
+    <if test="status != null and status != ''">AND d.status=#{status}</if>
+  </sql>
   <select id="countTodoRows" resultType="long">
     SELECT COUNT(*) FROM feikong_approval_task t
+    JOIN v_doc_index d ON d.organization_id=t.organization_id AND d.document_type=t.document_type AND d.document_id=t.document_id
     WHERE t.task_status='PENDING' AND t.assigned_user_id=#{userId} AND t.organization_id=#{organizationId}
+    <include refid="approvalDocumentFilters"/>
   </select>
   <select id="pageTodoRows" resultType="map">
     SELECT t.task_id,t.node_name AS current_node,t.assigned_role,t.assigned_user_name,t.arrived_at,i.flow_snapshot,d.*
     FROM feikong_approval_task t JOIN feikong_approval_instance i ON i.instance_id=t.instance_id AND i.organization_id=t.organization_id
     JOIN v_doc_index d ON d.organization_id=t.organization_id AND d.document_type=t.document_type AND d.document_id=t.document_id
     WHERE t.task_status='PENDING' AND t.assigned_user_id=#{userId} AND t.organization_id=#{organizationId}
+    <include refid="approvalDocumentFilters"/>
     ORDER BY t.arrived_at LIMIT #{limit} OFFSET #{offset}
   </select>
   <select id="doneRows" resultType="map">
@@ -54,7 +64,9 @@
   </select>
   <select id="countDoneRows" resultType="long">
     SELECT COUNT(*) FROM feikong_approval_log l
+    JOIN v_doc_index d ON d.organization_id=l.organization_id AND d.document_type=l.document_type AND d.document_id=l.document_id
     WHERE l.actor_id=#{userId} AND l.organization_id=#{organizationId} AND l.action_code IN ('APPROVE','RETURN')
+    <include refid="approvalDocumentFilters"/>
   </select>
   <select id="pageDoneRows" resultType="map">
     SELECT l.task_id,l.node_name AS current_node,l.action_label,l.created_at AS handled_at,t.arrived_at,t.assigned_user_name,i.flow_snapshot,d.*
@@ -62,6 +74,7 @@
     LEFT JOIN feikong_approval_instance i ON i.organization_id=l.organization_id AND i.document_type=l.document_type AND i.document_id=l.document_id
     JOIN v_doc_index d ON d.organization_id=l.organization_id AND d.document_type=l.document_type AND d.document_id=l.document_id
     WHERE l.actor_id=#{userId} AND l.organization_id=#{organizationId} AND l.action_code IN ('APPROVE','RETURN')
+    <include refid="approvalDocumentFilters"/>
     ORDER BY l.created_at DESC LIMIT #{limit} OFFSET #{offset}
   </select>
   <select id="findTask" resultType="map">
@@ -73,7 +86,7 @@
     SELECT log_id,node_name,actor_id,actor_name,action_code,action_label,opinion,created_at FROM feikong_approval_log
     WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId} ORDER BY created_at,log_id
   </select>
-  <select id="approvalHistoryRows" resultType="map">
+  <sql id="approvalHistoryBase">
     SELECT l.task_id,l.node_name AS current_node,l.action_label,l.created_at AS handled_at,t.arrived_at,t.assigned_user_name,i.flow_snapshot,d.*
     FROM feikong_approval_log l
     LEFT JOIN feikong_approval_task t ON t.task_id=l.task_id AND t.organization_id=l.organization_id
@@ -90,6 +103,24 @@
       AND LOWER(JSON_UNQUOTE(JSON_EXTRACT(i.flow_snapshot,CONCAT('$.steps[',t.step_index,'].rule'))))='any'
       AND EXISTS (SELECT 1 FROM feikong_approval_task winner WHERE winner.instance_id=t.instance_id AND winner.step_index=t.step_index
         AND winner.task_status='APPROVED' AND winner.assigned_user_id&lt;&gt;t.assigned_user_id)
-    ORDER BY handled_at DESC, task_id
+  </sql>
+  <select id="approvalHistoryRows" resultType="map">
+    <include refid="approvalHistoryBase"/> ORDER BY handled_at DESC, task_id
+  </select>
+  <sql id="approvalHistoryFilters">
+    <if test="documentNo != null and documentNo != ''">AND h.document_no LIKE CONCAT('%',#{documentNo},'%')</if>
+    <if test="businessType != null and businessType != ''">AND (h.document_type=#{businessType} OR h.business_type_id=#{businessType} OR h.document_type_name LIKE CONCAT('%',#{businessType},'%'))</if>
+    <if test="summary != null and summary != ''">AND h.summary LIKE CONCAT('%',#{summary},'%')</if>
+    <if test="applicant != null and applicant != ''">AND (h.applicant_name LIKE CONCAT('%',#{applicant},'%') OR h.applicant_id LIKE CONCAT('%',#{applicant},'%'))</if>
+    <if test="status != null and status != ''">AND h.status=#{status}</if>
+  </sql>
+  <select id="countHistoryRows" resultType="long">
+    SELECT COUNT(*) FROM (<include refid="approvalHistoryBase"/>) h WHERE 1=1
+    <include refid="approvalHistoryFilters"/>
+  </select>
+  <select id="pageHistoryRows" resultType="map">
+    SELECT h.* FROM (<include refid="approvalHistoryBase"/>) h WHERE 1=1
+    <include refid="approvalHistoryFilters"/>
+    ORDER BY h.handled_at DESC, h.task_id LIMIT #{limit} OFFSET #{offset}
   </select>
 </mapper>

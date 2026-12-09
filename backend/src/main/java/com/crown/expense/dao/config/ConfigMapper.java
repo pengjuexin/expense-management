@@ -14,8 +14,6 @@ public interface ConfigMapper {
     List<Map<String, Object>> selectCatalogNodes();
     List<Map<String, Object>> selectAccountMappings();
     List<Map<String, Object>> selectPreapprovalForms();
-    List<String> selectLegacyCatalog(@Param("active") boolean active);
-    int markCatalogNormalized();
     int deletePreapprovalForms();
     int deleteCatalogNodes();
     int deleteNodePreapprovalForms(@Param("nodeId") String nodeId);
@@ -31,15 +29,12 @@ public interface ConfigMapper {
     int updateNodeFormConfigId(@Param("nodeId") String nodeId, @Param("versionId") Long versionId);
     int updateNodeFlowConfigId(@Param("nodeId") String nodeId, @Param("versionId") Long versionId);
 
-    List<Map<String, Object>> selectDefaultConfigs();
-    List<Map<String, Object>> selectVersionRows();
     Map<String, Object> selectVersionHeader(@Param("versionId") Long versionId);
     Map<String, Object> selectSystemVersion(@Param("kind") String kind, @Param("key") String key);
     Integer nextVersion(@Param("kind") String kind, @Param("key") String key);
     int insertVersionHeader(Map<String, Object> version);
     int updateVersionJson(@Param("json") String json, @Param("versionId") Long versionId);
     List<String> latestVersion(@Param("kind") String kind, @Param("key") String key);
-    List<String> version(@Param("kind") String kind, @Param("versionId") Long versionId);
 
     List<Map<String, Object>> selectFormGroups(@Param("versionId") Long versionId);
     List<Map<String, Object>> selectFormFields(@Param("versionId") Long versionId);
@@ -66,15 +61,5 @@ public interface ConfigMapper {
     int insertFormTemplate(Map<String, Object> template);
     int insertFormTemplateField(Map<String, Object> field);
 
-    Integer migrationExists(@Param("key") String key);
-    int markMigration(@Param("key") String key);
-
-    Integer templateStateExists();
-    List<String> savedTemplates();
-    List<String> defaultTemplates();
-    int markTemplatesSaved(@Param("actorId") String actorId);
-    int deleteTemplates();
-    int insertTemplate(@Param("id") String id, @Param("json") String json, @Param("actorId") String actorId);
-    List<String> standardDefault(@Param("kind") String kind, @Param("key") String key);
     List<Map<String, Object>> ledgerSubjects();
 }

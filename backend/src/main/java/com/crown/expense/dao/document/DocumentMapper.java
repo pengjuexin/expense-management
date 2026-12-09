@@ -28,14 +28,23 @@ public interface DocumentMapper {
     int updateChangeReturned(@Param("id") String id);
     int resolveChange(@Param("status") String status, @Param("changeId") String changeId);
     List<Map<String, Object>> listDocuments(@Param("organizationId") String organizationId, @Param("applicantId") String applicantId, @Param("type") String type);
-    long countDocuments(@Param("organizationId") String organizationId, @Param("applicantId") String applicantId, @Param("type") String type);
-    List<Map<String, Object>> pageDocuments(@Param("organizationId") String organizationId, @Param("applicantId") String applicantId, @Param("type") String type, @Param("limit") int limit, @Param("offset") long offset);
+    long countDocuments(@Param("organizationId") String organizationId, @Param("applicantId") String applicantId, @Param("type") String type,
+                        @Param("documentNo") String documentNo, @Param("businessType") String businessType,
+                        @Param("summary") String summary, @Param("status") String status);
+    List<Map<String, Object>> pageDocuments(@Param("organizationId") String organizationId, @Param("applicantId") String applicantId,
+                        @Param("type") String type, @Param("documentNo") String documentNo, @Param("businessType") String businessType,
+                        @Param("summary") String summary, @Param("status") String status, @Param("limit") int limit, @Param("offset") long offset);
     List<Map<String, Object>> allByType(@Param("table") String table, @Param("organizationId") String organizationId);
     Map<String, Object> findById(@Param("table") String table, @Param("id") String id);
     Map<String, Object> findByDocumentNo(@Param("table") String table, @Param("documentNo") String documentNo, @Param("organizationId") String organizationId);
     List<Map<String, Object>> approvalHistory(@Param("organizationId") String organizationId, @Param("type") String type, @Param("id") String id);
     List<Map<String, Object>> preapprovalOptions(@Param("organizationId") String organizationId);
     List<Map<String, Object>> projectReimbursements(@Param("organizationId") String organizationId);
+    long countProjectLedger(@Param("organizationId") String organizationId, @Param("preapprovalNo") String preapprovalNo, @Param("projectName") String projectName,
+                            @Param("department") String department, @Param("applicant") String applicant, @Param("status") String status);
+    List<Map<String, Object>> pageProjectLedger(@Param("organizationId") String organizationId, @Param("preapprovalNo") String preapprovalNo, @Param("projectName") String projectName,
+                            @Param("department") String department, @Param("applicant") String applicant, @Param("status") String status,
+                            @Param("limit") int limit, @Param("offset") long offset);
     Map<String, Object> latestPendingChange(@Param("type") String type, @Param("id") String id);
     int updateApprovalStatus(@Param("table") String table, @Param("status") String status, @Param("organizationId") String organizationId, @Param("documentId") String documentId);
 }

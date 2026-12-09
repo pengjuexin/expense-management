@@ -31,7 +31,10 @@ public class LeaseServiceImpl implements LeaseService {
 
     /** 查询数据；关键参数：actor。 */
     public List<JsonNode> list(Actor actor) { return resources.list("lease", actor); }
-    public PageResult<JsonNode> page(int pageNum, int pageSize, Actor actor) { return resources.page("lease", pageNum, pageSize, null, null, null, actor); }
+    public PageResult<JsonNode> page(int pageNum, int pageSize, String store, String lessor, String invoice, String contractNo,
+                                     String status, String range, Actor actor) {
+        return resources.pageLease(pageNum, pageSize, store, lessor, invoice, contractNo, status, range, actor);
+    }
 
     /** 查询数据；关键参数：id、actor。 */
     public JsonNode get(String id, Actor actor) {
@@ -66,7 +69,7 @@ public class LeaseServiceImpl implements LeaseService {
         JsonNode prepayment = documents.findByDocumentNo("ADVANCE", prepaymentNo, actor.organizationId());
         ObjectNode formData = jsons.mapper().createObjectNode();
         String storeName = jsons.text(lease, "storeName", jsons.text(lease, "name", "门店"));
-        formData.put("summary", storeName + "租金发票回收"); formData.put("businessTypeName", "未租金回票");
+        formData.put("summary", storeName + "租金发票回收"); formData.put("businessTypeName", "租金回票");
         formData.put("department", jsons.text(lease, "department", jsons.text(lease, "dept", "")));
         formData.put("sourcePreapprovalId", prepayment.path("formData").path("sourcePreapprovalId").asText(""));
         formData.put("sourceAdvanceDocumentNo", prepaymentNo);

@@ -94,12 +94,12 @@ public class FinanceServiceImpl implements FinanceService {
 
     /** 按页读取凭证列表。 */
     @Override
-    public PageResult<JsonNode> pageVouchers(int pageNum, int pageSize, Actor actor) {
+    public PageResult<JsonNode> pageVouchers(int pageNum, int pageSize, String type, String summary, String department, String status, Actor actor) {
         int safePage = Math.max(1, pageNum);
         int safeSize = Math.min(100, Math.max(1, pageSize));
-        long total = mapper.countVouchers(actor.organizationId());
+        long total = mapper.countVouchers(actor.organizationId(), type, summary, department, status);
         long offset = (long) (safePage - 1) * safeSize;
-        List<JsonNode> rows = mapper.pageVouchers(actor.organizationId(), safeSize, offset).stream().map(record -> {
+        List<JsonNode> rows = mapper.pageVouchers(actor.organizationId(), type, summary, department, status, safeSize, offset).stream().map(record -> {
             ObjectNode row = jsons.object(jsons.parse((String) record.get("voucherJson")));
             String pushStatus = (String) record.get("pushStatus");
             row.put("id", (String) record.get("voucherId")); row.put("status", statusLabel(pushStatus)); row.put("pushStatus", pushStatus);

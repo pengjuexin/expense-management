@@ -27,9 +27,13 @@ public class DocumentAction {
     public ApiEnvelope<?> list(@RequestParam(required = false) String type,
                                @RequestParam(required = false) Integer pageNum,
                                @RequestParam(required = false) Integer pageSize,
+                               @RequestParam(required = false) String documentNo,
+                               @RequestParam(required = false) String businessType,
+                               @RequestParam(required = false) String summary,
+                               @RequestParam(required = false) String status,
                                HttpServletRequest request) {
-        if (pageNum == null && pageSize == null) return ApiEnvelope.ok(documentService.list(type, actors.current(request)));
-        return ApiEnvelope.ok(documentService.page(pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize, type, actors.current(request)));
+        return ApiEnvelope.ok(documentService.page(pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize,
+                type, documentNo, businessType, summary, status, actors.current(request)));
     }
 
     @GetMapping("/documents/preapproval-options")
@@ -76,7 +80,14 @@ public class DocumentAction {
 
     @GetMapping("/project-ledger")
     /** 执行业务处理；关键参数：request。 */
-    public ApiEnvelope<List<JsonNode>> projectLedger(HttpServletRequest request) { return ApiEnvelope.ok(documentService.projectLedger(actors.current(request))); }
+    public ApiEnvelope<PageResult<JsonNode>> projectLedger(@RequestParam(required = false) Integer pageNum,
+            @RequestParam(required = false) Integer pageSize, @RequestParam(required = false) String preapprovalNo,
+            @RequestParam(required = false) String projectName,
+            @RequestParam(required = false) String department, @RequestParam(required = false) String applicant,
+            @RequestParam(required = false) String status, HttpServletRequest request) {
+        return ApiEnvelope.ok(documentService.pageProjectLedger(pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize,
+                preapprovalNo, projectName, department, applicant, status, actors.current(request)));
+    }
 
     @GetMapping("/approvals/{type}/{id}/history")
     /** 执行业务处理；关键参数：type、id、request。 */

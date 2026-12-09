@@ -7,14 +7,13 @@
     SELECT node_id, parent_node_id, node_name, node_kind, document_family,
            form_config_id, flow_config_id, sort_order, enabled, publish_status,
            own_form, own_flow, need_invoice, need_payment_detail,
-           need_application_content, require_preapproval, project_budget_control,
-           preapproval_form_ids_json
+           need_application_content, require_preapproval, project_budget_control
     FROM feikong_config_catalog_node
     ORDER BY parent_node_id, sort_order, node_id
   </select>
   <select id="selectAccountMappings" resultType="map">
     SELECT mapping_id, form_node_id, account_set_code, department_fee_category,
-           subject_code, subject_name, auxiliary_person, auxiliary_department,
+           subject_code, subject_name, auxiliary_customer, auxiliary_person, auxiliary_department,
            auxiliary_project, auxiliary_supplier, auxiliary_contract,
            auxiliary_bank_card, auxiliary_business_person, sort_order
     FROM feikong_config_account_mapping
@@ -25,17 +24,6 @@
     FROM feikong_config_node_preapproval_form
     ORDER BY node_id, sort_order, preapproval_node_id
   </select>
-  <!-- 只用于首次读取时把旧版 JSON 目录迁入节点表。 -->
-  <select id="selectLegacyCatalog" resultType="string">
-    SELECT <choose><when test="active">active_json</when><otherwise>draft_json</otherwise></choose>
-    FROM feikong_config_catalog WHERE catalog_id=1
-  </select>
-  <insert id="markCatalogNormalized">
-    INSERT INTO feikong_config_catalog(catalog_id,draft_json,active_json,revision,updated_by)
-    VALUES(1,CAST('[]' AS JSON),CAST('[]' AS JSON),1,'normalized')
-    ON DUPLICATE KEY UPDATE draft_json=VALUES(draft_json),active_json=VALUES(active_json),
-      revision=revision+1,updated_by='normalized',updated_at=CURRENT_TIMESTAMP(3)
-  </insert>
   <delete id="deletePreapprovalForms">DELETE FROM feikong_config_node_preapproval_form</delete>
   <delete id="deleteCatalogNodes">DELETE FROM feikong_config_catalog_node</delete>
   <delete id="deleteNodePreapprovalForms">DELETE FROM feikong_config_node_preapproval_form WHERE node_id=#{nodeId}</delete>
@@ -69,11 +57,11 @@
   <insert id="insertAccountMapping">
     INSERT INTO feikong_config_account_mapping(
       mapping_id,form_node_id,account_set_code,department_fee_category,subject_code,subject_name,
-      auxiliary_person,auxiliary_department,auxiliary_project,auxiliary_supplier,auxiliary_contract,
+      auxiliary_customer,auxiliary_person,auxiliary_department,auxiliary_project,auxiliary_supplier,auxiliary_contract,
       auxiliary_bank_card,auxiliary_business_person,sort_order
     ) VALUES (
       #{mapping.mappingId},#{mapping.formNodeId},#{mapping.accountSetCode},#{mapping.departmentFeeCategory},
-      #{mapping.subjectCode},#{mapping.subjectName},#{mapping.auxiliaryPerson},#{mapping.auxiliaryDepartment},
+      #{mapping.subjectCode},#{mapping.subjectName},#{mapping.auxiliaryCustomer},#{mapping.auxiliaryPerson},#{mapping.auxiliaryDepartment},
       #{mapping.auxiliaryProject},#{mapping.auxiliarySupplier},#{mapping.auxiliaryContract},
       #{mapping.auxiliaryBankCard},#{mapping.auxiliaryBusinessPerson},#{mapping.sortOrder}
     )
@@ -89,33 +77,17 @@
     UPDATE feikong_config_catalog_node SET flow_config_id=#{versionId} WHERE node_id=#{nodeId}
   </update>
 
-  <!-- 标准默认值、历史版本与新版关系表。 -->
-  <select id="selectDefaultConfigs" resultType="map">
-    SELECT config_kind AS configKind, config_key AS configKey, sort_order AS sortOrder,
-           config_json AS configJson
-    FROM feikong_config_default
-    WHERE config_kind IN ('form','folder-form','flow','template')
-    ORDER BY config_kind, sort_order, config_key
-  </select>
-  <select id="selectVersionRows" resultType="map">
-    SELECT version_id AS versionId, config_kind AS configKind, config_key AS configKey,
-           version_no AS versionNo, config_json AS configJson, version_status AS versionStatus,
-           is_system AS isSystem, legacy_json AS legacyJson
-    FROM feikong_config_version
-    ORDER BY version_id
-  </select>
+  <!-- 配置版本与新版关系表。 -->
   <select id="selectVersionHeader" resultType="map">
     SELECT version_id AS versionId, config_kind AS configKind, config_key AS configKey,
-           version_no AS versionNo, config_json AS configJson, version_status AS versionStatus,
-           is_system AS isSystem, published_at AS publishedAt, published_by AS publishedBy,
-           legacy_json AS legacyJson
+           version_no AS versionNo, version_status AS versionStatus,
+           is_system AS isSystem, published_at AS publishedAt, published_by AS publishedBy
     FROM feikong_config_version WHERE version_id=#{versionId}
   </select>
   <select id="selectSystemVersion" resultType="map">
     SELECT version_id AS versionId, config_kind AS configKind, config_key AS configKey,
-           version_no AS versionNo, config_json AS configJson, version_status AS versionStatus,
-           is_system AS isSystem, published_at AS publishedAt, published_by AS publishedBy,
-           legacy_json AS legacyJson
+           version_no AS versionNo, version_status AS versionStatus,
+           is_system AS isSystem, published_at AS publishedAt, published_by AS publishedBy
     FROM feikong_config_version
     WHERE config_kind=#{kind} AND config_key=#{key} AND is_system=1
     ORDER BY version_no DESC LIMIT 1
@@ -127,10 +99,10 @@
   <insert id="insertVersionHeader" parameterType="map" useGeneratedKeys="true" keyProperty="versionId">
     INSERT INTO feikong_config_version(
       config_kind,config_key,version_no,config_json,version_status,is_system,
-      published_at,published_by,legacy_json,created_by
+      published_at,published_by,created_by
     ) VALUES(
       #{configKind},#{configKey},#{versionNo},CAST(#{configJson} AS JSON),#{versionStatus},#{isSystem},
-      #{publishedAt,jdbcType=TIMESTAMP},#{publishedBy,jdbcType=VARCHAR},CAST(#{legacyJson} AS JSON),#{createdBy}
+      #{publishedAt,jdbcType=TIMESTAMP},#{publishedBy,jdbcType=VARCHAR},#{createdBy}
     )
   </insert>
   <update id="updateVersionJson">
@@ -139,9 +111,6 @@
   <select id="latestVersion" resultType="string">
     SELECT config_json FROM feikong_config_version
     WHERE config_kind=#{kind} AND config_key=#{key} ORDER BY version_no DESC LIMIT 1
-  </select>
-  <select id="version" resultType="string">
-    SELECT config_json FROM feikong_config_version WHERE config_kind=#{kind} AND version_id=#{versionId}
   </select>
 
   <!-- 表单分组、字段、选项、列和规则。 -->
@@ -312,22 +281,6 @@
     )
   </insert>
 
-  <select id="migrationExists" resultType="int">
-    SELECT COUNT(*) FROM feikong_config_migration WHERE migration_key=#{key}
-  </select>
-  <insert id="markMigration">
-    INSERT INTO feikong_config_migration(migration_key) VALUES(#{key})
-    ON DUPLICATE KEY UPDATE applied_at=CURRENT_TIMESTAMP(3)
-  </insert>
-
-  <!-- 旧版模板接口保留用于迁移兼容。 -->
-  <select id="templateStateExists" resultType="int">SELECT COUNT(*) FROM feikong_config_template_state WHERE state_id=1</select>
-  <select id="savedTemplates" resultType="string">SELECT template_json FROM feikong_config_template ORDER BY template_id</select>
-  <select id="defaultTemplates" resultType="string">SELECT config_json FROM feikong_config_default WHERE config_kind='template' ORDER BY sort_order,config_key</select>
-  <insert id="markTemplatesSaved">INSERT INTO feikong_config_template_state(state_id,updated_by) VALUES(1,#{actorId}) ON DUPLICATE KEY UPDATE updated_by=VALUES(updated_by),updated_at=CURRENT_TIMESTAMP(3)</insert>
-  <delete id="deleteTemplates">DELETE FROM feikong_config_template</delete>
-  <insert id="insertTemplate">INSERT INTO feikong_config_template(template_id,template_json,updated_by) VALUES(#{id},CAST(#{json} AS JSON),#{actorId})</insert>
-  <select id="standardDefault" resultType="string">SELECT config_json FROM feikong_config_default WHERE config_kind=#{kind} AND config_key=#{key}</select>
   <select id="ledgerSubjects" resultType="map">
     SELECT subject_code AS code,subject_name AS name,available_auxiliary_accounting AS availableAuxiliaryAccounting,
            balance_direction AS balanceDirection,subject_attribute_name AS subjectAttributeName

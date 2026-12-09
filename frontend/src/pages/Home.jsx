@@ -20,7 +20,7 @@ function dateParts(value) {
 }
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：{ dispatch、list、todos、loading、history }。 */
-function Home({ dispatch, list, todos, loading, history }) {
+function Home({ dispatch, list, todos, loading, total, todoTotal, history }) {
   const flowRef = useRef(null);
   const [showReport, setShowReport] = useState(false);
   const [myPage, setMyPage] = useState(1);
@@ -29,19 +29,11 @@ function Home({ dispatch, list, todos, loading, history }) {
   const pageSize = 10;
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const refresh = () => {
-    dispatch({ type: 'documents/loadDocuments' });
-    dispatch({ type: 'documents/loadTodos' });
+    setMyPage(1); setTodoPage(1);
+    dispatch({ type: 'documents/loadDocuments', payload: { pageNum: 1, pageSize } });
+    dispatch({ type: 'documents/loadTodos', payload: { pageNum: 1, pageSize } });
   };
   useEffect(() => { refresh(); }, [dispatch]);
-
-  useEffect(() => {
-    const lastPage = Math.max(1, Math.ceil(list.length / pageSize));
-    if (myPage > lastPage) setMyPage(lastPage);
-  }, [list.length, myPage]);
-  useEffect(() => {
-    const lastPage = Math.max(1, Math.ceil(todos.length / pageSize));
-    if (todoPage > lastPage) setTodoPage(lastPage);
-  }, [todos.length, todoPage]);
 
   /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
   const deleteDraft = (row) => {
@@ -107,16 +99,16 @@ function Home({ dispatch, list, todos, loading, history }) {
         <section className="prototype-card home-list-card">
           <header className="prototype-card-head">我的申请 <button className="refresh-link" onClick={refresh}>⟳ 刷新</button></header>
           <Table className="home-ant-table" tableLayout="fixed" rowKey={(row) => row.documentType + '-' + row.documentId}
-            columns={myColumns} dataSource={list} loading={loading} pagination={{ current: myPage, pageSize, total: list.length,
-              showSizeChanger: false, showTotal: (total) => '共 ' + total + ' 条', onChange: setMyPage }}
+            columns={myColumns} dataSource={list} loading={loading} pagination={{ current: myPage, pageSize, total,
+              showSizeChanger: false, showTotal: (count) => '共 ' + count + ' 条', onChange: (page) => { setMyPage(page); dispatch({ type: 'documents/loadDocuments', payload: { pageNum: page, pageSize } }); } }}
             locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={loading ? '正在加载…' : '暂无申请记录'} /> }} />
         </section>
 
         <section className="prototype-card home-list-card">
           <header className="prototype-card-head">待我审批 <button className="refresh-link" onClick={refresh}>⟳ 刷新</button></header>
           <Table className="home-ant-table" tableLayout="fixed" rowKey={(row) => row.taskId || row.id || row.documentId}
-            columns={todoColumns} dataSource={todos} loading={loading} pagination={{ current: todoPage, pageSize, total: todos.length,
-              showSizeChanger: false, showTotal: (total) => '共 ' + total + ' 条', onChange: setTodoPage }}
+            columns={todoColumns} dataSource={todos} loading={loading} pagination={{ current: todoPage, pageSize, total: todoTotal,
+              showSizeChanger: false, showTotal: (count) => '共 ' + count + ' 条', onChange: (page) => { setTodoPage(page); dispatch({ type: 'documents/loadTodos', payload: { pageNum: page, pageSize } }); } }}
             locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={loading ? '正在加载…' : '暂无待审批事项'} /> }} />
         </section>
       </div>
@@ -126,5 +118,5 @@ function Home({ dispatch, list, todos, loading, history }) {
 }
 
 export default connect(({ documents }) => ({
-  list: documents.list, todos: documents.todos, loading: documents.loading,
+  list: documents.list, todos: documents.todos, loading: documents.loading, total: documents.total, todoTotal: documents.todoTotal,
 }))(Home);

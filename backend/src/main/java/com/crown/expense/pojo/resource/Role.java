@@ -16,6 +16,8 @@ public class Role {
     private String description;
     /** 生效标记：true 生效、false 停用。 */
     private Boolean enabled;
+    /** 角色成员数量；列表查询只返回数量，成员详情单独分页获取。 */
+    private Integer memberCount;
     /** 角色成员列表。 */
     private List<RoleMember> members;
 
@@ -33,6 +35,9 @@ public class Role {
 
     public Boolean getEnabled() { return enabled; }
     public void setEnabled(Boolean enabled) { this.enabled = enabled; }
+
+    public Integer getMemberCount() { return memberCount; }
+    public void setMemberCount(Integer memberCount) { this.memberCount = memberCount; }
 
     public List<RoleMember> getMembers() { return members; }
     public void setMembers(List<RoleMember> members) { this.members = members; }

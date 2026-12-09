@@ -27,9 +27,14 @@ public class ApprovalAction {
     public ApiEnvelope<?> list(@PathVariable String tab,
                                @RequestParam(required = false) Integer pageNum,
                                @RequestParam(required = false) Integer pageSize,
+                               @RequestParam(required = false) String documentNo,
+                               @RequestParam(required = false) String businessType,
+                               @RequestParam(required = false) String summary,
+                               @RequestParam(required = false) String applicant,
+                               @RequestParam(required = false) String status,
                                HttpServletRequest request) {
-        if (pageNum == null && pageSize == null) return ApiEnvelope.ok(approvalService.list(tab, actors.current(request)));
-        return ApiEnvelope.ok(approvalService.page(tab, pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize, actors.current(request)));
+        return ApiEnvelope.ok(approvalService.page(tab, pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize,
+                documentNo, businessType, summary, applicant, status, actors.current(request)));
     }
 
     @PostMapping("/{type}/{id}/actions")

@@ -16,11 +16,13 @@ public interface StaffMapper {
 
     /** 统计组织下符合条件的员工数量。 */
     long count(@Param("organizationId") String organizationId, @Param("keyword") String keyword,
-               @Param("status") String status, @Param("department") String department);
+               @Param("status") String status, @Param("department") String department, @Param("accountSetCode") String accountSetCode,
+               @Param("departmentIds") List<String> departmentIds, @Param("departmentNames") List<String> departmentNames);
 
     /** 分页查询组织下符合条件的员工。 */
     List<Staff> page(@Param("organizationId") String organizationId, @Param("keyword") String keyword,
-                     @Param("status") String status, @Param("department") String department,
+                     @Param("status") String status, @Param("department") String department, @Param("accountSetCode") String accountSetCode,
+                     @Param("departmentIds") List<String> departmentIds, @Param("departmentNames") List<String> departmentNames,
                      @Param("limit") int limit, @Param("offset") long offset);
 
     /** 查询单个员工。 */

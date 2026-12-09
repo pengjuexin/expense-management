@@ -17,6 +17,10 @@ public interface ManagedProjectMapper {
     /** 统计组织下符合条件的项目数量。 */
     long count(@Param("organizationId") String organizationId, @Param("keyword") String keyword);
 
+    /** 检查同一组织内是否已有其他项目使用该编码。 */
+    long countByCode(@Param("organizationId") String organizationId, @Param("code") String code,
+                     @Param("excludeId") String excludeId);
+
     /** 分页查询组织下符合条件的项目。 */
     List<ManagedProject> page(@Param("organizationId") String organizationId, @Param("keyword") String keyword,
                               @Param("limit") int limit, @Param("offset") long offset);

@@ -4,6 +4,7 @@
 package com.crown.expense.service.resource.impl;
 
 import com.crown.expense.common.PageResult;
+import com.crown.expense.common.ApiException;
 import com.crown.expense.pojo.resource.Supplier;
 import com.crown.expense.dao.resource.SupplierMapper;
 import com.crown.expense.security.Actor;
@@ -54,6 +55,9 @@ public class SupplierServiceImpl implements SupplierService {
         supplier.setIndustry(emptyIfNull(supplier.getIndustry()));
         supplier.setAddress(emptyIfNull(supplier.getAddress()));
         supplier.setLanguage(emptyIfNull(supplier.getLanguage()));
+        if (mapper.countByCode(actor.organizationId(), supplier.getCode(), supplier.getId()) > 0) {
+            throw ApiException.conflict("供应商编码已存在");
+        }
         mapper.upsert(supplier, actor.organizationId(), actor.id());
         return mapper.selectOne(actor.organizationId(), supplier.getId());
     }

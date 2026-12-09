@@ -13,6 +13,8 @@ public interface ResourceService {
     /** 查询数据；关键参数：type、actor。 */
     List<JsonNode> list(String type, Actor actor);
     PageResult<JsonNode> page(String type, int pageNum, int pageSize, String keyword, String status, String department, Actor actor);
+    PageResult<JsonNode> pageLease(int pageNum, int pageSize, String store, String lessor, String invoice,
+                                   String contractNo, String status, String range, Actor actor);
 
     /** 查询数据；关键参数：type、parentId、actor。 */
     List<JsonNode> listByParent(String type, String parentId, Actor actor);

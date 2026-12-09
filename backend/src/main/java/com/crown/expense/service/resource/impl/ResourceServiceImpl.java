@@ -37,9 +37,21 @@ public class ResourceServiceImpl implements ResourceService {
     public PageResult<JsonNode> page(String type, int pageNum, int pageSize, String keyword, String status, String department, Actor actor) {
         int safePage = Math.max(1, pageNum);
         int safeSize = Math.min(100, Math.max(1, pageSize));
-        long total = mapper.countByType(type, actor.organizationId(), keyword, status, department);
+        long total = mapper.countByType(type, actor.organizationId(), keyword, status, department, null, null, null, null, null, null);
         long offset = (long) (safePage - 1) * safeSize;
-        List<JsonNode> rows = mapper.pageByType(type, actor.organizationId(), keyword, status, department, safeSize, offset).stream().map(jsons::parse).toList();
+        List<JsonNode> rows = mapper.pageByType(type, actor.organizationId(), keyword, status, department, null, null, null, null, null, null, safeSize, offset).stream().map(jsons::parse).toList();
+        return new PageResult<>(safePage, safeSize, total, rows);
+    }
+
+    @Override
+    public PageResult<JsonNode> pageLease(int pageNum, int pageSize, String store, String lessor, String invoice,
+                                          String contractNo, String status, String range, Actor actor) {
+        int safePage = Math.max(1, pageNum);
+        int safeSize = Math.min(100, Math.max(1, pageSize));
+        long total = mapper.countByType("lease", actor.organizationId(), null, null, null, store, lessor, invoice, contractNo, status, range);
+        long offset = (long) (safePage - 1) * safeSize;
+        List<JsonNode> rows = mapper.pageByType("lease", actor.organizationId(), null, null, null, store, lessor, invoice, contractNo, status, range, safeSize, offset)
+                .stream().map(jsons::parse).toList();
         return new PageResult<>(safePage, safeSize, total, rows);
     }
 

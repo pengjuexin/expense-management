@@ -363,19 +363,15 @@ function preapprovalAmount(document) {
 
 /** 读取或请求数据；无输入参数。 */
 async function loadPreapprovalOptions() {
-  const [sources, documents] = await Promise.all([
-    api.listEffectivePreapprovals(),
-    api.listDocuments({ type: 'PREAPPROVAL' }).catch(() => []),
-  ]);
+  const sources = await api.listEffectivePreapprovals();
   return (sources || []).map((source) => {
-    const document = (documents || []).find((item) => item.documentNo === source.documentNo);
     return {
       ...source,
       value: source.documentNo,
       label: source.documentNo + ' · ' + source.summary + ' · ' + source.accountSetCode,
-      documentId: source.documentId || document?.documentId,
-      budgetAmount: preapprovalAmount(source) || preapprovalAmount(document),
-      status: source.status || document?.status,
+      documentId: source.documentId,
+      budgetAmount: preapprovalAmount(source),
+      status: source.status,
     };
   });
 }
@@ -396,7 +392,8 @@ function filterPreapprovalOptions(options, other, catalog) {
 /** 实现此模块的界面或数据处理逻辑；关键参数：options、documentNo。 */
 async function preserveSelectedPreapproval(options, documentNo) {
   if (!documentNo || options.some((item) => item.value === documentNo || item.documentNo === documentNo)) return options;
-  const documents = await api.listDocuments({ type: 'PREAPPROVAL' }).catch(() => []);
+  const result = await api.listDocuments({ type: 'PREAPPROVAL', documentNo, pageNum: 1, pageSize: 1 }).catch(() => null);
+  const documents = result?.records || [];
   const document = (documents || []).find((item) => item.documentNo === documentNo);
   if (!document) return options;
   return [...options, {
@@ -417,7 +414,8 @@ async function resolvePreapprovalBudget(documentNo, options = [], refresh = fals
   let document = null;
   let formData = null;
   if (refresh || !documentId || !budgetAmount) {
-    const documents = await api.listDocuments({ type: 'PREAPPROVAL' }).catch(() => []);
+    const result = await api.listDocuments({ type: 'PREAPPROVAL', documentNo, pageNum: 1, pageSize: 1 }).catch(() => null);
+    const documents = result?.records || [];
     document = (documents || []).find((item) => item.documentNo === documentNo) || null;
     documentId = documentId || document?.documentId;
     budgetAmount = preapprovalAmount(document) || budgetAmount;
@@ -565,10 +563,10 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       api.getPublishedConfigCatalog().catch(() => api.getConfigCatalog()),
       api.listAccountSets().catch(() => []),
       api.listDepartments().catch(() => []),
-      api.listRoles().catch(() => []),
+      api.listRoleOptions().catch(() => []),
       api.listManagedProjects({ pageNum: 1, pageSize: 100, status: '启用' }).catch(() => ({ records: [] })),
       api.listSuppliers({ pageNum: 1, pageSize: 100, status: '启用' }).catch(() => ({ records: [] })),
-      api.listStaff().catch(() => []),
+      api.listStaffOptions().catch(() => []),
       api.getCurrentStaff().catch(() => null),
     ]);
     const projects = projectsResult?.records || [];

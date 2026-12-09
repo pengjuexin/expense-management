@@ -27,10 +27,16 @@ public class LeaseAction {
     /** 查询数据；关键参数：request。 */
     public ApiEnvelope<?> list(@RequestParam(required = false) Integer pageNum,
                                @RequestParam(required = false) Integer pageSize,
+                               @RequestParam(required = false) String store,
+                               @RequestParam(required = false) String lessor,
+                               @RequestParam(required = false) String invoice,
+                               @RequestParam(required = false) String contractNo,
+                               @RequestParam(required = false) String status,
+                               @RequestParam(required = false) String range,
                                HttpServletRequest request) {
         var actor = actors.current(request);
-        if (pageNum == null && pageSize == null) return ApiEnvelope.ok(leaseService.list(actor));
-        return ApiEnvelope.ok(leaseService.page(pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize, actor));
+        return ApiEnvelope.ok(leaseService.page(pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize,
+                store, lessor, invoice, contractNo, status, range, actor));
     }
 
     @GetMapping("/{id}")

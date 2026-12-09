@@ -3,8 +3,16 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.crown.expense.dao.finance.FinanceMapper">
   <select id="vouchers" resultType="map">SELECT voucher_id AS voucherId,push_status AS pushStatus,voucher_json AS voucherJson,pushed_at AS pushedAt FROM feikong_voucher WHERE organization_id=#{organizationId} ORDER BY created_at DESC</select>
-  <select id="countVouchers" resultType="long">SELECT COUNT(*) FROM feikong_voucher WHERE organization_id=#{organizationId}</select>
-  <select id="pageVouchers" resultType="map">SELECT voucher_id AS voucherId,push_status AS pushStatus,voucher_json AS voucherJson,pushed_at AS pushedAt FROM feikong_voucher WHERE organization_id=#{organizationId} ORDER BY created_at DESC LIMIT #{limit} OFFSET #{offset}</select>
+  <sql id="voucherFilters">
+    <if test="type != null and type != ''">AND (JSON_UNQUOTE(JSON_EXTRACT(voucher_json,'$.documentTypeName')) LIKE CONCAT('%',#{type},'%') OR JSON_UNQUOTE(JSON_EXTRACT(voucher_json,'$.voucherType')) LIKE CONCAT('%',#{type},'%') OR JSON_UNQUOTE(JSON_EXTRACT(voucher_json,'$.bizType')) LIKE CONCAT('%',#{type},'%') OR JSON_UNQUOTE(JSON_EXTRACT(voucher_json,'$.approvalType')) LIKE CONCAT('%',#{type},'%'))</if>
+    <if test="summary != null and summary != ''">AND (JSON_UNQUOTE(JSON_EXTRACT(voucher_json,'$.summary')) LIKE CONCAT('%',#{summary},'%') OR JSON_UNQUOTE(JSON_EXTRACT(voucher_json,'$.title')) LIKE CONCAT('%',#{summary},'%'))</if>
+    <if test="department != null and department != ''">AND (JSON_UNQUOTE(JSON_EXTRACT(voucher_json,'$.department')) LIKE CONCAT('%',#{department},'%') OR JSON_UNQUOTE(JSON_EXTRACT(voucher_json,'$.departmentName')) LIKE CONCAT('%',#{department},'%') OR JSON_UNQUOTE(JSON_EXTRACT(voucher_json,'$.dept')) LIKE CONCAT('%',#{department},'%'))</if>
+    <if test="status == '已推送'">AND push_status='PUSHED'</if>
+    <if test="status == '推送失败'">AND push_status IN ('FAILED','PUSH_FAILED','ERROR')</if>
+    <if test="status == '已生成'">AND push_status IN ('GENERATED','PENDING')</if>
+  </sql>
+  <select id="countVouchers" resultType="long">SELECT COUNT(*) FROM feikong_voucher WHERE organization_id=#{organizationId}<include refid="voucherFilters"/></select>
+  <select id="pageVouchers" resultType="map">SELECT voucher_id AS voucherId,push_status AS pushStatus,voucher_json AS voucherJson,pushed_at AS pushedAt FROM feikong_voucher WHERE organization_id=#{organizationId}<include refid="voucherFilters"/> ORDER BY created_at DESC LIMIT #{limit} OFFSET #{offset}</select>
   <select id="voucherForDocument" resultType="string">SELECT voucher_json FROM feikong_voucher WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId}</select>
   <select id="voucherByIdOrNumber" resultType="map">SELECT voucher_id AS voucherId,push_status AS pushStatus,voucher_json AS voucherJson FROM feikong_voucher WHERE organization_id=#{organizationId} AND (voucher_id=#{id} OR document_no=#{id}) LIMIT 1</select>
   <update id="updateVoucherJson">UPDATE feikong_voucher SET voucher_json=CAST(#{json} AS JSON) WHERE organization_id=#{organizationId} AND voucher_id=#{id} AND push_status&lt;&gt;'PUSHED'</update>

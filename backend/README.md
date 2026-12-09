@@ -57,7 +57,7 @@ POST /api/documents/{type}/{id}/submit
 ../sql/insert-all-data.sql（必需：标准配置、五字段账簿科目、基础资料及本地演示数据）
 ```
 
-按顺序执行建表脚本和插数脚本。新增的配置关系化表已经合并到 `../sql/schema-oceanbase-mysql.sql`；已有数据库先执行完整 schema（`CREATE TABLE IF NOT EXISTS` 会补齐新增表），再执行一次 `../sql/migrate-config-relational.sql` 补充 `feikong_config_version` 的版本字段。全新数据库直接执行完整 schema 即可。建表脚本会兼容升级旧版三列账簿科目表。需要重置时单独执行 `../sql/drop-all-tables.sql`；它会删除业务库中的全部表和数据。
+按顺序执行建表脚本和插数脚本。初始化空库时执行 `schema-oceanbase-mysql.sql` 后执行 `insert-all-data.sql`；默认配置直接写入各自的关系表，后端不迁移旧数据。需要重置时单独执行 `../sql/drop-all-tables.sql`；它会删除业务库中的全部表和数据。
 
 在 `backend/` 目录启动服务：
 
@@ -89,7 +89,7 @@ SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 - 四类单据分别写入 `feikong_reimbursement_doc`、`feikong_preapproval_doc`、`feikong_advance_doc`、`feikong_loan_doc`；`v_doc_index` 提供跨类型查询视图。动态字段以 `form_data` JSON 保存，常用的状态、金额、申请人、账套、表单类型和版本另列为可索引字段。
 - `feikong_config_catalog_node` 保存业务管理的菜单/表单树及业务开关，`feikong_config_node_preapproval_form` 保存表单允许关联的事前审批类型；目录节点通过 `form_config_id` / `flow_config_id` 指向当前生效版本，继承节点留空并沿父节点解析。
 - `feikong_config_version` 是不可变版本头，`config_kind` 为 `form`、`folder-form` 或 `flow`，记录版本号、发布状态和系统默认标记。表单明细拆到 `feikong_form_group`、`feikong_form_field`、`feikong_form_field_option`、`feikong_form_field_column`、`feikong_form_version_setting`；流程明细拆到 `feikong_flow_node`、`feikong_flow_node_role`、`feikong_flow_condition`。设计器接口仍组装为原嵌套 JSON，历史单据按 `form_version_id` 读取原版本；审批实例继续保存流程快照。
-- `feikong_config_default` 和 `feikong_config_template` 仅作为迁移/初始化来源保留。后端首次启动会把 42 组表单、5 组文件夹表单、42 组流程和 15 个分组模板迁移到关系表，并写入 `feikong_config_migration` 标记；已有数据库需先执行 `../sql/migrate-config-relational.sql`。`feikong_ledger_subject` 保存科目编码、名称、可用辅助核算、余额方向和科目属性，科目映射名称按编码层级在服务端拼接。
+- 默认菜单、表单和流程基线分别写入 `feikong_config_catalog_node`、`feikong_config_version` 及对应的表单/流程关系表；分组模板写入 `feikong_form_template` 和 `feikong_form_template_field`。这些默认数据由 `../sql/insert-all-data.sql` 直接写入业务表，后端不执行启动迁移。`feikong_config_default` 已废弃，不再由后端读取或由插数脚本创建。`feikong_ledger_subject` 保存科目编码、名称、可用辅助核算、余额方向和科目属性，科目映射名称按编码层级在服务端拼接。
 - `feikong_approval_task` 保存当前待办及处理结果，`feikong_approval_log` 保存按时间排列的操作轨迹。支持角色节点、条件节点和会签节点；审批节点按角色成员分配，条件节点使用前端流程设计器的字段/关系/值 JSON。
 - `feikong_resource` 承载组织、账套及部门树、人员、角色成员、供应商、项目和租赁记录。结构化核心交易使用单独主表，变化频繁的配置资料使用 JSON。
 - `feikong_invoice_claim` 在提交时登记发票号码，提供单据内重复检查和跨单据重复拦截。

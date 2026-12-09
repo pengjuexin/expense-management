@@ -22,7 +22,10 @@ const endpoint = (api, id) => api + '/' + encodeURIComponent(id);
 
 export default function Operations({ config, title }) {
   const [list, setList] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState({ pageNum: 1, pageSize: 10 });
   const [query, setQuery] = useState('');
+  const [appliedQuery, setAppliedQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
   const [dialog, setDialog] = useState(null);
@@ -33,17 +36,20 @@ export default function Operations({ config, title }) {
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
-    request(config.api, { signal: controller.signal })
+    const params = new URLSearchParams({ pageNum: page.pageNum, pageSize: page.pageSize });
+    if (appliedQuery.trim()) params.set('keyword', appliedQuery.trim());
+    request(config.api + '?' + params.toString(), { signal: controller.signal })
       .then((data) => {
         if (controller.signal.aborted) return;
-        const rows = Array.isArray(data) ? data : data?.items;
+        const rows = Array.isArray(data) ? data : data?.records || data?.items;
         if (!Array.isArray(rows)) throw new Error('接口返回了无效的列表数据');
         setList(rows);
+        setTotal(Array.isArray(data) ? rows.length : Number(data?.total || 0));
       })
-      .catch((failure) => { if (!controller.signal.aborted) { setList([]); reportRequestError(failure, '列表加载失败'); } })
+      .catch((failure) => { if (!controller.signal.aborted) { setList([]); setTotal(0); reportRequestError(failure, '列表加载失败'); } })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [config.api, revision]);
+  }, [config.api, revision, page.pageNum, page.pageSize, appliedQuery]);
 
   /** 实现此模块的界面或数据处理逻辑；关键参数：mode、row、action。 */
   const start = (mode, row, action) => {
@@ -82,16 +88,18 @@ export default function Operations({ config, title }) {
       <Button type="link" danger onClick={() => start('delete',row)}>删除</Button></>}
     {config.actions?.map((action) => <Button key={action[0]} type="link" onClick={() => start('action',row,action)}>{action[1]}</Button>)}
   </Space> });
-  const matches = list.filter((row) => config.columns.some(([key]) => display(row[key]).toLowerCase().includes(query.trim().toLowerCase())));
   return <>
     <div className="page-heading"><Typography.Title level={3}>{title}</Typography.Title>
-      <Space><Input.Search placeholder="搜索当前列表" allowClear value={query} onChange={(event)=>setQuery(event.target.value)} />
+      <Space><Input.Search placeholder="搜索当前列表" allowClear value={query} onChange={(event)=>setQuery(event.target.value)}
+          onSearch={(value) => { setAppliedQuery(value); setPage((current) => ({ ...current, pageNum: 1 })); }} />
         <Button onClick={load}>刷新</Button>
         {config.editable && <Button type="primary" disabled={loading} onClick={()=>start('create')}>新增</Button>}
       </Space>
     </div>
     <Card bodyStyle={{padding:0}}>
-      <Table loading={loading} scroll={{x:702}} rowKey={getId} columns={columns} dataSource={matches} pagination={{pageSize:10}} />
+      <Table loading={loading} scroll={{x:702}} rowKey={getId} columns={columns} dataSource={list}
+        pagination={{ current: page.pageNum, pageSize: page.pageSize, total, showTotal: (count) => '共 ' + count + ' 条',
+          onChange: (pageNum, pageSize) => setPage({ pageNum, pageSize }) }} />
     </Card>
     <Modal open={!!dialog} width={480} title={dialog?.action?.[1] || ({view:'详情',edit:'编辑',create:'新增',delete:'确认删除'})[dialog?.mode]}
       onCancel={() => !busy && setDialog(null)} confirmLoading={busy} onOk={commit} cancelText="取消" footer={dialog?.mode === 'view' ? null : undefined}>

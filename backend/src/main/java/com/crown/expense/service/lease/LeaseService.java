@@ -8,7 +8,8 @@ import java.util.List;
 /** 租赁业务操作，由 LeaseServiceImpl 实现。 */
 public interface LeaseService {
     List<JsonNode> list(Actor actor);
-    PageResult<JsonNode> page(int pageNum, int pageSize, Actor actor);
+    PageResult<JsonNode> page(int pageNum, int pageSize, String store, String lessor, String invoice, String contractNo,
+                              String status, String range, Actor actor);
     JsonNode get(String id, Actor actor);
     JsonNode renewal(String id, JsonNode body, Actor actor);
     JsonNode invoiceProcess(String id, JsonNode body, Actor actor);

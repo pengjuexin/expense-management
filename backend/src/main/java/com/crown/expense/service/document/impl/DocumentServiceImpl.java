@@ -83,14 +83,15 @@ public class DocumentServiceImpl implements DocumentService {
 
     /** 按页查询当前用户的单据；页码从 1 开始，每页最多 100 条。 */
     @Override
-    public PageResult<JsonNode> page(int pageNum, int pageSize, String type, Actor actor) {
+    public PageResult<JsonNode> page(int pageNum, int pageSize, String type, String documentNo, String businessType,
+                                    String summary, String status, Actor actor) {
         int safePageNum = Math.max(1, pageNum);
         int safePageSize = Math.min(100, Math.max(1, pageSize));
         String normalizedType = type == null || type.isBlank() ? null : type.toUpperCase();
         if (normalizedType != null) table(normalizedType);
-        long total = mapper.countDocuments(actor.organizationId(), actor.id(), normalizedType);
+        long total = mapper.countDocuments(actor.organizationId(), actor.id(), normalizedType, documentNo, businessType, summary, status);
         long offset = (long) (safePageNum - 1) * safePageSize;
-        List<JsonNode> rows = mapper.pageDocuments(actor.organizationId(), actor.id(), normalizedType, safePageSize, offset)
+        List<JsonNode> rows = mapper.pageDocuments(actor.organizationId(), actor.id(), normalizedType, documentNo, businessType, summary, status, safePageSize, offset)
                 .stream().map(this::row).toList();
         return new PageResult<>(safePageNum, safePageSize, total, rows);
     }
@@ -303,6 +304,46 @@ public class DocumentServiceImpl implements DocumentService {
                     item.put("agreedInvoiceType", configuredText(doc, form, "约定发票类型", "invoiceType"));
                     return (JsonNode) item;
                 }).toList();
+    }
+
+    @Override
+    public PageResult<JsonNode> pageProjectLedger(int pageNum, int pageSize, String preapprovalNo, String projectName, String department,
+                                                   String applicant, String status, Actor actor) {
+        int safePage = Math.max(1, pageNum);
+        int safeSize = Math.min(100, Math.max(1, pageSize));
+        long total = mapper.countProjectLedger(actor.organizationId(), preapprovalNo, projectName, department, applicant, status);
+        long offset = (long) (safePage - 1) * safeSize;
+        List<JsonNode> rows = mapper.pageProjectLedger(actor.organizationId(), preapprovalNo, projectName, department, applicant, status, safeSize, offset)
+                .stream().map(record -> projectLedgerRow(record)).toList();
+        return new PageResult<>(safePage, safeSize, total, rows);
+    }
+
+    private JsonNode projectLedgerRow(Map<String, Object> record) {
+        JsonNode doc = row(record, "PREAPPROVAL");
+        JsonNode form = doc.path("formData");
+        ObjectNode item = jsons.object(doc);
+        BigDecimal reimbursed = decimalValue(value(record, "reimbursedAmount", "reimbursed_amount"));
+        BigDecimal budget = doc.path("totalAmount").decimalValue();
+        BigDecimal remaining = budget.subtract(reimbursed).max(BigDecimal.ZERO);
+        item.put("projectName", jsons.text(form, "projectName", jsons.text(form, "summary", doc.path("summary").asText())));
+        item.put("projectType", jsons.text(form, "projectType", doc.path("documentTypeName").asText()));
+        item.put("preapprovalNo", doc.path("documentNo").asText());
+        item.put("preapprovalTitle", doc.path("documentTypeName").asText());
+        item.put("applicationAmount", budget); item.put("projectAmount", budget); item.put("reimbursedAmount", reimbursed);
+        item.put("availableAmount", remaining);
+        item.put("status", projectStatus(doc.path("status").asText(), remaining));
+        item.put("estimatedTaxInclusiveAmount", configuredAmount(doc, form, "预估含税金额", "estimate", budget));
+        item.put("agreedTaxRate", configuredText(doc, form, "约定税率", "taxRate"));
+        item.put("agreedInvoiceType", configuredText(doc, form, "约定发票类型", "invoiceType"));
+        return item;
+    }
+
+    private BigDecimal decimalValue(Object value) {
+        if (value instanceof BigDecimal decimal) return decimal;
+        if (value instanceof Number number) return new BigDecimal(number.toString());
+        if (value == null) return BigDecimal.ZERO;
+        try { return new BigDecimal(value.toString()); }
+        catch (NumberFormatException ignored) { return BigDecimal.ZERO; }
     }
 
     /** 查询数据；关键参数：type、id。 */

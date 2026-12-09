@@ -112,20 +112,24 @@ public class ApprovalServiceImpl implements ApprovalService {
 
     /** 查询指定审批页；支持待办和已办列表。 */
     @Override
-    public PageResult<JsonNode> page(String tab, int pageNum, int pageSize, Actor actor) {
+    public PageResult<JsonNode> page(String tab, int pageNum, int pageSize, String documentNo, String businessType,
+                                     String summary, String applicant, String status, Actor actor) {
         int safePage = Math.max(1, pageNum);
         int safeSize = Math.min(100, Math.max(1, pageSize));
         long offset = (long) (safePage - 1) * safeSize;
         List<Map<String, Object>> rows;
         long total;
         if ("todo".equals(tab)) {
-            total = mapper.countTodoRows(actor.id(), actor.organizationId());
-            rows = mapper.pageTodoRows(actor.id(), actor.organizationId(), safeSize, offset);
+            total = mapper.countTodoRows(actor.id(), actor.organizationId(), documentNo, businessType, summary, applicant, status);
+            rows = mapper.pageTodoRows(actor.id(), actor.organizationId(), documentNo, businessType, summary, applicant, status, safeSize, offset);
         } else if ("done".equals(tab)) {
-            total = mapper.countDoneRows(actor.id(), actor.organizationId());
-            rows = mapper.pageDoneRows(actor.id(), actor.organizationId(), safeSize, offset);
+            total = mapper.countDoneRows(actor.id(), actor.organizationId(), documentNo, businessType, summary, applicant, status);
+            rows = mapper.pageDoneRows(actor.id(), actor.organizationId(), documentNo, businessType, summary, applicant, status, safeSize, offset);
+        } else if ("history".equals(tab)) {
+            total = mapper.countHistoryRows(actor.id(), actor.organizationId(), documentNo, businessType, summary, applicant, status);
+            rows = mapper.pageHistoryRows(actor.id(), actor.organizationId(), documentNo, businessType, summary, applicant, status, safeSize, offset);
         } else {
-            throw ApiException.badRequest("查询分页暂不支持此审批列表类型");
+            throw ApiException.badRequest("未知审批列表类型");
         }
         return new PageResult<>(safePage, safeSize, total, rows.stream().map(this::taskRow).toList());
     }

@@ -124,7 +124,7 @@ export default function Rules() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([api.getConfigCatalog(), api.listConfigTemplates(), api.listRoles(), api.getLedgerSubjects()])
+    Promise.all([api.getConfigCatalog(), api.listConfigTemplates(), api.listRoleOptions(), api.getLedgerSubjects()])
       .then(([tree, formTemplates, roleRows, subjectRows]) => {
         if (!active) return;
         setCatalog(tree || []); setTemplates(formTemplates || []); setRoles(roleRows || []); setLedgerSubjects(subjectRows || []);
@@ -508,7 +508,7 @@ export default function Rules() {
         </Form.Item>
         <Form.Item name="subjectName" label="科目名称"><Input readOnly placeholder="选择科目代码后自动带出" /></Form.Item>
         <Form.Item name="auxiliaryAccounting" label="辅助核算" extra={!bankAccountAuxiliaryAllowed ? '开启“关联付款”后才能勾选银行账号。' : null}>
-          <Checkbox.Group options={['供应商', '部门', '员工', '项目', '银行账号', '业务员']} />
+          <Checkbox.Group options={['客户', '供应商', '部门', '员工', '项目', '银行账号', '业务员']} />
         </Form.Item>
       </Form>
     </Modal>
@@ -579,7 +579,22 @@ export default function Rules() {
   /** 处理用户操作；关键参数：code。 */
   function onMappingSubjectChange(code) {
     const subject = ledgerSubjectByCode.get(code);
-    mappingForm.setFieldsValue({ subjectName: subject?.name || '' });
+    const sourceAuxiliary = subject?.availableAuxiliaryAccounting;
+    const auxiliaryLabels = Array.isArray(sourceAuxiliary)
+      ? sourceAuxiliary
+      : String(sourceAuxiliary || '').split('|');
+    const supportedAuxiliary = new Set(['客户', '供应商', '部门', '员工', '项目', '银行账号', '业务员']);
+    const auxiliaryAccounting = [...new Set(auxiliaryLabels
+      .map((value) => String(value || '').trim())
+      .filter(Boolean)
+      .map((value) => value === '个人' ? '员工' : value === '银行卡' ? '银行账号' : value)
+      .filter((value) => supportedAuxiliary.has(value))
+      .filter((value) => value !== '银行账号' || bankAccountAuxiliaryAllowed))];
+    mappingAuxiliaryRef.current = auxiliaryAccounting;
+    if (!bankAccountAuxiliaryAllowed && auxiliaryLabels.some((value) => String(value).trim() === '银行账号' || String(value).trim() === '银行卡')) {
+      message.warning('请先在“单据其他配置”中开启“关联付款”，再配置银行账号辅助核算');
+    }
+    mappingForm.setFieldsValue({ subjectName: subject?.name || '', auxiliaryAccounting });
     setSubjectQuery(code || '');
   }
 
@@ -811,7 +826,7 @@ function FlowDesigner({ visible, value, documentName, roles, saving, onSave, onC
   const nodes = flow.nodes || [];
   const selectedIndex = nodes.findIndex((item) => item.id === selectedId);
   const selectedNode = nodes[selectedIndex];
-  const roleOptions = (roles || []).filter((role) => role.enabled !== false).map((role) => ({ value: role.name, label: role.name + ' · ' + (role.members?.length || 0) + ' 人' }));
+  const roleOptions = (roles || []).filter((role) => role.enabled !== false).map((role) => ({ value: role.name, label: role.name + ' · ' + (role.memberCount ?? role.members?.length ?? 0) + ' 人' }));
   const typeNames = { approver: '审批人节点', sign: '会签节点', condition: '条件节点' };
   /** 实现此模块的界面或数据处理逻辑；关键参数：id、patch。 */
   const update = (id, patch) => setFlow((current) => ({ ...current, nodes: current.nodes.map((node) => node.id === id ? { ...node, ...patch } : node) }));
@@ -936,7 +951,7 @@ function FlowDesigner({ visible, value, documentName, roles, saving, onSave, onC
             {selectedNode.type === 'approver' && <>
               <label className="designer-label">审批人设置（角色）</label>
               <Select value={selectedNode.role || undefined} options={roleOptions} placeholder="选择审批角色" onChange={(role) => update(selectedNode.id, { role })} />
-              <div className="designer-hint">{selectedNode.role || '该角色'}：{roles.find((role) => role.name === selectedNode.role)?.members?.length || 0} 名成员（按角色管理中的成员执行）</div>
+              <div className="designer-hint">{selectedNode.role || '该角色'}：{roles.find((role) => role.name === selectedNode.role)?.memberCount ?? roles.find((role) => role.name === selectedNode.role)?.members?.length ?? 0} 名成员（按角色管理中的成员执行）</div>
             </>}
             {selectedNode.type === 'sign' && <>
               <label className="designer-label">会签人（角色）</label>
@@ -987,7 +1002,7 @@ function FlowDesigner({ visible, value, documentName, roles, saving, onSave, onC
       <Table size="small" pagination={false} rowKey="key" dataSource={signDraft.map((role, index) => ({ key: index, role }))} columns={[
         { title: '序号', width: 64, render: (_, __, index) => index + 1 },
         { title: '会签角色', render: (_, row, index) => <Select value={row.role || undefined} options={roleOptions} placeholder="选择角色" onChange={(role) => setSignDraft((current) => current.map((item, i) => i === index ? role : item))} /> },
-        { title: '角色成员', width: 99, render: (_, row) => (roles.find((item) => item.name === row.role)?.members?.length || 0) + ' 人' },
+        { title: '角色成员', width: 99, render: (_, row) => (roles.find((item) => item.name === row.role)?.memberCount ?? roles.find((item) => item.name === row.role)?.members?.length ?? 0) + ' 人' },
         { title: '操作', width: 72, render: (_, __, index) => <Button type="link" danger onClick={() => setSignDraft((current) => current.filter((_, i) => i !== index))}>删除</Button> },
       ]} />
       <Button type="link" icon={<PlusOutlined />} onClick={() => setSignDraft((current) => [...current, ''])}>添加会签人</Button>

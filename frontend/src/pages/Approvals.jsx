@@ -188,7 +188,7 @@ function Approvals({ dispatch, location, history }) {
     let current = true;
     setListLoading(true);
     setSelectedTaskIds([]);
-    api.listApprovalRecords(activeTab, activeTab === 'history' ? {} : { pageNum, pageSize }).then((result) => {
+    api.listApprovalRecords(activeTab, { pageNum, pageSize, ...filters }).then((result) => {
       if (current) {
         const rows = Array.isArray(result) ? result : result?.records || [];
         setRecords(rows); setTotalRecords(Array.isArray(result) ? rows.length : result?.total || 0);
@@ -202,7 +202,7 @@ function Approvals({ dispatch, location, history }) {
       if (current) setListLoading(false);
     });
     return () => { current = false; };
-  }, [activeTab, refreshToken, pageNum, pageSize]);
+  }, [activeTab, refreshToken, pageNum, pageSize, filters]);
 
   useEffect(() => {
     setPageNum(1);
@@ -243,11 +243,13 @@ function Approvals({ dispatch, location, history }) {
       if (configNode?.other?.requirePreapproval === true) {
         const sourceNo = detail?.formData?.sourcePreapprovalId || document.formData?.sourcePreapprovalId;
         if (sourceNo) {
-          const [preapprovals, projectRows] = await Promise.all([
-            api.listDocuments({ type: 'PREAPPROVAL' }).catch(() => []),
-            api.listProjectLedger().catch(() => []),
+          const [preapprovalResult, projectResult] = await Promise.all([
+            api.listDocuments({ type: 'PREAPPROVAL', documentNo: sourceNo, pageNum: 1, pageSize: 1 }).catch(() => null),
+            api.listProjectLedger({ preapprovalNo: sourceNo, pageNum: 1, pageSize: 1 }).catch(() => null),
           ]);
           if (requestId !== detailRequestId.current) return;
+          const preapprovals = preapprovalResult?.records || [];
+          const projectRows = projectResult?.records || [];
           let sourceDocument = (preapprovals || []).find((item) => String(item.documentNo) === String(sourceNo) || String(item.documentId) === String(sourceNo));
           let projectRow = (projectRows || []).find((item) => [item.documentNo, item.preapprovalNo, item.registrationNo].some((value) => String(value || '') === String(sourceNo)));
           if (!sourceDocument && projectRow?.documentNo) {
@@ -426,16 +428,10 @@ function Approvals({ dispatch, location, history }) {
   };
 
   const isTodo = activeTab === 'todo';
-  const businessTypes = [...new Set(records.map(approvalBusinessType).filter((value) => value && value !== '—'))];
-  const statusOptions = [...new Set(records.map(approvalStatus).filter((value) => value && value !== '—'))];
-  /** 实现此模块的界面或数据处理逻辑；关键参数：value、keyword。 */
-  const includesText = (value, keyword) => String(value || '').toLowerCase().includes(keyword.trim().toLowerCase());
-  const filteredRecords = records.filter((row) =>
-    (!filters.documentNo || includesText(row.documentNo, filters.documentNo))
-    && (!filters.businessType || approvalBusinessType(row) === filters.businessType)
-    && (!filters.summary || includesText(row.summary, filters.summary))
-    && (!filters.applicant || includesText(row.applicantName || row.applicant, filters.applicant))
-    && (!filters.status || isTodo || approvalStatus(row) === filters.status));
+  const statusOptions = [
+    ['PENDING_APPROVAL', '审批中'], ['APPROVED', '已通过'], ['EFFECTIVE', '已通过'], ['CHANGED', '已通过'],
+    ['RETURNED', '已退回'], ['REJECTED', '已退回'], ['DRAFT', '草稿'], ['CHANGE_PENDING', '变更审批中'],
+  ];
   const columns = isTodo ? [
     { title: '单据号码', dataIndex: 'documentNo', width: 167 },
     { title: '业务类型', dataIndex: 'documentTypeName', width: 149, render: (_, row) => approvalBusinessType(row) },
@@ -672,24 +668,22 @@ function Approvals({ dispatch, location, history }) {
       <div className="voucher-filter-grid approval-filter-grid">
         <label>单据编号<Input value={draftFilters.documentNo} placeholder="请输入单据编号" allowClear
           onChange={(event) => setDraftFilters((current) => ({ ...current, documentNo: event.target.value }))} /></label>
-        <label>业务类型<Select value={draftFilters.businessType || undefined} placeholder="请选择业务类型" allowClear
-          onChange={(value) => setDraftFilters((current) => ({ ...current, businessType: value || '' }))}>
-          {businessTypes.map((value) => <Select.Option key={value} value={value}>{value}</Select.Option>)}
-        </Select></label>
+        <label>业务类型<Input value={draftFilters.businessType} placeholder="请输入业务类型" allowClear
+          onChange={(event) => setDraftFilters((current) => ({ ...current, businessType: event.target.value }))} /></label>
         <label>摘要<Input value={draftFilters.summary} placeholder="请输入摘要" allowClear
           onChange={(event) => setDraftFilters((current) => ({ ...current, summary: event.target.value }))} /></label>
         <Button type="link" className="filter-more-button" icon={showMoreFilters ? <UpOutlined /> : <DownOutlined />}
           onClick={() => setShowMoreFilters((visible) => !visible)}>{showMoreFilters ? '收起筛选' : '更多筛选'}</Button>
         <Space className="voucher-filter-actions">
-          <Button type="primary" onClick={() => { setFilters({ ...draftFilters }); setSelectedTaskIds([]); }}>查询</Button>
-          <Button onClick={() => { setDraftFilters(EMPTY_APPROVAL_FILTERS); setFilters(EMPTY_APPROVAL_FILTERS); setSelectedTaskIds([]); setShowMoreFilters(false); }}>重置</Button>
+          <Button type="primary" onClick={() => { setPageNum(1); setFilters({ ...draftFilters }); setSelectedTaskIds([]); }}>查询</Button>
+          <Button onClick={() => { setDraftFilters(EMPTY_APPROVAL_FILTERS); setFilters(EMPTY_APPROVAL_FILTERS); setPageNum(1); setSelectedTaskIds([]); setShowMoreFilters(false); }}>重置</Button>
         </Space>
         {showMoreFilters && <>
           <label className="approval-extra-filter">提单人<Input value={draftFilters.applicant} placeholder="请输入提单人" allowClear
             onChange={(event) => setDraftFilters((current) => ({ ...current, applicant: event.target.value }))} /></label>
           {!isTodo && <label className="approval-extra-filter">状态<Select value={draftFilters.status || undefined} placeholder="请选择状态" allowClear
             onChange={(value) => setDraftFilters((current) => ({ ...current, status: value || '' }))}>
-            {statusOptions.map((value) => <Select.Option key={value} value={value}>{value}</Select.Option>)}
+            {statusOptions.map(([value, label]) => <Select.Option key={value} value={value}>{label}</Select.Option>)}
           </Select></label>}
         </>}
       </div>
@@ -702,7 +696,7 @@ function Approvals({ dispatch, location, history }) {
           onClick={batchApprove}>批量通过所选{selectedCount ? '（' + selectedCount + '）' : ''}</Button>}
       </div>
       <Table rowKey={(row) => row.taskId || row.id || row.documentId || row.documentNo}
-        rowSelection={rowSelection} columns={columns} dataSource={filteredRecords} loading={listLoading || busy}
+        rowSelection={rowSelection} columns={columns} dataSource={records} loading={listLoading || busy}
         pagination={{ current: pageNum, pageSize, total: totalRecords, showTotal: (count) => '共 ' + count + ' 条', onChange: (nextPage, nextSize) => { setPageNum(nextPage); setPageSize(nextSize); } }}
         locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={activeTab === 'todo' ? '暂无待办事项' : '暂无审批记录'} /> }}
         scroll={{ x: isTodo ? 1368 : 1188 }} />

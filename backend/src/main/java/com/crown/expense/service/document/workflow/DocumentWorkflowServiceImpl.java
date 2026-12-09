@@ -28,8 +28,9 @@ public class DocumentWorkflowServiceImpl implements DocumentWorkflowService {
     /** 查询数据；关键参数：type、actor。 */
     public java.util.List<JsonNode> list(String type, Actor actor) { return documents.list(type, actor); }
 
-    public PageResult<JsonNode> page(int pageNum, int pageSize, String type, Actor actor) {
-        return documents.page(pageNum, pageSize, type, actor);
+    public PageResult<JsonNode> page(int pageNum, int pageSize, String type, String documentNo, String businessType,
+                                    String summary, String status, Actor actor) {
+        return documents.page(pageNum, pageSize, type, documentNo, businessType, summary, status, actor);
     }
 
     /** 执行业务处理；关键参数：actor。 */
@@ -49,6 +50,10 @@ public class DocumentWorkflowServiceImpl implements DocumentWorkflowService {
 
     /** 执行业务处理；关键参数：actor。 */
     public java.util.List<JsonNode> projectLedger(Actor actor) { return documents.projectLedger(actor); }
+
+    public PageResult<JsonNode> pageProjectLedger(int pageNum, int pageSize, String preapprovalNo, String projectName, String department, String applicant, String status, Actor actor) {
+        return documents.pageProjectLedger(pageNum, pageSize, preapprovalNo, projectName, department, applicant, status, actor);
+    }
 
     /** 执行业务处理；关键参数：type、id、actor。 */
     public java.util.List<JsonNode> approvalHistory(String type, String id, Actor actor) { return approvals.history(type, id, actor); }

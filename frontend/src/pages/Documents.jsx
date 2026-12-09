@@ -33,12 +33,12 @@ function Documents({ dispatch, list, loading, total, pageNum, pageSize, preappro
   const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
   /** 读取或请求数据；无输入参数。 */
-  const load = (nextPage = 1, nextPageSize = pageSize || 10) => dispatch({ type: 'documents/loadDocuments', payload: { ...(preapprovalOnly ? { type: 'PREAPPROVAL' } : {}), pageNum: nextPage, pageSize: nextPageSize } });
+  const load = (nextPage = 1, nextPageSize = pageSize || 10, nextFilters = filters) => dispatch({ type: 'documents/loadDocuments', payload: { ...(preapprovalOnly ? { type: 'PREAPPROVAL' } : {}), pageNum: nextPage, pageSize: nextPageSize, ...nextFilters } });
   useEffect(() => {
-    load();
     setDraftFilters(EMPTY_DOCUMENT_FILTERS);
     setFilters(EMPTY_DOCUMENT_FILTERS);
     setShowMoreFilters(false);
+    load(1, pageSize || 10, EMPTY_DOCUMENT_FILTERS);
   }, [dispatch, preapprovalOnly]);
 
   /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
@@ -91,17 +91,7 @@ function Documents({ dispatch, list, loading, total, pageNum, pageSize, preappro
   ];
 
   /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
-  const businessTypeOf = (row) => row.documentTypeName || row.businessTypeName || TYPE_NAME[row.documentType] || row.documentType || '—';
-  const availableRows = list.filter((row) => !preapprovalOnly || row.documentType === 'PREAPPROVAL');
-  const businessTypes = [...new Set(availableRows.map(businessTypeOf).filter((value) => value && value !== '—'))];
-  const statusOptions = [...new Map(availableRows.filter((row) => row.status).map((row) => [row.status, STATUS_NAME[row.status] || row.status]))];
-  /** 实现此模块的界面或数据处理逻辑；关键参数：value、keywordValue。 */
-  const includesText = (value, keywordValue) => String(value || '').toLowerCase().includes(keywordValue.trim().toLowerCase());
-  const dataSource = availableRows.filter((row) =>
-    (!filters.documentNo || includesText(row.documentNo, filters.documentNo))
-      && (!filters.businessType || businessTypeOf(row) === filters.businessType)
-      && (!filters.summary || includesText(row.summary, filters.summary))
-      && (!filters.status || row.status === filters.status));
+  const statusOptions = Object.entries(STATUS_NAME);
 
   return <>
     {!showReport && <div>
@@ -115,17 +105,15 @@ function Documents({ dispatch, list, loading, total, pageNum, pageSize, preappro
         <div className="voucher-filter-grid">
           <label>单据编号<Input value={draftFilters.documentNo} placeholder="请输入单据编号" allowClear
             onChange={(event) => setDraftFilters((current) => ({ ...current, documentNo: event.target.value }))} /></label>
-          <label>业务类型<Select value={draftFilters.businessType || undefined} placeholder="请选择业务类型" allowClear
-            onChange={(value) => setDraftFilters((current) => ({ ...current, businessType: value || '' }))}>
-            {businessTypes.map((value) => <Option key={value} value={value}>{value}</Option>)}
-          </Select></label>
+          <label>业务类型<Input value={draftFilters.businessType} placeholder="请输入业务类型" allowClear
+            onChange={(event) => setDraftFilters((current) => ({ ...current, businessType: event.target.value }))} /></label>
           <label>{preapprovalOnly ? '立项名' : '摘要'}<Input value={draftFilters.summary} placeholder={preapprovalOnly ? '请输入立项名' : '请输入摘要'} allowClear
             onChange={(event) => setDraftFilters((current) => ({ ...current, summary: event.target.value }))} /></label>
           <Button type="link" className="filter-more-button" icon={showMoreFilters ? <UpOutlined /> : <DownOutlined />}
             onClick={() => setShowMoreFilters((visible) => !visible)}>{showMoreFilters ? '收起筛选' : '更多筛选'}</Button>
           <Space className="voucher-filter-actions">
-            <Button type="primary" onClick={() => setFilters({ ...draftFilters })}>查询</Button>
-            <Button onClick={() => { setDraftFilters(EMPTY_DOCUMENT_FILTERS); setFilters(EMPTY_DOCUMENT_FILTERS); setShowMoreFilters(false); }}>重置</Button>
+            <Button type="primary" onClick={() => { setFilters({ ...draftFilters }); load(1, pageSize, draftFilters); }}>查询</Button>
+            <Button onClick={() => { setDraftFilters(EMPTY_DOCUMENT_FILTERS); setFilters(EMPTY_DOCUMENT_FILTERS); setShowMoreFilters(false); load(1, pageSize, EMPTY_DOCUMENT_FILTERS); }}>重置</Button>
           </Space>
           {showMoreFilters && <label>状态<Select value={draftFilters.status || undefined} placeholder="请选择状态" allowClear
             onChange={(value) => setDraftFilters((current) => ({ ...current, status: value || '' }))}>
@@ -136,8 +124,8 @@ function Documents({ dispatch, list, loading, total, pageNum, pageSize, preappro
       <Card className="document-list-card" bordered={false} bodyStyle={{ padding: 0 }}>
         <div className="voucher-list-heading"><b>{preapprovalOnly ? '事前审批列表' : '申请单列表'}</b></div>
         <Table rowKey={(row) => row.documentType + '-' + row.documentId} loading={loading}
-          columns={columns} scroll={{ x: 792 }} dataSource={dataSource}
-          pagination={{ current: pageNum, pageSize, total, showTotal: (count) => '共 ' + count + ' 条', onChange: (nextPage, nextPageSize) => load(nextPage, nextPageSize) }} />
+          columns={columns} scroll={{ x: 792 }} dataSource={list}
+          pagination={{ current: pageNum, pageSize, total, showTotal: (count) => '共 ' + count + ' 条', onChange: (nextPage, nextPageSize) => load(nextPage, nextPageSize, filters) }} />
       </Card>
     </div>}
     <ApplicationFlow ref={flowRef} preapprovalOnly={preapprovalOnly} onPageChange={setShowReport} onComplete={load} />
