@@ -432,6 +432,8 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const [departments, setDepartments] = useState([]);
   const [projectOptions, setProjectOptions] = useState([]);
   const [supplierOptions, setSupplierOptions] = useState([]);
+  const [staffOptions, setStaffOptions] = useState([]);
+  const [currentStaff, setCurrentStaff] = useState(null);
   const [roleOptions, setRoleOptions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -490,19 +492,22 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
 
   /** 读取或请求数据；无输入参数。 */
   const loadSetup = async () => {
-    const [tree, books, departmentsList, roleList, projectsResult, suppliersResult] = await Promise.all([
+    const [tree, books, departmentsList, roleList, projectsResult, suppliersResult, staffList, currentStaffRow] = await Promise.all([
       api.getPublishedConfigCatalog().catch(() => api.getConfigCatalog()),
       api.listAccountSets().catch(() => []),
       api.listDepartments().catch(() => []),
       api.listRoles().catch(() => []),
       api.listManagedProjects({ pageNum: 1, pageSize: 100, status: '启用' }).catch(() => ({ records: [] })),
       api.listSuppliers({ pageNum: 1, pageSize: 100, status: '启用' }).catch(() => ({ records: [] })),
+      api.listStaff().catch(() => []),
+      api.getCurrentStaff().catch(() => null),
     ]);
     const projects = projectsResult?.records || [];
     const suppliers = suppliersResult?.records || [];
     setCatalog(tree || []); setAccountSets(books || []); setDepartments(departmentsList || []); setRoleOptions(roleList || []);
-    setProjectOptions(projects); setSupplierOptions(suppliers);
-    return { tree: tree || [], books: books || [], departments: departmentsList || [], roles: roleList || [], projects, suppliers };
+    setProjectOptions(projects); setSupplierOptions(suppliers); setStaffOptions(staffList || []); setCurrentStaff(currentStaffRow || null);
+    return { tree: tree || [], books: books || [], departments: departmentsList || [], roles: roleList || [], projects, suppliers,
+      staff: staffList || [], currentStaff: currentStaffRow || null };
   };
 
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
@@ -740,6 +745,16 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         }
       }
       const values = serializeDateFields(form.getFieldsValue(true), activeFields);
+      const currentEmployeeStaffId = currentStaff?.id || currentStaff?.staffId || '';
+      const businessPerson = staffOptions.find((item) => String(item.id || item.staffId) === String(values.auxiliaryBusinessPersonId || ''));
+      if (submitForApproval && needsEmployee && !currentEmployeeStaffId) {
+        message.error('当前用户未关联员工档案，无法获取 staff_id');
+        return;
+      }
+      if (submitForApproval && needsBusinessPerson && !(businessPerson?.id || businessPerson?.staffId)) {
+        message.error('请选择员工列表中的有效业务员');
+        return;
+      }
       if (['REIMBURSEMENT', 'ADVANCE', 'LOAN'].includes(selection?.key) && !invoiceCheckEnabled) {
         delete values.expenseItems;
         delete values.invoiceItems;
@@ -758,6 +773,18 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         ...values,
         department,
         businessTypeName: selection?.label,
+        ...(needsEmployee ? { auxiliaryEmployeeStaffId: currentEmployeeStaffId } : {}),
+        ...(needsBusinessPerson ? {
+          auxiliaryBusinessPersonId: businessPerson?.id || businessPerson?.staffId || '',
+          auxiliaryBusinessPersonStaffId: businessPerson?.id || businessPerson?.staffId || '',
+          auxiliaryBusinessPersonName: businessPerson?.name || businessPerson?.staffName || '',
+        } : {}),
+        ...(needsProjectCode ? {
+          auxiliaryProjectName: projectOptions.find((item) => String(item.code) === String(values.auxiliaryProjectCode))?.name || '',
+        } : {}),
+        ...(needsSupplierCode ? {
+          auxiliarySupplierName: supplierOptions.find((item) => String(item.code) === String(values.auxiliarySupplierCode))?.name || '',
+        } : {}),
         ...(showPaymentSection ? {
           paymentDetails: paymentRows.map((row) => ({ ...row, amount: numericValue(row.amount) })),
           payeeName: firstPayment.payeeUnit,
@@ -955,18 +982,22 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const isReimbursement = selection?.key === 'REIMBURSEMENT';
   const isAdvanceOrLoan = ['ADVANCE', 'LOAN'].includes(selection?.key);
   const isPreapproval = selection?.key === 'PREAPPROVAL';
+  const mappingAuxTypes = [...new Set((selection?.accountMappings || []).flatMap((mapping) => mapping.auxiliaryAccounting || mapping.auxiliary || []))];
+  const needsProjectCode = !isPreapproval && mappingAuxTypes.includes('项目');
+  const needsSupplierCode = !isPreapproval && mappingAuxTypes.includes('供应商');
+  const needsEmployee = !isPreapproval && mappingAuxTypes.includes('员工');
+  const needsBankAccount = !isPreapproval && mappingAuxTypes.includes('银行账号');
+  const needsBusinessPerson = !isPreapproval && mappingAuxTypes.includes('业务员');
+  const currentEmployeeStaffId = currentStaff?.id || currentStaff?.staffId || '';
   const invoiceCheckEnabled = ['REIMBURSEMENT', 'ADVANCE', 'LOAN'].includes(selection?.key) && selection?.other?.needInvoice === true;
   const paymentDetailsEnabled = isReimbursement
     ? selection?.other?.needDetail === true
     : isPreapproval && selection?.other?.needDetail === true;
-  const showPaymentSection = isAdvanceOrLoan || ((isReimbursement || isPreapproval) && paymentDetailsEnabled);
+  const showPaymentSection = isAdvanceOrLoan || ((isReimbursement || isPreapproval) && paymentDetailsEnabled) || needsBankAccount;
   // 报销单只有启用关联付款且关闭发票校验时，才在基础信息填写报销金额。
   const reimbursementAmountInBasicInfo = !!schemaAmount && isReimbursement && paymentDetailsEnabled && !invoiceCheckEnabled;
   const amountInApplication = !!schemaAmount && isAdvanceOrLoan && !invoiceCheckEnabled;
   const amountInBasicInfo = !!schemaAmount && (isPreapproval || reimbursementAmountInBasicInfo);
-  const mappingAuxTypes = [...new Set((selection?.accountMappings || []).flatMap((mapping) => mapping.auxiliaryAccounting || mapping.auxiliary || []))];
-  const needsProjectCode = isReimbursement && mappingAuxTypes.includes('项目');
-  const needsSupplierCode = isReimbursement && mappingAuxTypes.includes('供应商');
   const invoiceTotal = feeRows.reduce((sum, row) => sum + numericValue(row.amount), 0);
   const selectedInvoiceCount = feeRows.filter((row) => selectedInvoiceIds.includes(row.id)).length;
   const allInvoicesSelected = feeRows.length > 0 && selectedInvoiceCount === feeRows.length;
@@ -1210,7 +1241,10 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
               onChange={setDepartment} />
           </div>
         </div>
-        {(needsProjectCode || needsSupplierCode) && <div className="report-row report-row-two">
+        {(needsEmployee || needsProjectCode || needsSupplierCode || needsBusinessPerson) && <div className="report-row report-row-two">
+          {needsEmployee && <div className="report-field report-field-half"><label className="required">员工工号</label>
+            <Input value={currentEmployeeStaffId} disabled placeholder="当前用户未关联员工档案" />
+          </div>}
           {needsProjectCode && <div className="report-field"><label className="required">项目编码</label>
             <Form.Item name="auxiliaryProjectCode" noStyle rules={[{ required: true, message: '请选择项目编码' }]}>
               <Select disabled={readOnly} showSearch optionFilterProp="label" placeholder="请选择项目编码"
@@ -1221,6 +1255,16 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
             <Form.Item name="auxiliarySupplierCode" noStyle rules={[{ required: true, message: '请选择供应商编码' }]}>
               <Select disabled={readOnly} showSearch optionFilterProp="label" placeholder="请选择供应商编码"
                 options={supplierOptions.map((item) => ({ value: item.code, label: `${item.code} · ${item.name}` }))} />
+            </Form.Item>
+          </div>}
+          {needsBusinessPerson && <div className="report-field report-field-half"><label className="required">业务员</label>
+            <Form.Item name="auxiliaryBusinessPersonId" noStyle rules={[{ required: true, message: '请选择业务员' }]}>
+              <Select disabled={readOnly} showSearch optionFilterProp="label" placeholder="请选择业务员"
+                options={staffOptions.map((item) => {
+                  const staffId = item.id || item.staffId || '';
+                  const name = item.name || item.staffName || '';
+                  return { value: staffId, label: [staffId, name].filter(Boolean).join(' · ') || staffId };
+                })} />
             </Form.Item>
           </div>}
         </div>}

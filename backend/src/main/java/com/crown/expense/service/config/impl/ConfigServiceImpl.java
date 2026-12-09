@@ -71,6 +71,13 @@ public class ConfigServiceImpl implements ConfigService {
         JsonNode catalog = catalog(false);
         Match match = find(catalog, formId, new ArrayList<>());
         if (match == null || !"form".equals(match.node().path("kind").asText())) throw ApiException.notFound("单据表单不存在");
+        JsonNode auxiliary = mapping.path("auxiliaryAccounting").isArray()
+                ? mapping.path("auxiliaryAccounting") : mapping.path("auxiliary");
+        if ("REIMBURSEMENT".equals(match.node().path("family").asText())
+                && !match.node().path("other").path("needDetail").asBoolean(false)
+                && (hasAux(auxiliary, "银行账号") || hasAux(auxiliary, "银行卡"))) {
+            throw ApiException.badRequest("请先在单据其他配置中开启关联付款，再勾选银行账号辅助核算");
+        }
         ObjectNode saved = jsons.object(mapping);
         saved.put("id", mappingId);
         saved.put("feeType", match.node().path("name").asText());
@@ -139,9 +146,9 @@ public class ConfigServiceImpl implements ConfigService {
         row.put("formNodeId", formId); row.put("accountSetCode", jsons.text(source, "accountSetCode", null));
         row.put("departmentFeeCategory", jsons.text(source, "departmentFeeCategory", ""));
         row.put("subjectCode", jsons.text(source, "subjectCode", "")); row.put("subjectName", jsons.text(source, "subjectName", ""));
-        row.put("auxiliaryPerson", hasAux(auxiliary, "个人") ? 1 : 0); row.put("auxiliaryDepartment", hasAux(auxiliary, "部门") ? 1 : 0);
+        row.put("auxiliaryPerson", hasAux(auxiliary, "员工") || hasAux(auxiliary, "个人") ? 1 : 0); row.put("auxiliaryDepartment", hasAux(auxiliary, "部门") ? 1 : 0);
         row.put("auxiliaryProject", hasAux(auxiliary, "项目") ? 1 : 0); row.put("auxiliarySupplier", hasAux(auxiliary, "供应商") ? 1 : 0);
-        row.put("auxiliaryContract", hasAux(auxiliary, "合同") ? 1 : 0); row.put("auxiliaryBankCard", hasAux(auxiliary, "银行卡") ? 1 : 0);
+        row.put("auxiliaryContract", hasAux(auxiliary, "合同") ? 1 : 0); row.put("auxiliaryBankCard", hasAux(auxiliary, "银行账号") || hasAux(auxiliary, "银行卡") ? 1 : 0);
         row.put("auxiliaryBusinessPerson", hasAux(auxiliary, "业务员") ? 1 : 0); row.put("sortOrder", order);
         return row;
     }
@@ -161,9 +168,9 @@ public class ConfigServiceImpl implements ConfigService {
             item.put("departmentFeeCategory", value(row, "department_fee_category"));
             item.put("subjectCode", value(row, "subject_code")); item.put("subjectName", value(row, "subject_name"));
             ArrayNode auxiliary = item.putArray("auxiliaryAccounting");
-            addAux(auxiliary, row, "auxiliary_person", "个人"); addAux(auxiliary, row, "auxiliary_department", "部门");
-            addAux(auxiliary, row, "auxiliary_project", "项目"); addAux(auxiliary, row, "auxiliary_supplier", "供应商");
-            addAux(auxiliary, row, "auxiliary_contract", "合同"); addAux(auxiliary, row, "auxiliary_bank_card", "银行卡");
+            addAux(auxiliary, row, "auxiliary_supplier", "供应商"); addAux(auxiliary, row, "auxiliary_department", "部门");
+            addAux(auxiliary, row, "auxiliary_person", "员工");
+            addAux(auxiliary, row, "auxiliary_project", "项目"); addAux(auxiliary, row, "auxiliary_bank_card", "银行账号");
             addAux(auxiliary, row, "auxiliary_business_person", "业务员");
             mappingsByNode.computeIfAbsent(value(row, "form_node_id"), ignored -> jsons.mapper().createArrayNode()).add(item);
         }

@@ -188,20 +188,27 @@ export function VoucherDetail({ row, editable = false, onChange, onAddWireFee, o
 /** 实现此模块的界面或数据处理逻辑；关键参数：{ row }。 */
 export function VoucherEntriesPreview({ row }) {
   const lines = linesOf(row);
+  const totals = totalsOf(row);
   const columns = [
-    { title: '摘要', dataIndex: 'summary', width: 171, render: (value, line) => value || line.description || row.summary || '—' },
-    { title: '科目（U9 科目全称）', width: 207, render: (_, line) => line.subject || line.subjectName || line.accountName || '—' },
-    { title: '科目编码', width: 99, render: (_, line) => line.subjectCode || line.accountCode || line.code || '—' },
-    { title: '辅助核算编码', width: 162, render: (_, line) => line.auxiliaryAccounting || line.auxiliary || line.auxiliaryCode || '—' },
-    { title: '现金流量名称', width: 207, render: (_, line) => line.cashFlowName || line.cashFlow || '—' },
-    { title: '借方', align: 'right', width: 108, render: (_, line) => amountOf(line.debitAmount ?? line.debit) ? formatCnyAmount(line.debitAmount ?? line.debit) : '—' },
-    { title: '贷方', align: 'right', width: 108, render: (_, line) => amountOf(line.creditAmount ?? line.credit) ? formatCnyAmount(line.creditAmount ?? line.credit) : '—' },
+    { title: '摘要', dataIndex: 'summary', width: 190, render: (value, line) => value || line.description || row.summary || '—' },
+    { title: '会计科目', width: 300, render: (_, line) => subjectDisplayNameOf(line) },
+    { title: '借方金额', align: 'right', width: 128, render: (_, line) => {
+      const value = line.debitAmount ?? line.debit;
+      return amountOf(value) ? formatCnyAmount(value) : '—';
+    } },
+    { title: '贷方金额', align: 'right', width: 128, render: (_, line) => {
+      const value = line.creditAmount ?? line.credit;
+      return amountOf(value) ? formatCnyAmount(value) : '—';
+    } },
+    { title: '会计编码', width: 235, render: (_, line) => accountingCodeOf(line) || '—' },
+    { title: '现金流名称', width: 230, render: (_, line) => cashFlowNameOf(line) || '—' },
   ];
 
   return <section className="voucher-detail-section">
     {lines.length ? <Table className="voucher-entry-table" size="small" rowKey={(line, index) => line.id || String(index)}
-      columns={columns} dataSource={lines} pagination={false} scroll={{ x: 1062 }} />
+      columns={columns} dataSource={lines} pagination={false} scroll={{ x: 1211 }} />
       : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无凭证分录" />}
+    {lines.length > 0 && <div className="voucher-entry-total"><span>合计</span><b>借方 {formatCnyAmount(totals.debit)}</b><b>贷方 {formatCnyAmount(totals.credit)}</b></div>}
   </section>;
 }
 

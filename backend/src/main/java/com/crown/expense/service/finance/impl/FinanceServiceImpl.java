@@ -9,9 +9,14 @@ import com.crown.expense.integration.invoice.InvoiceVerifyGateway;
 import com.crown.expense.common.ApiException;
 import com.crown.expense.common.PageResult;
 import com.crown.expense.common.Jsons;
+import com.crown.expense.service.config.ConfigService;
 import com.crown.expense.service.document.DocumentService;
 import com.crown.expense.service.finance.FinanceService;
 import com.crown.expense.service.invoice.InvoiceDetailService;
+import com.crown.expense.service.resource.AccountSetService;
+import com.crown.expense.service.resource.StaffService;
+import com.crown.expense.pojo.resource.Department;
+import com.crown.expense.pojo.resource.Staff;
 import com.crown.expense.security.Actor;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -39,15 +44,22 @@ public class FinanceServiceImpl implements FinanceService {
     private final FinanceMapper mapper;
     private final Jsons jsons;
     private final DocumentService documents;
+    private final ConfigService configs;
+    private final AccountSetService accountSets;
+    private final StaffService staffService;
     private final U9VoucherGateway u9;
     private final InvoiceDetailService invoiceDetails;
     private final InvoiceVerifyGateway invoiceGateway;
 
-    public FinanceServiceImpl(FinanceMapper mapper, Jsons jsons, DocumentService documents, U9VoucherGateway u9,
+    public FinanceServiceImpl(FinanceMapper mapper, Jsons jsons, DocumentService documents, ConfigService configs,
+                              AccountSetService accountSets, StaffService staffService, U9VoucherGateway u9,
                               InvoiceDetailService invoiceDetails, InvoiceVerifyGateway invoiceGateway) {
         this.mapper = mapper;
         this.jsons = jsons;
         this.documents = documents;
+        this.configs = configs;
+        this.accountSets = accountSets;
+        this.staffService = staffService;
         this.u9 = u9;
         this.invoiceDetails = invoiceDetails;
         this.invoiceGateway = invoiceGateway;
@@ -350,6 +362,114 @@ public class FinanceServiceImpl implements FinanceService {
 
     @Transactional
     @Override
+    public void generateForSubmittedDocument(String type, String documentId, Actor actor) {
+        if ("PREAPPROVAL".equalsIgnoreCase(type)) return;
+
+        JsonNode document = documents.findRaw(type, documentId);
+        JsonNode formData = document.path("formData");
+        String accountSetCode = document.path("accountSetCode").asText("");
+        String departmentName = formData.path("department").asText(document.path("department").asText(""));
+        List<Department> departmentRows = accountSets.departments(actor);
+        Department department = departmentRows.stream()
+                .filter(item -> departmentName.equals(item.getName()))
+                .filter(item -> accountSetCode.isBlank() || accountSetCode.equals(item.getAccountSetCode()))
+                .findFirst().orElse(null);
+        String departmentCode = department == null ? "" : department.getCode();
+        String departmentCategory = department == null ? "" : department.getCategory();
+
+        Staff currentStaff = staffService.getCurrent(actor);
+        String employeeStaffId = firstNonBlank(formData.path("auxiliaryEmployeeStaffId").asText(""),
+                currentStaff == null ? "" : currentStaff.getId());
+        String businessPersonStaffId = firstNonBlank(formData.path("auxiliaryBusinessPersonStaffId").asText(""),
+                formData.path("auxiliaryBusinessPersonId").asText(""));
+        String supplierCode = formData.path("auxiliarySupplierCode").asText("");
+        String projectCode = formData.path("auxiliaryProjectCode").asText("");
+        String firstBankAccount = firstPaymentBankAccount(formData);
+
+        String nodeId = firstNonBlank(document.path("businessTypeId").asText(""),
+                document.path("formId").asText(""), type);
+        JsonNode catalogNode = findCatalogNode(configs.catalog(true), nodeId);
+        JsonNode mappings = catalogNode == null ? null : catalogNode.path("accountMappings");
+        if (mappings == null || !mappings.isArray() || mappings.isEmpty()) {
+            throw ApiException.badRequest("该单据尚未配置科目映射，无法生成凭证");
+        }
+
+        ArrayNode lines = jsons.mapper().createArrayNode();
+        BigDecimal debitTotal = BigDecimal.ZERO;
+        JsonNode expenseItems = formData.path("expenseItems");
+        if (!expenseItems.isArray()) expenseItems = formData.path("invoiceItems");
+        if (expenseItems.isArray() && !expenseItems.isEmpty()) {
+            for (JsonNode expense : expenseItems) {
+                BigDecimal gross = firstPositive(lineAmount(expense, "amount", "grossAmount"),
+                        lineAmount(expense, "netAmount", "amountExcludingTax"));
+                BigDecimal tax = firstPositive(lineAmount(expense, "taxAmount", "tax"), BigDecimal.ZERO);
+                BigDecimal net = firstPositive(lineAmount(expense, "netAmount", "amountExcludingTax"),
+                        gross.subtract(tax).max(BigDecimal.ZERO));
+                if (net.signum() == 0 && tax.signum() == 0) continue;
+
+                String feeType = firstNonBlank(expense.path("feeType").asText(""),
+                        expense.path("feeTypeName").asText(""), expense.path("projectName").asText(""));
+                JsonNode mapping = selectAccountMapping(mappings, feeType, accountSetCode, departmentCategory);
+                ObjectNode expenseLine = accountLine(mapping, formData, departmentName, departmentCode,
+                        employeeStaffId, supplierCode, projectCode, firstBankAccount, businessPersonStaffId,
+                        expense.path("memo").asText(formData.path("summary").asText("")), net, BigDecimal.ZERO);
+                lines.add(expenseLine);
+                debitTotal = debitTotal.add(net);
+                if (tax.signum() > 0) {
+                    lines.add(taxLine(formData.path("summary").asText(""), tax));
+                    debitTotal = debitTotal.add(tax);
+                }
+            }
+        } else {
+            BigDecimal amount = firstPositive(lineAmount(document, "totalAmount", "amount"),
+                    lineAmount(formData, "amount", "totalAmount"));
+            if (amount.signum() <= 0) throw ApiException.badRequest("单据金额为零，无法生成凭证");
+            JsonNode mapping = selectAccountMapping(mappings,
+                    firstNonBlank(formData.path("feeType").asText(""), catalogNode.path("name").asText("")),
+                    accountSetCode, departmentCategory);
+            lines.add(accountLine(mapping, formData, departmentName, departmentCode, employeeStaffId,
+                    supplierCode, projectCode, firstBankAccount, businessPersonStaffId,
+                    formData.path("summary").asText(document.path("summary").asText("")), amount, BigDecimal.ZERO));
+            debitTotal = amount;
+        }
+
+        if (lines.isEmpty() || debitTotal.signum() <= 0) {
+            throw ApiException.badRequest("没有可生成的凭证借方分录");
+        }
+
+        JsonNode paymentDetails = formData.path("paymentDetails");
+        BigDecimal paymentTotal = paymentDetails.isArray() ? totalOf(paymentDetails, "amount", "paymentAmount") : BigDecimal.ZERO;
+        if (paymentDetails.isArray() && !paymentDetails.isEmpty() && paymentTotal.compareTo(debitTotal) == 0) {
+            for (JsonNode payment : paymentDetails) {
+                BigDecimal amount = lineAmount(payment, "amount", "paymentAmount");
+                if (amount.signum() <= 0) continue;
+                lines.add(bankLine(formData.path("summary").asText(document.path("summary").asText("")),
+                        payment.path("bankAccount").asText(""), amount));
+            }
+        } else {
+            lines.add(bankLine(formData.path("summary").asText(document.path("summary").asText("")),
+                    firstBankAccount, debitTotal));
+        }
+
+        ObjectNode voucher = jsons.mapper().createObjectNode();
+        voucher.put("id", UUID.randomUUID().toString());
+        voucher.put("documentNo", document.path("documentNo").asText(""));
+        voucher.put("documentType", type.toUpperCase());
+        voucher.put("documentTypeName", document.path("documentTypeName").asText(""));
+        voucher.put("summary", formData.path("summary").asText(document.path("summary").asText("")));
+        voucher.put("department", departmentName);
+        voucher.put("accountSetCode", accountSetCode);
+        voucher.put("amount", debitTotal);
+        voucher.put("status", "已生成");
+        voucher.put("wireFeeConfirmed", false);
+        voucher.put("debitTotal", debitTotal);
+        voucher.put("creditTotal", debitTotal);
+        voucher.set("lines", lines);
+        saveGeneratedVoucher(type.toUpperCase(), documentId, voucher);
+    }
+
+    @Transactional
+    @Override
     /** 创建或保存数据；关键参数：type、documentId、voucher。 */
     public JsonNode saveGeneratedVoucher(String type, String documentId, JsonNode voucher) {
         JsonNode document = documents.findRaw(type, documentId);
@@ -360,6 +480,174 @@ public class FinanceServiceImpl implements FinanceService {
         body.put("documentNo", document.path("documentNo").asText());
         mapper.saveVoucher(id, organizationId, type, documentId, document.path("documentNo").asText(), jsons.write(body));
         return body;
+    }
+
+    private JsonNode findCatalogNode(JsonNode nodes, String id) {
+        if (nodes == null || !nodes.isArray()) return null;
+        for (JsonNode node : nodes) {
+            if (id.equals(node.path("id").asText()) || id.equals(node.path("formId").asText())) return node;
+            JsonNode child = findCatalogNode(node.path("children"), id);
+            if (child != null) return child;
+        }
+        return null;
+    }
+
+    private JsonNode selectAccountMapping(JsonNode mappings, String feeType, String accountSetCode, String departmentCategory) {
+        List<JsonNode> candidates = new ArrayList<>();
+        for (JsonNode mapping : mappings) {
+            String mappingAccountSet = mapping.path("accountSetCode").asText("");
+            String mappingCategory = mapping.path("departmentFeeCategory").asText("");
+            if (!mappingAccountSet.isBlank() && !mappingAccountSet.equals(accountSetCode)) continue;
+            if (!mappingCategory.isBlank() && !mappingCategory.equals(departmentCategory)) continue;
+            candidates.add(mapping);
+        }
+        if (!accountSetCode.isBlank()) {
+            List<JsonNode> exactAccountSet = candidates.stream()
+                    .filter(mapping -> accountSetCode.equals(mapping.path("accountSetCode").asText(""))).toList();
+            if (!exactAccountSet.isEmpty()) candidates = new ArrayList<>(exactAccountSet);
+        }
+        if (!departmentCategory.isBlank()) {
+            List<JsonNode> exactCategory = candidates.stream()
+                    .filter(mapping -> departmentCategory.equals(mapping.path("departmentFeeCategory").asText(""))).toList();
+            if (!exactCategory.isEmpty()) candidates = new ArrayList<>(exactCategory);
+        }
+        if (!feeType.isBlank()) {
+            List<JsonNode> exact = candidates.stream().filter(mapping -> mappingMatchesFee(mapping, feeType)).toList();
+            if (exact.size() == 1) return exact.get(0);
+            if (exact.size() > 1) throw ApiException.badRequest("费用类型“" + feeType + "”对应多个科目映射，请检查配置");
+        }
+        if (candidates.size() == 1) return candidates.get(0);
+        if (candidates.isEmpty()) {
+            throw ApiException.badRequest("未找到费用类型“" + feeType + "”对应的科目映射");
+        }
+        throw ApiException.badRequest("费用类型“" + feeType + "”对应多个科目映射，无法唯一确定凭证科目");
+    }
+
+    private boolean mappingMatchesFee(JsonNode mapping, String feeType) {
+        if (feeType.equals(mapping.path("feeType").asText(""))) return true;
+        String id = mapping.path("id").asText("");
+        int separator = id.indexOf("-SET-");
+        return separator > 0 && feeType.equals(id.substring(0, separator));
+    }
+
+    private ObjectNode accountLine(JsonNode mapping, JsonNode formData, String departmentName, String departmentCode,
+                                   String employeeStaffId, String supplierCode, String projectCode, String bankAccount,
+                                   String businessPersonStaffId, String summary, BigDecimal debit, BigDecimal credit) {
+        String baseCode = mapping.path("subjectCode").asText("");
+        if (baseCode.isBlank()) throw ApiException.badRequest("科目映射缺少科目代码，无法生成凭证");
+        boolean supplier = hasAuxiliary(mapping, "供应商");
+        boolean department = hasAuxiliary(mapping, "部门");
+        boolean employee = hasAuxiliary(mapping, "员工") || hasAuxiliary(mapping, "个人");
+        boolean project = hasAuxiliary(mapping, "项目");
+        boolean bank = hasAuxiliary(mapping, "银行账号") || hasAuxiliary(mapping, "银行卡");
+        boolean businessPerson = hasAuxiliary(mapping, "业务员");
+
+        String combinedCode = accountCombinationCode(baseCode,
+                supplier ? requireAuxiliary(supplierCode, "供应商") : "0",
+                department ? requireAuxiliary(departmentCode, "部门") : "0",
+                employee ? requireAuxiliary(employeeStaffId, "员工") : "0",
+                project ? requireAuxiliary(projectCode, "项目") : "0",
+                bank ? requireAuxiliary(bankAccount, "银行账号") : "0",
+                businessPerson ? requireAuxiliary(businessPersonStaffId, "业务员") : "0");
+
+        List<String> auxiliaryDisplay = new ArrayList<>();
+        if (supplier) auxiliaryDisplay.add("供应商 " + firstNonBlank(formData.path("auxiliarySupplierName").asText(""), supplierCode));
+        if (department) auxiliaryDisplay.add("部门 " + departmentName);
+        if (employee) auxiliaryDisplay.add("员工 " + employeeStaffId);
+        if (project) auxiliaryDisplay.add("项目 " + firstNonBlank(formData.path("auxiliaryProjectName").asText(""), projectCode));
+        if (bank) auxiliaryDisplay.add("银行账号 " + bankAccount);
+        if (businessPerson) auxiliaryDisplay.add("业务员 " + firstNonBlank(formData.path("auxiliaryBusinessPersonName").asText(""), businessPersonStaffId));
+
+        String subject = mapping.path("subjectName").asText(baseCode);
+        if (!auxiliaryDisplay.isEmpty()) subject += "｜" + String.join("┆", auxiliaryDisplay);
+        ObjectNode line = jsons.mapper().createObjectNode();
+        line.put("summary", summary);
+        line.put("subject", subject);
+        line.put("subjectName", subject);
+        line.put("accountingSubjectDisplayName", subject);
+        line.put("subjectCode", combinedCode);
+        line.put("accountingCode", combinedCode);
+        line.put("auxiliaryAccounting", String.join("；", auxiliaryDisplay));
+        line.put("cashFlowName", formData.path("cashFlowName").asText(""));
+        line.put("debitAmount", debit);
+        line.put("creditAmount", credit);
+        return line;
+    }
+
+    private ObjectNode taxLine(String summary, BigDecimal debit) {
+        ObjectNode line = jsons.mapper().createObjectNode();
+        line.put("summary", summary);
+        line.put("subject", "应交税费┆应交增值税┆进项税额");
+        line.put("subjectName", "应交税费┆应交增值税┆进项税额");
+        line.put("accountingSubjectDisplayName", "应交税费┆应交增值税┆进项税额");
+        line.put("subjectCode", "22210101|0|0|0|0|0|0|0");
+        line.put("accountingCode", "22210101|0|0|0|0|0|0|0");
+        line.put("auxiliaryAccounting", "");
+        line.put("cashFlowName", "");
+        line.put("debitAmount", debit);
+        line.put("creditAmount", BigDecimal.ZERO);
+        return line;
+    }
+
+    private ObjectNode bankLine(String summary, String bankAccount, BigDecimal credit) {
+        String safeBankAccount = bankAccount == null ? "" : bankAccount.trim();
+        String subject = "银行存款┆基本帐户" + (safeBankAccount.isBlank() ? "" : "｜银行账号 " + safeBankAccount);
+        String code = accountCombinationCode("100201", "0", "0", "0", "0",
+                safeBankAccount.isBlank() ? "0" : safeBankAccount, "0");
+        ObjectNode line = jsons.mapper().createObjectNode();
+        line.put("summary", summary);
+        line.put("subject", subject);
+        line.put("subjectName", subject);
+        line.put("accountingSubjectDisplayName", subject);
+        line.put("subjectCode", code);
+        line.put("accountingCode", code);
+        line.put("auxiliaryAccounting", safeBankAccount.isBlank() ? "" : "银行账号 " + safeBankAccount);
+        line.put("cashFlowName", "");
+        line.put("debitAmount", BigDecimal.ZERO);
+        line.put("creditAmount", credit);
+        return line;
+    }
+
+    private String accountCombinationCode(String base, String supplier, String department, String employee,
+                                          String project, String bankAccount, String businessPerson) {
+        return String.join("|", base, "0", supplier, department, employee, project, bankAccount, businessPerson);
+    }
+
+    private boolean hasAuxiliary(JsonNode mapping, String type) {
+        JsonNode values = mapping.path("auxiliaryAccounting");
+        if (!values.isArray()) values = mapping.path("auxiliary");
+        if (!values.isArray()) return false;
+        for (JsonNode value : values) {
+            String label = value.asText();
+            if (type.equals(label) || ("员工".equals(type) && "个人".equals(label))
+                    || ("银行账号".equals(type) && "银行卡".equals(label))) return true;
+        }
+        return false;
+    }
+
+    private String requireAuxiliary(String value, String label) {
+        if (value == null || value.isBlank()) throw ApiException.badRequest("缺少" + label + "辅助核算信息，无法生成凭证");
+        return value.trim();
+    }
+
+    private String firstPaymentBankAccount(JsonNode formData) {
+        JsonNode payments = formData.path("paymentDetails");
+        if (payments.isArray()) {
+            for (JsonNode payment : payments) {
+                String account = payment.path("bankAccount").asText("").trim();
+                if (!account.isBlank()) return account;
+            }
+        }
+        return formData.path("bankAccount").asText("").trim();
+    }
+
+    private BigDecimal firstPositive(BigDecimal first, BigDecimal second) {
+        return first != null && first.signum() > 0 ? first : second == null ? BigDecimal.ZERO : second;
+    }
+
+    private String firstNonBlank(String... values) {
+        for (String value : values) if (value != null && !value.isBlank()) return value.trim();
+        return "";
     }
 
     private boolean hasWireFeePair(JsonNode lines) {

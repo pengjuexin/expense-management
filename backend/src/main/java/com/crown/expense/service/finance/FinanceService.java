@@ -37,4 +37,7 @@ public interface FinanceService {
 
     /** 创建或保存数据；关键参数：type、documentId、voucher。 */
     JsonNode saveGeneratedVoucher(String type, String documentId, JsonNode voucher);
+
+    /** 单据提交后生成并保存凭证分录；事前审批不生成凭证。 */
+    void generateForSubmittedDocument(String type, String documentId, Actor actor);
 }

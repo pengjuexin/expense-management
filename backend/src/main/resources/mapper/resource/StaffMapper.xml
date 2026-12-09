@@ -8,7 +8,7 @@
     account_set_code AS accountSetCode, department_id AS departmentId
   </sql>
   <sql id="filters">
-    <if test="keyword != null and keyword != ''">AND (staff_name LIKE CONCAT('%',#{keyword},'%') OR department LIKE CONCAT('%',#{keyword},'%') OR position LIKE CONCAT('%',#{keyword},'%') OR mobile LIKE CONCAT('%',#{keyword},'%') OR card_no LIKE CONCAT('%',#{keyword},'%') OR certificate_no LIKE CONCAT('%',#{keyword},'%'))</if>
+    <if test="keyword != null and keyword != ''">AND (staff_id LIKE CONCAT('%',#{keyword},'%') OR staff_name LIKE CONCAT('%',#{keyword},'%') OR department LIKE CONCAT('%',#{keyword},'%') OR position LIKE CONCAT('%',#{keyword},'%') OR mobile LIKE CONCAT('%',#{keyword},'%') OR card_no LIKE CONCAT('%',#{keyword},'%') OR certificate_no LIKE CONCAT('%',#{keyword},'%'))</if>
     <if test="status != null and status != ''">AND status = #{status}</if>
     <if test="department != null and department != ''">AND department = #{department}</if>
   </sql>
