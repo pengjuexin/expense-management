@@ -2,7 +2,7 @@
  * 业务服务实现：配置目录、表单、流程和模板的关系化读写。
  *
  * 设计器接口仍返回原有嵌套 JSON，数据库存储已经拆成可查询的业务表；
- * 迁移期通过 config_json / legacy_json 保留回滚能力。
+ * 配置版本只保留元数据，表单和流程内容全部以关系表为准。
  */
 package com.crown.expense.service.config.impl;
 
@@ -10,6 +10,7 @@ import com.crown.expense.common.ApiException;
 import com.crown.expense.common.Jsons;
 import com.crown.expense.dao.config.ConfigMapper;
 import com.crown.expense.security.Actor;
+import com.crown.expense.service.config.BusinessFieldService;
 import com.crown.expense.service.config.ConfigService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -35,108 +36,32 @@ import java.util.Set;
 @Service
 public class ConfigServiceImpl implements ConfigService {
     private static final Logger log = LoggerFactory.getLogger(ConfigServiceImpl.class);
-    private static final String MIGRATION_KEY = "config-relational-v1";
 
     private final ConfigMapper mapper;
     private final Jsons jsons;
     private final ConfigVersionWriter versionWriter;
     private final TransactionTemplate transactionTemplate;
+    private final BusinessFieldService businessFields;
 
     public ConfigServiceImpl(ConfigMapper mapper, Jsons jsons, ConfigVersionWriter versionWriter,
-                             TransactionTemplate transactionTemplate) {
+                             TransactionTemplate transactionTemplate, BusinessFieldService businessFields) {
         this.mapper = mapper;
         this.jsons = jsons;
         this.versionWriter = versionWriter;
         this.transactionTemplate = transactionTemplate;
+        this.businessFields = businessFields;
     }
 
     /**
-     * 首次启动时把 config_default / 旧 config_version 迁移到关系表。
-     * 新表尚未创建时只记录告警，运行时仍可回退到旧 JSON。
+     * 启动时补齐目录节点的表单/流程版本指针。
+     * 默认配置由 insert-all-data.sql 直接写入关系表。
      */
     @PostConstruct
-    public void migrateLegacyConfigs() {
+    public void initializeCatalogPointers() {
         try {
-            Integer done = mapper.migrationExists(MIGRATION_KEY);
-            if (done != null && done > 0) return;
-            transactionTemplate.executeWithoutResult(status -> migrateLegacyConfigsInTransaction());
+            transactionTemplate.executeWithoutResult(status -> assignNodePointers());
         } catch (Exception exception) {
-            log.warn("配置关系化迁移未执行（可能尚未执行新表 DDL）：{}", exception.getMessage());
-        }
-    }
-
-    private void migrateLegacyConfigsInTransaction() {
-        Integer done = mapper.migrationExists(MIGRATION_KEY);
-        if (done != null && done > 0) return;
-        List<Map<String, Object>> defaults = mapper.selectDefaultConfigs();
-        migrateDefaults(defaults);
-        migrateExistingVersions();
-        migrateTemplates(defaults);
-        migratePreapprovalForms();
-        assignNodePointers();
-        mapper.markMigration(MIGRATION_KEY);
-        log.info("配置关系化迁移完成：defaults={}", defaults.size());
-    }
-
-    private void migrateDefaults(List<Map<String, Object>> defaults) {
-        for (Map<String, Object> row : defaults) {
-            String kind = string(row, "configKind");
-            String key = string(row, "configKey");
-            if ("template".equals(kind)) continue;
-            if (!"form".equals(kind) && !"folder-form".equals(kind) && !"flow".equals(kind)) continue;
-            Map<String, Object> existing = mapper.selectSystemVersion(kind, key);
-            if (existing != null) continue;
-            JsonNode value = jsons.parse(string(row, "configJson"));
-            Long versionId = insertVersion(kind, key, value, true, "system");
-            if ("flow".equals(kind)) versionWriter.writeFlow(versionId, value, "1");
-            else versionWriter.writeForm(versionId, value);
-        }
-    }
-
-    private void migrateExistingVersions() {
-        for (Map<String, Object> row : mapper.selectVersionRows()) {
-            Long versionId = longValue(row.get("versionId"));
-            if (versionId == null) continue;
-            String kind = string(row, "configKind");
-            String json = string(row, "configJson");
-            if (!"form".equals(kind) && !"folder-form".equals(kind) && !"flow".equals(kind)) continue;
-            JsonNode value = jsons.parse(json);
-            if ("flow".equals(kind)) {
-                if (!mapper.selectFlowNodes(versionId).isEmpty()) continue;
-                versionWriter.writeFlow(versionId, value, "1");
-            } else {
-                if (!mapper.selectFormGroups(versionId).isEmpty() || !mapper.selectFormFields(versionId).isEmpty()) continue;
-                versionWriter.writeForm(versionId, value);
-            }
-        }
-    }
-
-    private void migrateTemplates(List<Map<String, Object>> defaults) {
-        if (!mapper.selectFormTemplates().isEmpty()) return;
-        List<String> saved = mapper.savedTemplates();
-        if (!saved.isEmpty()) {
-            for (String json : saved) versionWriter.writeTemplate(jsons.parse(json), "system");
-            return;
-        }
-        for (Map<String, Object> row : defaults) {
-            if ("template".equals(string(row, "configKind"))) {
-                versionWriter.writeTemplate(jsons.parse(string(row, "configJson")), "system");
-            }
-        }
-    }
-
-    private void migratePreapprovalForms() {
-        if (!mapper.selectPreapprovalForms().isEmpty()) return;
-        for (Map<String, Object> row : mapper.selectCatalogNodes()) {
-            String nodeId = string(row, "node_id");
-            String raw = string(row, "preapproval_form_ids_json");
-            if (nodeId == null || raw == null || raw.isBlank()) continue;
-            JsonNode ids = jsons.parse(raw);
-            if (!ids.isArray()) continue;
-            for (int i = 0; i < ids.size(); i++) {
-                String formId = ids.get(i).asText("");
-                if (!formId.isBlank()) mapper.insertNodePreapprovalForm(nodeId, formId, i);
-            }
+            log.warn("目录版本指针初始化未执行（可能尚未执行默认配置种子）：{}", exception.getMessage());
         }
     }
 
@@ -170,16 +95,14 @@ public class ConfigServiceImpl implements ConfigService {
         }
     }
 
-    /** 查询目录树；兼容旧 JSON 目录的首次导入。 */
+    /** 查询目录树；目录为空说明初始化种子尚未执行。 */
     @Override
     @Transactional
     public JsonNode catalog(boolean active) {
         List<Map<String, Object>> rows = mapper.selectCatalogNodes();
         if (rows.isEmpty()) {
-            List<String> legacy = mapper.selectLegacyCatalog(active);
-            JsonNode initial = legacy.isEmpty() ? defaultCatalog() : jsons.parse(legacy.get(0));
-            saveCatalogRows(initial);
-            rows = mapper.selectCatalogNodes();
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "业务菜单未初始化，请执行 sql/insert-all-data.sql");
         }
         return buildCatalog(rows, mapper.selectAccountMappings(), mapper.selectPreapprovalForms());
     }
@@ -281,7 +204,6 @@ public class ConfigServiceImpl implements ConfigService {
         for (PreapprovalLink link : preapprovalLinks) {
             mapper.insertNodePreapprovalForm(link.nodeId(), link.preapprovalNodeId(), link.sortOrder());
         }
-        mapper.markCatalogNormalized();
     }
 
     private void insertNode(JsonNode source, String parentId, int order, Map<String, Long[]> existingPointers,
@@ -448,7 +370,7 @@ public class ConfigServiceImpl implements ConfigService {
         if (bool(row.get(key))) output.add(label);
     }
 
-    /** 表单读取：先读关系表，再兼容旧 JSON 默认值。 */
+    /** 表单读取：先读当前生效版本，再读系统默认版本。 */
     @Override
     public JsonNode form(String key, Long version) {
         String resolved = resolveConfigKey(key, "form");
@@ -458,14 +380,8 @@ public class ConfigServiceImpl implements ConfigService {
             if (version == 1L) {
                 JsonNode system = formBySystem(key, resolved, familyOf(key));
                 if (system != null) return system;
-                try {
-                    return defaultFormForNode(resolved, familyOf(key));
-                } catch (ApiException ignored) {
-                    // 下面继续尝试旧 JSON 版本快照。
-                }
+                throw defaultsNotInitialized("form", key);
             }
-            JsonNode legacy = legacyVersion("form", resolved, version);
-            if (legacy != null) return legacy;
             throw ApiException.notFound("指定的表单版本不存在");
         }
 
@@ -474,7 +390,7 @@ public class ConfigServiceImpl implements ConfigService {
         if (typed != null) return typed;
         JsonNode system = formBySystem(key, resolved, familyOf(key));
         if (system != null) return system;
-        return defaultFormForNode(resolved, familyOf(key));
+        throw defaultsNotInitialized("form", key);
     }
 
     @Override
@@ -485,7 +401,7 @@ public class ConfigServiceImpl implements ConfigService {
         if (typed != null) return typed;
         JsonNode system = flowBySystem(key, resolved, familyOf(key));
         if (system != null) return system;
-        return defaultFlow(key, resolved);
+        throw defaultsNotInitialized("flow", key);
     }
 
     @Override
@@ -498,13 +414,14 @@ public class ConfigServiceImpl implements ConfigService {
         return flow(key);
     }
 
-    /** 发布新版本：关系表为主，旧 JSON 作为迁移期快照保留。 */
+    /** 发布新版本：版本头和明细全部写入关系表。 */
     @Override
     @Transactional
     public long publish(String kind, String key, JsonNode value, Actor actor) {
         String normalizedKind = "flow".equals(kind) ? "flow" : "form";
         JsonNode config = jsons.object(value);
-        Long versionId = insertVersion(normalizedKind, key, config, false, actor.id());
+        if (!"flow".equals(normalizedKind)) businessFields.validateForm(key, config);
+        Long versionId = insertVersion(normalizedKind, key, false, actor.id());
         if ("flow".equals(normalizedKind)) versionWriter.writeFlow(versionId, config, actor.organizationId());
         else versionWriter.writeForm(versionId, config);
         if ("flow".equals(normalizedKind)) mapper.updateNodeFlowConfigId(key, versionId);
@@ -521,23 +438,20 @@ public class ConfigServiceImpl implements ConfigService {
     public JsonNode byVersion(String kind, String key, Long version) {
         JsonNode typed = "flow".equals(kind) ? flowByVersionId(version) : formByVersionId(version);
         if (typed != null) return typed;
-        return legacyVersion(kind, resolveConfigKey(key, kind), version);
+        throw ApiException.notFound("指定的配置版本不存在");
     }
 
-    private Long insertVersion(String kind, String key, JsonNode value, boolean system, String actor) {
+    private Long insertVersion(String kind, String key, boolean system, String actor) {
         Integer nextVersion = mapper.nextVersion(kind, key);
         int versionNo = nextVersion == null ? 1 : nextVersion;
-        String json = jsons.write(value);
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("configKind", kind);
         row.put("configKey", key);
         row.put("versionNo", versionNo);
-        row.put("configJson", json);
         row.put("versionStatus", "PUBLISHED");
         row.put("isSystem", system ? 1 : 0);
         row.put("publishedAt", LocalDateTime.now());
         row.put("publishedBy", actor == null ? "system" : actor);
-        row.put("legacyJson", json);
         row.put("createdBy", actor == null ? "system" : actor);
         mapper.insertVersionHeader(row);
         Long versionId = longValue(row.get("versionId"));
@@ -554,7 +468,7 @@ public class ConfigServiceImpl implements ConfigService {
 
         List<Map<String, Object>> groups = mapper.selectFormGroups(versionId);
         List<Map<String, Object>> fields = mapper.selectFormFields(versionId);
-        if (groups.isEmpty() && fields.isEmpty()) return legacyVersion(kind, string(header, "configKey"), versionId);
+        if (groups.isEmpty() && fields.isEmpty()) return null;
 
         Map<Long, ArrayNode> optionsByField = new HashMap<>();
         for (Map<String, Object> option : mapper.selectFormFieldOptions(versionId)) {
@@ -632,6 +546,8 @@ public class ConfigServiceImpl implements ConfigService {
         if (dataSource != null) item.put("dataSource", dataSource);
         String dictionary = value(field, "dictionaryKey");
         if (dictionary != null) item.put("dictionary", dictionary);
+        String businessField = value(field, "businessFieldKey");
+        if (businessField != null) item.put("businessField", businessField);
         if (bool(field.get("showWhenLinked"))) item.put("showWhenLinked", true);
         Object maxLength = field.get("maxLength");
         if (maxLength instanceof Number number) item.put("maxLength", number.intValue());
@@ -653,7 +569,7 @@ public class ConfigServiceImpl implements ConfigService {
         Map<String, Object> header = mapper.selectVersionHeader(versionId);
         if (header == null || !"flow".equals(string(header, "configKind"))) return null;
         List<Map<String, Object>> nodes = mapper.selectFlowNodes(versionId);
-        if (nodes.isEmpty()) return legacyVersion("flow", string(header, "configKey"), versionId);
+        if (nodes.isEmpty()) return null;
 
         Map<Long, List<Map<String, Object>>> rolesByNode = new HashMap<>();
         for (Map<String, Object> role : mapper.selectFlowNodeRoles(versionId)) {
@@ -736,16 +652,6 @@ public class ConfigServiceImpl implements ConfigService {
         return header == null ? null : flowByVersionId(longValue(header.get("versionId")));
     }
 
-    private JsonNode legacyVersion(String kind, String key, Long version) {
-        List<String> values = mapper.version(kind, version);
-        if (values.isEmpty()) return null;
-        JsonNode value = jsons.parse(values.get(0));
-        if (!value.isObject()) return null;
-        ObjectNode object = jsons.object(value);
-        object.put("flow".equals(kind) ? "flowVersionId" : "formVersionId", version);
-        return object;
-    }
-
     @Override
     public String resolveConfigKey(String requested, String kind) {
         JsonNode tree = catalog(true);
@@ -797,14 +703,7 @@ public class ConfigServiceImpl implements ConfigService {
     @Override
     public List<JsonNode> templates() {
         List<Map<String, Object>> headers = mapper.selectFormTemplates();
-        if (headers.isEmpty()) {
-            // 用户主动清空模板后不能重新回退到标准默认值。
-            Integer saved = mapper.templateStateExists();
-            if (saved != null && saved > 0) return List.of();
-            List<String> defaults = mapper.defaultTemplates();
-            if (defaults.isEmpty()) return List.of();
-            return defaults.stream().map(jsons::parse).toList();
-        }
+        if (headers.isEmpty()) return List.of();
         Map<String, ArrayNode> fieldsByTemplate = new HashMap<>();
         for (Map<String, Object> field : mapper.selectFormTemplateFields()) {
             ObjectNode item = jsons.mapper().createObjectNode();
@@ -833,7 +732,6 @@ public class ConfigServiceImpl implements ConfigService {
     @Override
     @Transactional
     public void saveTemplates(JsonNode values, Actor actor) {
-        mapper.markTemplatesSaved(actor.id());
         mapper.deleteFormTemplates();
         if (values != null && values.isArray()) {
             for (JsonNode value : values) versionWriter.writeTemplate(value, actor.id());
@@ -904,52 +802,10 @@ public class ConfigServiceImpl implements ConfigService {
         return string(node, "node_id");
     }
 
-    private JsonNode defaultCatalog() { return standardDefault("catalog", "default"); }
-
-    private JsonNode defaultFormForNode(String key, String family) {
-        Match match = find(catalog(true), key, new ArrayList<>());
-        if (match != null && "folder".equals(match.node().path("kind").asText())) return defaultFolderForm(family);
-        return defaultForm(key, key, family);
-    }
-
-    private JsonNode defaultFolderForm(String family) {
-        JsonNode configured = findStandardDefault("folder-form", family);
-        if (configured == null) configured = findStandardDefault("folder-form", "default");
-        if (configured != null) return configured;
-        throw defaultsNotInitialized("folder-form", family);
-    }
-
-    private JsonNode defaultForm(String key, String resolved, String family) {
-        JsonNode configured = findStandardDefault("form", key);
-        if (configured == null) configured = findStandardDefault("form", resolved);
-        if (configured == null) configured = findStandardDefault("form", family);
-        if (configured != null) return configured;
-        throw defaultsNotInitialized("form", key);
-    }
-
-    private JsonNode defaultFlow(String key, String resolved) {
-        JsonNode configured = findStandardDefault("flow", key);
-        if (configured == null) configured = findStandardDefault("flow", resolved);
-        if (configured == null) configured = findStandardDefault("flow", familyOf(key));
-        if (configured != null) return configured;
-        throw defaultsNotInitialized("flow", key);
-    }
-
-    private JsonNode standardDefault(String kind, String key) {
-        JsonNode value = findStandardDefault(kind, key);
-        if (value != null) return value;
-        throw defaultsNotInitialized(kind, key);
-    }
-
-    private JsonNode findStandardDefault(String kind, String key) {
-        if (key == null || key.isBlank()) return null;
-        List<String> rows = mapper.standardDefault(kind, key);
-        return rows.isEmpty() ? null : jsons.parse(rows.get(0));
-    }
-
     private ApiException defaultsNotInitialized(String kind, String key) {
         return new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
-                "数据库未初始化标准配置默认值：" + kind + "/" + key + "，请执行 sql/insert-all-data.sql");
+                "数据库未初始化标准配置默认值：" + kind + "/" + key
+                        + "，请执行 sql/insert-all-data.sql");
     }
 
     private String value(Map<String, Object> row, String key) {

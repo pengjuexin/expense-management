@@ -5,7 +5,6 @@ package com.crown.expense.action.document;
 
 import com.crown.expense.service.document.workflow.DocumentWorkflowService;
 import com.crown.expense.common.ApiEnvelope;
-import com.crown.expense.common.PageResult;
 import com.crown.expense.security.ActorProvider;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,13 +22,27 @@ public class DocumentAction {
     private DocumentWorkflowService documentService;
 
     @GetMapping("/documents")
-    /** 查询数据；关键参数：type、request。 */
+    /** 查询数据；筛选条件在服务端执行。 */
     public ApiEnvelope<?> list(@RequestParam(required = false) String type,
+                               @RequestParam(required = false) String documentNo,
+                               @RequestParam(required = false) String businessType,
+                               @RequestParam(required = false) String summary,
+                               @RequestParam(required = false) String status,
                                @RequestParam(required = false) Integer pageNum,
                                @RequestParam(required = false) Integer pageSize,
                                HttpServletRequest request) {
-        if (pageNum == null && pageSize == null) return ApiEnvelope.ok(documentService.list(type, actors.current(request)));
-        return ApiEnvelope.ok(documentService.page(pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize, type, actors.current(request)));
+        com.crown.expense.service.document.DocumentQuery query =
+                new com.crown.expense.service.document.DocumentQuery(type, documentNo, businessType, summary, status);
+        if (pageNum == null && pageSize == null) return ApiEnvelope.ok(documentService.list(query, actors.current(request)));
+        return ApiEnvelope.ok(documentService.page(pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize, query, actors.current(request)));
+    }
+
+    @GetMapping("/documents/business-types")
+    /** 当前用户产生的业务类型名称，供列表筛选。 */
+    public ApiEnvelope<List<String>> businessTypes(@RequestParam(required = false) String type,
+                                                   HttpServletRequest request) {
+        return ApiEnvelope.ok(documentService.distinctBusinessTypes(
+                com.crown.expense.service.document.DocumentQuery.of(type), actors.current(request)));
     }
 
     @GetMapping("/documents/preapproval-options")

@@ -11,9 +11,10 @@
   <update id="markVoucherPushed">UPDATE feikong_voucher SET push_status='PUSHED',push_response_json=#{response},pushed_at=CURRENT_TIMESTAMP(3) WHERE voucher_id=#{id}</update>
   <select id="invoiceClaimCount" resultType="int">SELECT COUNT(*) FROM feikong_invoice_claim WHERE organization_id=#{organizationId} AND UPPER(invoice_no)=#{invoiceNo} AND document_id&lt;&gt;#{documentId}</select>
   <delete id="deleteInvoiceClaims">DELETE FROM feikong_invoice_claim WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId}</delete>
-  <insert id="insertInvoiceClaim">INSERT INTO feikong_invoice_claim(organization_id,invoice_no,document_type,document_id,invoice_json) VALUES(#{organizationId},#{invoiceNo},#{type},#{documentId},CAST(#{invoiceJson} AS JSON))</insert>
+  <insert id="insertInvoiceClaim">INSERT INTO feikong_invoice_claim(organization_id,invoice_no,document_type,document_id,invoice_detail_id) VALUES(#{organizationId},#{invoiceNo},#{type},#{documentId},#{invoiceDetailId,jdbcType=VARCHAR})</insert>
   <select id="existingVoucherIds" resultType="string">SELECT voucher_id FROM feikong_voucher WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId}</select>
   <insert id="saveVoucher">INSERT INTO feikong_voucher(voucher_id,organization_id,document_type,document_id,document_no,push_status,voucher_json) VALUES(#{id},#{organizationId},#{type},#{documentId},#{documentNo},'GENERATED',CAST(#{json} AS JSON)) ON DUPLICATE KEY UPDATE document_no=VALUES(document_no),voucher_json=VALUES(voucher_json),push_status=IF(push_status='PUSHED',push_status,'GENERATED')</insert>
   <insert id="insertAttachment">INSERT INTO feikong_attachment(attachment_id,organization_id,original_name,content_type,size_bytes,storage_key,uploaded_by) VALUES(#{id},#{organizationId},#{name},#{contentType},#{size},#{storageKey},#{actorId})</insert>
   <select id="attachment" resultType="map">SELECT original_name AS name,content_type AS contentType,storage_key AS storageKey FROM feikong_attachment WHERE attachment_id=#{id} AND organization_id=#{organizationId}</select>
+
 </mapper>

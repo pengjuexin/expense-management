@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- 租赁基础资料相关 SQL 映射。 -->
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.crown.expense.dao.resource.LeaseMapper">
+  <sql id="leaseColumns">
+    lease_id AS id,
+    store_name AS storeName,
+    lessor,
+    address,
+    contract_no AS contractNo,
+    DATE_FORMAT(start_date, '%Y-%m-%d') AS startDate,
+    DATE_FORMAT(end_date, '%Y-%m-%d') AS endDate,
+    monthly_rent AS monthlyRent,
+    property_fee AS propertyFee,
+    area,
+    deposit,
+    unit_rent AS unitRent,
+    rent_increase AS rentIncrease,
+    payment_method AS paymentMethod,
+    meter_power AS meterPower,
+    rent_nature AS rentNature,
+    rent_invoice AS rentInvoice,
+    invoice_method AS invoiceMethod,
+    tax_rate AS taxRate,
+    invoice_unit AS invoiceUnit,
+    expected_invoice_count AS expectedInvoiceCount,
+    invoice_return_status AS invoiceReturnStatus,
+    invoice_period AS invoicePeriod,
+    invoice_issuer AS invoiceIssuer,
+    preapproval_no AS preapprovalNo,
+    registration_no AS registrationNo,
+    preapproval_summary AS preapprovalSummary,
+    account_set_code AS accountSetCode,
+    prepayment_document_no AS prepaymentDocumentNo,
+    paid_amount AS paidAmount,
+    contract_status AS contractStatus,
+    department,
+    negotiator,
+    department_manager AS departmentManager,
+    DATE_FORMAT(sign_date, '%Y-%m-%d') AS signDate,
+    remark,
+    settlement_document_no AS settlementDocumentNo
+  </sql>
+
+  <select id="selectAll" resultType="map">
+    SELECT <include refid="leaseColumns"/>
+    FROM feikong_resource_lease
+    WHERE organization_id = #{organizationId}
+    ORDER BY sort_order, lease_id
+  </select>
+
+  <select id="count" resultType="long">
+    SELECT COUNT(*) FROM feikong_resource_lease WHERE organization_id = #{organizationId}
+  </select>
+
+  <select id="page" resultType="map">
+    SELECT <include refid="leaseColumns"/>
+    FROM feikong_resource_lease
+    WHERE organization_id = #{organizationId}
+    ORDER BY sort_order, lease_id
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="selectOne" resultType="map">
+    SELECT <include refid="leaseColumns"/>
+    FROM feikong_resource_lease
+    WHERE organization_id = #{organizationId} AND lease_id = #{id}
+  </select>
+
+  <select id="selectPrepayments" resultType="map">
+    SELECT lease_id AS leaseId,
+           document_no AS documentNo,
+           summary,
+           amount,
+           DATE_FORMAT(payment_date, '%Y-%m-%d') AS date,
+           invoice_method AS invoiceMethod,
+           tax_rate AS taxRate,
+           payee_name AS payeeName,
+           bank_account AS bankAccount,
+           status
+    FROM feikong_resource_lease_prepayment
+    WHERE organization_id = #{organizationId}
+      AND lease_id IN
+      <foreach collection="leaseIds" item="leaseId" open="(" separator="," close=")">#{leaseId}</foreach>
+    ORDER BY lease_id, line_no
+  </select>
+
+  <select id="selectHistoryContracts" resultType="map">
+    SELECT lease_id AS leaseId,
+           contract_no AS contractNo,
+           DATE_FORMAT(start_date, '%Y-%m-%d') AS startDate,
+           DATE_FORMAT(end_date, '%Y-%m-%d') AS endDate,
+           area,
+           monthly_rent AS monthlyRent,
+           deposit,
+           unit_rent AS unitRent,
+           property_fee AS propertyFee,
+           payment_method AS paymentMethod,
+           status
+    FROM feikong_resource_lease_history
+    WHERE organization_id = #{organizationId}
+      AND lease_id IN
+      <foreach collection="leaseIds" item="leaseId" open="(" separator="," close=")">#{leaseId}</foreach>
+    ORDER BY lease_id, line_no
+  </select>
+
+  <select id="selectFiles" resultType="map">
+    SELECT lease_id AS leaseId,
+           file_name AS fileName
+    FROM feikong_resource_lease_file
+    WHERE organization_id = #{organizationId}
+      AND lease_id IN
+      <foreach collection="leaseIds" item="leaseId" open="(" separator="," close=")">#{leaseId}</foreach>
+    ORDER BY lease_id, line_no
+  </select>
+</mapper>

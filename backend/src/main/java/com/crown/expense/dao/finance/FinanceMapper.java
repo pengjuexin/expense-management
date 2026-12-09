@@ -20,7 +20,9 @@ public interface FinanceMapper {
     int markVoucherPushed(@Param("response") String response, @Param("id") String id);
     int invoiceClaimCount(@Param("organizationId") String organizationId, @Param("invoiceNo") String invoiceNo, @Param("documentId") String documentId);
     int deleteInvoiceClaims(@Param("organizationId") String organizationId, @Param("type") String type, @Param("documentId") String documentId);
-    int insertInvoiceClaim(@Param("organizationId") String organizationId, @Param("invoiceNo") String invoiceNo, @Param("type") String type, @Param("documentId") String documentId, @Param("invoiceJson") String invoiceJson);
+    int insertInvoiceClaim(@Param("organizationId") String organizationId, @Param("invoiceNo") String invoiceNo,
+                           @Param("type") String type, @Param("documentId") String documentId,
+                           @Param("invoiceDetailId") String invoiceDetailId);
     List<String> existingVoucherIds(@Param("organizationId") String organizationId, @Param("type") String type, @Param("documentId") String documentId);
     int saveVoucher(@Param("id") String id, @Param("organizationId") String organizationId, @Param("type") String type, @Param("documentId") String documentId, @Param("documentNo") String documentNo, @Param("json") String json);
     int insertAttachment(@Param("id") String id, @Param("organizationId") String organizationId, @Param("name") String name, @Param("contentType") String contentType, @Param("size") long size, @Param("storageKey") String storageKey, @Param("actorId") String actorId);

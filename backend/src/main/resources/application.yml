@@ -74,7 +74,7 @@ logging:
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %5p [%X{requestId}] %40.40logger{39} : %m%n"
   level:
-    com.crown.expense: WARN
+    "[com.crown.expense]": WARN
 
 ---
 spring:
@@ -90,5 +90,5 @@ app:
       mock: ${INVOICE_VERIFY_MOCK:true}
 logging:
   level:
-    com.crown.expense: INFO
-    com.crown.expense.dao: DEBUG
+    "[com.crown.expense]": INFO
+    "[com.crown.expense.dao]": DEBUG

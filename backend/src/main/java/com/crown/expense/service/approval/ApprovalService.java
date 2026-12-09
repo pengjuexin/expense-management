@@ -3,6 +3,7 @@
  */
 package com.crown.expense.service.approval;
 
+import com.crown.expense.pojo.approval.ApprovalStep;
 import com.crown.expense.security.Actor;
 import com.crown.expense.common.PageResult;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -11,9 +12,21 @@ import java.util.List;
 import java.util.Map;
 
 public interface ApprovalService {
-    /** 执行业务处理；关键参数：instanceId、organizationId、type、documentId、flowKey、flowVersionId、snapshot。 */
+    /** 执行业务处理；关键参数：instanceId、organizationId、type、documentId、flowKey、flowVersionId。 */
     void createInstance(String instanceId, String organizationId, String type, String documentId,
-                        String flowKey, long flowVersionId, String snapshot);
+                        String flowKey, long flowVersionId);
+
+    /** 用关系化步骤替换实例当前步骤快照；重新提交时会先清理上一轮步骤。 */
+    void replaceSteps(String instanceId, List<ApprovalStep> steps);
+
+    /** 清理单据上一轮审批实例的步骤快照。 */
+    void deleteStepsByDocument(String type, String documentId);
+
+    /** 查询实例当前步骤快照。 */
+    List<ApprovalStep> steps(String instanceId);
+
+    /** 批量查询多个实例的步骤快照。 */
+    Map<String, List<ApprovalStep>> stepsByInstanceIds(List<String> instanceIds);
 
     /** 执行业务处理；关键参数：organizationId、type、documentId。 */
     void cancelPendingByDocument(String organizationId, String type, String documentId);

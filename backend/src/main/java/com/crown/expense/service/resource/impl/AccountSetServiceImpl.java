@@ -1,6 +1,6 @@
 /**
  * 账套与部门组织架构业务实现：通过 feikong_resource_account_set、feikong_resource_department 两张表维护，
- * 由服务层按 parentId 组装部门树，替代原先 account-set payload_json 中的嵌套结构。
+ * 由服务层按 parentId 组装部门树，替代原先嵌套在资源快照中的部门结构。
  */
 package com.crown.expense.service.resource.impl;
 

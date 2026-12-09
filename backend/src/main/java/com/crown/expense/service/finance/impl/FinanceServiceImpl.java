@@ -384,7 +384,10 @@ public class FinanceServiceImpl implements FinanceService {
         for (JsonNode invoice : rows) {
             String invoiceNo = jsons.text(invoice, "invoiceNo", "").trim();
             if (invoiceNo.isBlank() || !inserted.add(invoiceNo.toUpperCase())) continue;
-            mapper.insertInvoiceClaim(actor.organizationId(), invoiceNo, type, documentId, jsons.write(invoice));
+            InvoiceDetailService.InvoiceDetail detail = invoiceDetails.findByDocumentAndInvoiceNo(
+                    actor.organizationId(), type, documentId, invoiceNo);
+            mapper.insertInvoiceClaim(actor.organizationId(), invoiceNo, type, documentId,
+                    detail == null ? null : detail.invoiceDetailId());
         }
     }
 

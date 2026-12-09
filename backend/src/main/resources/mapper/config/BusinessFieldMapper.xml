@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- 业务字段字典与表单字段映射 SQL。 -->
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.crown.expense.dao.config.BusinessFieldMapper">
+  <select id="selectBusinessFields" resultType="map">
+    SELECT business_field_key AS businessFieldKey, field_label AS fieldLabel,
+           target_table AS targetTable, target_column AS targetColumn,
+           value_type AS valueType, collection_scope AS collectionScope,
+           sort_order AS sortOrder, enabled
+    FROM feikong_business_field
+    ORDER BY sort_order, business_field_key
+  </select>
+
+  <select id="selectFormFieldAssignments" resultType="map">
+    SELECT f.form_field_id AS formFieldId, f.form_version_id AS formVersionId,
+           f.field_key AS fieldKey, f.component_type AS componentType,
+           f.business_field_key AS businessFieldKey
+    FROM feikong_form_field f
+    ORDER BY f.form_version_id, f.sort_order, f.form_field_id
+  </select>
+
+  <update id="updateFormFieldBusinessField">
+    UPDATE feikong_form_field
+    SET business_field_key=#{businessFieldKey}
+    WHERE form_field_id=#{formFieldId} AND business_field_key IS NULL
+  </update>
+</mapper>

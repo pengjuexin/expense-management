@@ -54,10 +54,10 @@ POST /api/documents/{type}/{id}/submit
 
 ```text
 ../sql/schema-oceanbase-mysql.sql
-../sql/insert-all-data.sql（必需：标准配置、五字段账簿科目、基础资料及本地演示数据）
+../sql/insert-all-data.sql（标准表单、审批流、分组模板、菜单、五字段账簿科目、基础资料及本地演示数据）
 ```
 
-按顺序执行建表脚本和插数脚本。新增的配置关系化表已经合并到 `../sql/schema-oceanbase-mysql.sql`；已有数据库先执行完整 schema（`CREATE TABLE IF NOT EXISTS` 会补齐新增表），再执行一次 `../sql/migrate-config-relational.sql` 补充 `feikong_config_version` 的版本字段。全新数据库直接执行完整 schema 即可。建表脚本会兼容升级旧版三列账簿科目表。需要重置时单独执行 `../sql/drop-all-tables.sql`；它会删除业务库中的全部表和数据。
+按顺序执行建表脚本和初始化数据脚本。配置关系化表已经合并到 `../sql/schema-oceanbase-mysql.sql`，默认表单、审批流和分组模板也由 `../sql/insert-all-data.sql` 直接写入关系表。全新数据库执行这两个脚本即可。建表脚本会兼容升级旧版三列账簿科目表。需要重置时单独执行 `../sql/drop-all-tables.sql`；它会删除业务库中的全部表和数据。
 
 在 `backend/` 目录启动服务：
 
@@ -86,13 +86,13 @@ SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 
 ## 数据模型
 
-- 四类单据分别写入 `feikong_reimbursement_doc`、`feikong_preapproval_doc`、`feikong_advance_doc`、`feikong_loan_doc`；`v_doc_index` 提供跨类型查询视图。动态字段以 `form_data` JSON 保存，常用的状态、金额、申请人、账套、表单类型和版本另列为可索引字段。
+- 四类单据分别写入 `feikong_reimbursement_doc`、`feikong_preapproval_doc`、`feikong_advance_doc`、`feikong_loan_doc`；`v_doc_index` 提供跨类型查询视图。业务字段拆到 `feikong_document_business`，明细、付款、附件和未映射字段分别写入 `feikong_document_item`、`feikong_payment_detail`、`feikong_document_attachment`、`feikong_document_attribute`；状态、金额、申请人、账套、表单类型和版本仍保留为单据主表可索引字段。前端接口通过 typed 侧表组装 `formData`，并同时返回 `business` 对象和平铺业务字段。
 - `feikong_config_catalog_node` 保存业务管理的菜单/表单树及业务开关，`feikong_config_node_preapproval_form` 保存表单允许关联的事前审批类型；目录节点通过 `form_config_id` / `flow_config_id` 指向当前生效版本，继承节点留空并沿父节点解析。
-- `feikong_config_version` 是不可变版本头，`config_kind` 为 `form`、`folder-form` 或 `flow`，记录版本号、发布状态和系统默认标记。表单明细拆到 `feikong_form_group`、`feikong_form_field`、`feikong_form_field_option`、`feikong_form_field_column`、`feikong_form_version_setting`；流程明细拆到 `feikong_flow_node`、`feikong_flow_node_role`、`feikong_flow_condition`。设计器接口仍组装为原嵌套 JSON，历史单据按 `form_version_id` 读取原版本；审批实例继续保存流程快照。
-- `feikong_config_default` 和 `feikong_config_template` 仅作为迁移/初始化来源保留。后端首次启动会把 42 组表单、5 组文件夹表单、42 组流程和 15 个分组模板迁移到关系表，并写入 `feikong_config_migration` 标记；已有数据库需先执行 `../sql/migrate-config-relational.sql`。`feikong_ledger_subject` 保存科目编码、名称、可用辅助核算、余额方向和科目属性，科目映射名称按编码层级在服务端拼接。
+- `feikong_config_version` 是不可变版本头，`config_kind` 为 `form`、`folder-form` 或 `flow`，记录版本号、发布状态和系统默认标记。表单明细拆到 `feikong_form_group`、`feikong_form_field`、`feikong_form_field_option`、`feikong_form_field_column`、`feikong_form_version_setting`；流程明细拆到 `feikong_flow_node`、`feikong_flow_node_role`、`feikong_flow_condition`。版本头不再保存 JSON 快照，设计器接口按关系表组装嵌套 JSON；历史单据按 `form_version_id` 读取原版本。审批实例的实际节点、角色和条件快照保存在 `feikong_approval_instance_step`、`_step_role`、`_condition`。
+- `feikong_ledger_subject` 保存科目编码、名称、可用辅助核算、余额方向和科目属性，科目映射名称按编码层级在服务端拼接。标准表单、审批流和分组模板不再保存在 JSON 表中，由 `../sql/insert-all-data.sql` 直接写入关系表。
 - `feikong_approval_task` 保存当前待办及处理结果，`feikong_approval_log` 保存按时间排列的操作轨迹。支持角色节点、条件节点和会签节点；审批节点按角色成员分配，条件节点使用前端流程设计器的字段/关系/值 JSON。
-- `feikong_resource` 承载组织、账套及部门树、人员、角色成员、供应商、项目和租赁记录。结构化核心交易使用单独主表，变化频繁的配置资料使用 JSON。
-- `feikong_invoice_claim` 在提交时登记发票号码，提供单据内重复检查和跨单据重复拦截。
+- 基础资料全部拆到独立关系表：`feikong_resource_account_set`、`feikong_resource_department`、`feikong_resource_staff`、`feikong_resource_role`、`feikong_resource_role_member`、`feikong_resource_supplier`、`feikong_resource_managed_project` 和租赁相关表；遗留 `feikong_resource` 表已删除。
+- `feikong_invoice_claim` 在提交时登记发票号码，通过 `invoice_detail_id` 引用 `feikong_invoice_detail`，提供单据内重复检查和跨单据重复拦截。
 - `feikong_invoice_detail` 保存发票与申请单的关联、发票要素和查验结果（`PENDING`/`PASSED`/`FAILED`），仅保留查验结果与简短说明，不保存查验接口完整报文。提交审核前必须存在 `PASSED` 结果；发票号码（大写）用于跨单据重复查验/报销判重。
 - `feikong_voucher` 保存由财务凭证规则服务生成的凭证载荷；`feikong_outbox_event` 为后续 SofaMQ/银行/U9 等异步集成预留事务消息表。
 
@@ -102,7 +102,7 @@ SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 
 凭证管理：`GET /api/finance/vouchers` 查询凭证，`GET /api/finance/vouchers/preview` 查看分录，`PUT /api/finance/vouchers/{id}` 保存已确认的电汇手续费分录；未确认电汇手续费的凭证不能推送 U9。
 
-组织和人员同步接口为 `POST /api/settings/organization-tree/sync` 与 `POST /api/settings/staff/sync`。本地开发环境从 `feikong_resource` 返回已初始化的组织树和演示人员；接入正式外部数据源还需要上游地址、认证方式及字段协议。
+组织和人员同步接口为 `POST /api/settings/organization-tree/sync` 与 `POST /api/settings/staff/sync`。本地开发环境从 `feikong_resource_account_set`、`feikong_resource_department`、`feikong_resource_staff` 返回已初始化的组织树和演示人员；接入正式外部数据源还需要上游地址、认证方式及字段协议。
 
 单据与审批：单据列表/创建/修改/删除/详情/提交、事前审批选项、事前审批变更、我的待办/抄送/已办/历史、通过/退回操作、流程记录，以及项目台账查询。
 

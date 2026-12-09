@@ -42,6 +42,11 @@ export const api = {
     Object.keys(params).forEach((key) => params[key] && query.set(key, params[key]));
     return request('/documents?' + query.toString());
   },
+  getDocumentBusinessTypes: (params = {}) => {
+    const query = new URLSearchParams();
+    Object.keys(params).forEach((key) => params[key] && query.set(key, params[key]));
+    return request('/documents/business-types?' + query.toString());
+  },
   listProjectLedger: () => request('/project-ledger'),
   listLeases: (params = {}) => request('/leases?' + new URLSearchParams(params).toString()),
   getLease: (id) => request('/leases/' + encodeURIComponent(id)),
@@ -59,6 +64,7 @@ export const api = {
     method: 'POST', body: JSON.stringify({ action: 'push', allowWithoutWireFee }),
   }),
   getConfigCatalog: () => request('/config/catalog/tree'),
+  getBusinessFields: () => request('/config/business-fields'),
   getLedgerSubjects: () => request('/config/ledger-subjects'),
   getPublishedConfigCatalog: () => request('/config/catalog/tree/active'),
   listConfigTemplates: () => request('/config/templates'),

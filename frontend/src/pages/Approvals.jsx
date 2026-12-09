@@ -241,7 +241,7 @@ function Approvals({ dispatch, location, history }) {
       setDocumentConfig(configNode);
       setFlowDefinition(loadedFlow);
       if (configNode?.other?.requirePreapproval === true) {
-        const sourceNo = detail?.formData?.sourcePreapprovalId || document.formData?.sourcePreapprovalId;
+        const sourceNo = document.sourcePreapprovalNo || detail?.formData?.sourcePreapprovalId || document.formData?.sourcePreapprovalId;
         if (sourceNo) {
           const [preapprovals, projectRows] = await Promise.all([
             api.listDocuments({ type: 'PREAPPROVAL' }).catch(() => []),

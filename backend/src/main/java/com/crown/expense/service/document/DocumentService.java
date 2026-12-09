@@ -13,10 +13,13 @@ public interface DocumentService {
     /** 执行业务处理；关键参数：type。 */
     String table(String type);
 
-    /** 查询数据；关键参数：type、actor。 */
-    List<JsonNode> list(String type, Actor actor);
+    /** 查询数据；关键参数：query、actor。 */
+    List<JsonNode> list(DocumentQuery query, Actor actor);
 
-    PageResult<JsonNode> page(int pageNum, int pageSize, String type, Actor actor);
+    PageResult<JsonNode> page(int pageNum, int pageSize, DocumentQuery query, Actor actor);
+
+    /** 当前用户可筛选的业务类型名称。 */
+    List<String> distinctBusinessTypes(DocumentQuery query, Actor actor);
 
     /** 执行业务处理；关键参数：type、actor。 */
     List<JsonNode> allByType(String type, Actor actor);

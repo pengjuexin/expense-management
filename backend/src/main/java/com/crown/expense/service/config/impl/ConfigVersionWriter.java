@@ -84,6 +84,7 @@ public class ConfigVersionWriter {
         row.put("placeholder", jsons.text(field, "placeholder", null));
         row.put("dataSource", jsons.text(field, "dataSource", null));
         row.put("dictionaryKey", jsons.text(field, "dictionary", null));
+        row.put("businessFieldKey", businessFieldKey(field));
         row.put("showWhenLinked", field.path("showWhenLinked").asBoolean(false) ? 1 : 0);
         row.put("sortOrder", sortOrder);
         row.put("maxLength", field.hasNonNull("maxLength") ? field.path("maxLength").asInt() : null);
@@ -117,6 +118,13 @@ public class ConfigVersionWriter {
             columnRow.put("sortOrder", i);
             mapper.insertFormFieldColumn(columnRow);
         }
+    }
+
+    private String businessFieldKey(JsonNode field) {
+        JsonNode value = field.path("businessField");
+        String key = value.isObject() ? jsons.text(value, "key", "") : value.asText("");
+        key = key == null ? "" : key.trim();
+        return key.isBlank() ? null : key;
     }
 
     /** 写入一份流程版本的节点、角色和条件。 */

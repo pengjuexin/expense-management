@@ -6,14 +6,15 @@ package com.crown.expense.service.approval.workflow;
 import com.crown.expense.service.approval.ApprovalService;
 import com.crown.expense.common.ApiException;
 import com.crown.expense.common.Jsons;
+import com.crown.expense.pojo.approval.ApprovalStep;
+import com.crown.expense.pojo.resource.Role;
+import com.crown.expense.pojo.resource.RoleMember;
 import com.crown.expense.service.config.ConfigService;
-import com.crown.expense.service.resource.ResourceService;
+import com.crown.expense.service.resource.RoleService;
 import com.crown.expense.service.document.DocumentService;
 import com.crown.expense.service.finance.FinanceService;
 import com.crown.expense.security.Actor;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -35,18 +36,18 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
     private final Jsons jsons;
     private final ConfigService configs;
     private final DocumentService documents;
-    private final ResourceService resources;
+    private final RoleService roles;
     private final FinanceService finance;
     private final boolean developmentHeaders;
 
     public ApprovalWorkflowServiceImpl(ApprovalService queries, Jsons jsons, ConfigService configs,
-                           DocumentService documents, ResourceService resources, FinanceService finance,
+                           DocumentService documents, RoleService roles, FinanceService finance,
                            @Value("${app.auth.allow-development-headers:false}") boolean developmentHeaders) {
         this.queries = queries;
         this.jsons = jsons;
         this.configs = configs;
         this.documents = documents;
-        this.resources = resources;
+        this.roles = roles;
         this.finance = finance;
         this.developmentHeaders = developmentHeaders;
     }
@@ -63,12 +64,14 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
     public void start(String type, String documentId, Actor actor) {
         JsonNode document = documents.findRaw(type, documentId);
         JsonNode flow = configs.flow(document.path("formId").asText(document.path("businessTypeId").asText(type)));
-        ArrayNode steps = buildSteps(flow.path("nodes"), document);
+        List<ApprovalStep> steps = buildSteps(flow.path("nodes"), document);
         if (steps.isEmpty()) throw ApiException.conflict("审批流程没有可执行的审批节点");
         String instanceId = UUID.randomUUID().toString();
-        ObjectNode snapshot = jsons.mapper().createObjectNode(); snapshot.set("flow", flow); snapshot.set("steps", steps);
+        // 重新提交会替换实例标识，先清掉该单据上一轮的步骤快照。
+        queries.deleteStepsByDocument(type, documentId);
         queries.createInstance(instanceId, actor.organizationId(), type, documentId,
-                flow.path("id").asText(document.path("formId").asText(type)), jsons.number(flow, "flowVersionId", 1), jsons.write(snapshot));
+                flow.path("id").asText(document.path("formId").asText(type)), jsons.number(flow, "flowVersionId", 1));
+        queries.replaceSteps(instanceId, steps);
         queries.cancelPendingByDocument(actor.organizationId(), type, documentId);
         Integer previousSubmissions = queries.countSubmissions(actor.organizationId(), type, documentId);
         String submitCode = Boolean.TRUE.equals(document.path("changeRequest").asBoolean(false)) ? "CHANGE"
@@ -97,8 +100,7 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
                 string(state, "taskId", "task_id"), string(state, "instanceId", "instance_id"),
                 number(state, "stepIndex", "step_index").intValue(), string(state, "nodeName", "node_name"),
                 string(state, "assignedUserId", "assigned_user_id"), string(state, "assignedRole", "assigned_role"),
-                string(state, "taskStatus", "task_status"), jsons.parse(string(state, "flowSnapshot", "flow_snapshot")),
-                number(state, "currentStep", "current_step").intValue()));
+                string(state, "taskStatus", "task_status")));
         if (states.isEmpty()) throw ApiException.notFound("审批任务不存在");
         TaskState task = states.get(0);
         if (!"PENDING".equals(task.status())) throw ApiException.conflict("该审批任务已处理");
@@ -106,8 +108,10 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
         log.info("审批操作 action={} taskId={} nodeName={} type={} documentId={} actor={}", action, taskId, task.nodeName(), type, id, actor.id());
         String opinion = body.path("opinion").asText("").trim();
         if ("RETURN".equals(action) && opinion.isBlank()) throw ApiException.badRequest("退回必须填写审批意见");
-        JsonNode steps = task.snapshot().path("steps");
-        JsonNode currentStep = steps.path(task.stepIndex());
+        List<ApprovalStep> steps = queries.steps(task.instanceId());
+        if (steps.isEmpty()) throw ApiException.conflict("审批流程步骤快照不存在");
+        ApprovalStep currentStep = findStep(steps, task.stepIndex());
+        if (currentStep == null) throw ApiException.conflict("审批流程步骤不存在");
         String actionLabel = "APPROVE".equals(action) ? "通过" : "退回";
         queries.updateTaskStatus("APPROVE".equals(action) ? "APPROVED" : "RETURNED", taskId);
         insertLog(task, type, id, actor, action, actionLabel, opinion);
@@ -146,22 +150,46 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
         return documents.findRaw(type, id);
     }
     /** 执行业务处理；关键参数：nodes、document。 */
-    private ArrayNode buildSteps(JsonNode nodes, JsonNode document) {
-        ArrayNode result = jsons.mapper().createArrayNode();
+    private List<ApprovalStep> buildSteps(JsonNode nodes, JsonNode document) {
+        List<ApprovalStep> result = new ArrayList<>();
         for (JsonNode node : nodes) {
             String type = node.path("type").asText();
             if ("start".equals(type) || "end".equals(type)) continue;
-            ObjectNode step = jsons.mapper().createObjectNode();
-            step.put("id", node.path("id").asText(UUID.randomUUID().toString()));
-            step.put("name", node.path("name").asText("审批节点")); step.put("type", type);
-            if ("approver".equals(type)) step.put("role", node.path("role").asText(""));
-            else if ("sign".equals(type)) { step.set("roles", node.path("roles").deepCopy()); step.put("rule", node.path("rule").asText("all")); }
-            else if ("condition".equals(type)) {
+            ApprovalStep step = new ApprovalStep();
+            step.setStepId(UUID.randomUUID().toString());
+            step.setStepIndex(result.size());
+            step.setNodeKey(node.path("id").asText(step.getStepId()));
+            step.setNodeName(node.path("name").asText("审批节点"));
+            if ("approver".equals(type)) {
+                step.setNodeType("APPROVER");
+                String role = node.path("role").asText("");
+                if (role.isBlank()) throw ApiException.conflict("审批节点未配置角色：" + step.getNodeName());
+                step.setSelectedRoleKey(role);
+                step.setSelectedRoleName(role);
+                step.getRoles().add(new ApprovalStep.Role(role, role, "APPROVER", 0));
+            } else if ("sign".equals(type)) {
+                step.setNodeType("SIGN");
+                step.setSignRule(node.path("rule").asText("all"));
+                JsonNode signRoles = node.path("roles");
+                if (signRoles.isArray()) {
+                    int index = 0;
+                    for (JsonNode role : signRoles) {
+                        String roleName = role.asText("");
+                        if (!roleName.isBlank()) step.getRoles().add(new ApprovalStep.Role(roleName, roleName, "SIGN", index++));
+                    }
+                }
+                if (step.getRoles().isEmpty()) throw ApiException.conflict("会签节点未配置角色：" + step.getNodeName());
+            } else if ("condition".equals(type)) {
+                step.setNodeType("CONDITION");
+                step.setConditionLogic(node.path("logic").asText("AND"));
                 boolean matched = evaluate(node, document);
-                step.put("matched", matched); step.put("role", node.path(matched ? "yesRole" : "noRole").asText(""));
-                step.put("name", node.path("name").asText("条件审批"));
+                step.setConditionMatched(matched);
+                String role = node.path(matched ? "yesRole" : "noRole").asText("");
+                step.setSelectedRoleKey(role);
+                step.setSelectedRoleName(role);
+                step.getRoles().add(new ApprovalStep.Role(role, role, matched ? "YES" : "NO", 0));
+                step.getConditions().addAll(conditionSnapshots(node, document));
             } else continue;
-            if ("approver".equals(type) && step.path("role").asText().isBlank()) throw ApiException.conflict("审批节点未配置角色：" + step.path("name").asText());
             result.add(step);
         }
         return result;
@@ -175,16 +203,44 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
         boolean result = !or;
         for (JsonNode condition : conditions) {
             String field = condition.path("field").asText(); String operator = condition.path("operator").asText(); String expected = condition.path("value").asText();
-            JsonNode form = document.path("formData");
-            String actual = switch (field) {
-                case "金额" -> document.path("totalAmount").asText("0");
-                case "所属部门" -> document.path("department").asText("");
-                case "账套" -> document.path("accountSetCode").asText("");
-                case "费用类型" -> form.path("feeType").asText(form.path("businessTypeName").asText(""));
-                default -> form.path(field).asText("");
-            };
-            boolean one = compare(actual, expected, operator);
+            boolean one = compare(actualValue(field, document), expected, operator);
             result = or ? result || one : result && one;
+        }
+        return result;
+    }
+
+    /** 条件字段取值：金额/部门/账套固定字段优先，其余取表单值。 */
+    private String actualValue(String field, JsonNode document) {
+        JsonNode form = document.path("formData");
+        return switch (field) {
+            case "金额" -> document.path("totalAmount").asText("0");
+            case "所属部门" -> document.path("department").asText("");
+            case "账套" -> document.path("accountSetCode").asText("");
+            case "费用类型" -> form.path("feeType").asText(form.path("businessTypeName").asText(""));
+            default -> form.path(field).asText("");
+        };
+    }
+
+    /** 把条件节点中的每条判断落成快照，便于审计。 */
+    private List<ApprovalStep.Condition> conditionSnapshots(JsonNode conditionNode, JsonNode document) {
+        List<ApprovalStep.Condition> result = new ArrayList<>();
+        JsonNode conditions = conditionNode.path("conditions");
+        if (!conditions.isArray()) return result;
+        int index = 0;
+        for (JsonNode condition : conditions) {
+            String field = condition.path("field").asText();
+            String operator = condition.path("operator").asText();
+            String expected = condition.path("value").asText();
+            String actual = actualValue(field, document);
+            ApprovalStep.Condition snapshot = new ApprovalStep.Condition();
+            snapshot.setFieldCode(field);
+            snapshot.setFieldLabel(field);
+            snapshot.setOperatorCode(operator);
+            snapshot.setCompareValue(expected);
+            snapshot.setActualValue(actual);
+            snapshot.setMatched(compare(actual, expected, operator));
+            snapshot.setSortOrder(index++);
+            result.add(snapshot);
         }
         return result;
     }
@@ -203,25 +259,34 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
     }
 
     /** 创建或保存数据；关键参数：instanceId、type、documentId、index、step、actor。 */
-    private void createTasks(String instanceId, String type, String documentId, int index, JsonNode step, Actor actor) {
-        List<String> roles = new ArrayList<>();
-        if ("sign".equals(step.path("type").asText()) && step.path("roles").isArray()) step.path("roles").forEach(role -> roles.add(role.asText()));
-        else roles.add(step.path("role").asText(""));
-        if (roles.stream().anyMatch(String::isBlank)) throw ApiException.conflict("审批节点没有设置处理角色：" + step.path("name").asText());
-        for (String role : roles) {
+    private void createTasks(String instanceId, String type, String documentId, int index, ApprovalStep step, Actor actor) {
+        List<String> roleNames = new ArrayList<>();
+        if ("SIGN".equalsIgnoreCase(step.getNodeType())) {
+            for (ApprovalStep.Role role : step.getRoles()) roleNames.add(role.getRoleKey());
+        } else {
+            roleNames.add(step.getSelectedRoleKey());
+        }
+        if (roleNames.stream().anyMatch(role -> role == null || role.isBlank()))
+            throw ApiException.conflict("审批节点没有设置处理角色：" + step.getNodeName());
+        for (String role : roleNames) {
             Assignee assignee = assignee(role, actor);
             queries.createTask(UUID.randomUUID().toString(), actor.organizationId(), instanceId, type, documentId, index,
-                    step.path("id").asText(), step.path("name").asText(), role, assignee.id(), assignee.name());
+                    step.getNodeKey(), step.getNodeName(), role, assignee.id(), assignee.name());
         }
     }
 
-    /** 执行业务处理；关键参数：roleName、actor。 */
+    /** 从角色独立表读取审批人。 */
     private Assignee assignee(String roleName, Actor actor) {
-        for (JsonNode role : resources.list("role", actor)) {
-            if (!roleName.equals(role.path("name").asText()) && !roleName.equals(role.path("id").asText())) continue;
-            for (JsonNode member : resources.listByParent("role-member", role.path("id").asText(), actor)) {
-                String id = member.path("userId").asText(member.path("memberId").asText());
-                if (!id.isBlank()) return new Assignee(id, member.path("name").asText(member.path("userName").asText(id)));
+        for (Role role : roles.list(actor)) {
+            if (!roleName.equals(role.getName()) && !roleName.equals(role.getId())) continue;
+            if (role.getMembers() == null) continue;
+            for (RoleMember member : role.getMembers()) {
+                String id = member.getUserId();
+                if (id == null || id.isBlank()) id = member.getMemberId();
+                if (id != null && !id.isBlank()) {
+                    String name = member.getName();
+                    return new Assignee(id, name == null || name.isBlank() ? id : name);
+                }
             }
         }
         if (developmentHeaders) {
@@ -232,8 +297,8 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
     }
 
     /** 执行业务处理；关键参数：instanceId、stepIndex、step。 */
-    private boolean stepComplete(String instanceId, int stepIndex, JsonNode step) {
-        if ("sign".equals(step.path("type").asText()) && "any".equalsIgnoreCase(step.path("rule").asText("all"))) {
+    private boolean stepComplete(String instanceId, int stepIndex, ApprovalStep step) {
+        if ("SIGN".equalsIgnoreCase(step.getNodeType()) && "any".equalsIgnoreCase(step.getSignRule())) {
             queries.skipPendingAtStep(instanceId, stepIndex);
             return true;
         }
@@ -241,9 +306,18 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
         return pending == null || pending == 0;
     }
 
+    /** 按步骤序号查找实例步骤。 */
+    private ApprovalStep findStep(List<ApprovalStep> steps, int stepIndex) {
+        for (ApprovalStep step : steps) if (step.getStepIndex() == stepIndex) return step;
+        return null;
+    }
+
     /** 查询数据；关键参数：steps、nodeName。 */
-    private int findStep(JsonNode steps, String nodeName) {
-        for (int i = 0; i < steps.size(); i++) if (nodeName.equals(steps.get(i).path("name").asText()) || nodeName.equals(steps.get(i).path("id").asText())) return i;
+    private int findStep(List<ApprovalStep> steps, String nodeName) {
+        for (int i = 0; i < steps.size(); i++) {
+            ApprovalStep step = steps.get(i);
+            if (nodeName.equals(step.getNodeName()) || nodeName.equals(step.getNodeKey())) return i;
+        }
         return -1;
     }
 
@@ -273,5 +347,5 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
     /** 执行业务处理；关键参数：id、name。 */
     private record Assignee(String id, String name) { }
     private record TaskState(String taskId, String instanceId, int stepIndex, String nodeName, String assignedUserId,
-                             String assignedRole, String status, JsonNode snapshot, int currentStep) { }
+                             String assignedRole, String status) { }
 }
