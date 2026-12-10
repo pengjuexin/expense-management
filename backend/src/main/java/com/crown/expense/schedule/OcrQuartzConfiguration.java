@@ -8,10 +8,12 @@ import org.quartz.JobDetail;
 import org.quartz.SimpleScheduleBuilder;
 import org.quartz.Trigger;
 import org.quartz.TriggerBuilder;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration
+@ConditionalOnProperty(prefix = "app.invoice.ocr.polling", name = "enabled", havingValue = "true")
 public class OcrQuartzConfiguration {
     @Bean
     JobDetail invoiceOcrPollingJobDetail() {

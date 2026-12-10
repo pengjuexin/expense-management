@@ -540,8 +540,8 @@ function Approvals({ dispatch, location, history }) {
               </Descriptions>
             </Card>}
 
-            <Card title="费用明细" bordered={false}>
-              {invoiceCheckEnabled ? <Table size="small" rowKey={(row, index) => row.id || index} pagination={false} dataSource={invoiceRows}
+            {invoiceCheckEnabled && <Card title="费用明细" bordered={false}>
+              <Table size="small" rowKey={(row, index) => row.id || index} pagination={false} dataSource={invoiceRows}
                 scroll={{ x: 990 }} locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无发票校验明细" /> }} columns={[
                 { title: '项目名称', dataIndex: 'projectName', width: 144, render: (value, row) => value || row.feeType || '—' },
                 { title: '发票号', dataIndex: 'invoiceNo', width: 135, render: (value) => value || '—' },
@@ -557,11 +557,11 @@ function Approvals({ dispatch, location, history }) {
                   if (status === 'FAILED') return <Tag color="red" title={message}>查验未通过</Tag>;
                   return <Tag>未查验</Tag>;
                 } },
-              ]} /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="此单据未启用发票校验" />}
-            </Card>
+              ]} />
+            </Card>}
 
-            <Card title="关联立项与冲抵" bordered={false}>
-              {!linkedProjectEnabled ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="此单据未启用关联立项" /> : formData.sourcePreapprovalId ? <div className="approval-offset-grid">
+            {linkedProjectEnabled && <Card title="关联立项与冲抵" bordered={false}>
+              {formData.sourcePreapprovalId ? <div className="approval-offset-grid">
                 <div className="approval-offset-box">
                   <Typography.Text type="secondary">关联立项</Typography.Text>
                   <Typography.Text strong>{linkedProjectName || '—'}</Typography.Text>
@@ -577,8 +577,8 @@ function Approvals({ dispatch, location, history }) {
                   <Typography.Text strong className="approval-offset-amount">{formatCnyAmount(offsetAmount)}</Typography.Text>
                   <Typography.Text type="secondary">冲抵跟立项单走：立项、预付款与报销关联</Typography.Text>
                 </div>
-              </div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="未关联立项（按单据配置决定是否必填）" />}
-            </Card>
+              </div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="未关联立项" />}
+            </Card>}
           </div>
 
         </div>

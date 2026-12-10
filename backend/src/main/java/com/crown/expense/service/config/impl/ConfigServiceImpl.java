@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,6 +30,12 @@ import java.util.Map;
 
 @Service
 public class ConfigServiceImpl implements ConfigService {
+    private static final Map<String, Integer> CATALOG_ROOT_ORDER = Map.of(
+            "REIMBURSEMENT", 0,
+            "PREAPPROVAL", 1,
+            "ADVANCE", 2,
+            "LOAN", 3
+    );
     private final ConfigMapper mapper;
     private final Jsons jsons;
     private final ConfigVersionWriter versionWriter;
@@ -308,13 +315,17 @@ public class ConfigServiceImpl implements ConfigService {
             byId.put(id, node);
         }
 
-        ArrayNode roots = jsons.mapper().createArrayNode();
+        List<ObjectNode> rootNodes = new ArrayList<>();
         for (Map<String, Object> row : nodes) {
             ObjectNode node = byId.get(value(row, "node_id"));
             String parent = value(row, "parent_node_id");
-            if (parent == null || !byId.containsKey(parent)) roots.add(node);
+            if (parent == null || !byId.containsKey(parent)) rootNodes.add(node);
             else byId.get(parent).withArray("children").add(node);
         }
+        rootNodes.sort(Comparator.comparingInt(node -> CATALOG_ROOT_ORDER
+                .getOrDefault(node.path("id").asText(), Integer.MAX_VALUE)));
+        ArrayNode roots = jsons.mapper().createArrayNode();
+        roots.addAll(rootNodes);
         return roots;
     }
 
