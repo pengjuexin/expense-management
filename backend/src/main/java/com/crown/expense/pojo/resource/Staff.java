@@ -6,57 +6,47 @@ package com.crown.expense.pojo.resource;
 public class Staff {
     /** 员工唯一标识。 */
     private String id;
+    /** 所属公司/账套机构标识。 */
+    private String compId;
     /** 姓名。 */
     private String name;
-    /** 部门名称。 */
-    private String department;
-    /** 岗位。 */
-    private String position;
-    /** 手机号码。 */
-    private String mobile;
-    /** 卡号。 */
-    private String cardNo;
-    /** 证件类型。 */
-    private String certificateType;
-    /** 证件号码。 */
-    private String certificateNo;
-    /** 状态：在职、离职等。 */
-    private String status;
-    /** 所属账套编码。 */
-    private String accountSetCode;
-    /** 所属部门标识。 */
-    private String departmentId;
+    /** 所属机构/部门标识。 */
+    private String orgId;
+    /** 员工号。 */
+    private String empNo;
+    /** 员工状态：1放弃入职、2待入职、3试用、4正式、5已离职、6已删除。 */
+    private String empSts;
+    /** 同步时间（供外部接口同步使用，写入时自动刷新）。 */
+    private String syncTime;
+    /** 所属机构名称（Mapper JOIN 填充，用于展示/角色成员）。 */
+    private String orgName;
+    /** 企业/法人名称（Mapper JOIN 所属账套机构 org_name 填充）。 */
+    private String enterpriseName;
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
 
+    public String getCompId() { return compId; }
+    public void setCompId(String compId) { this.compId = compId; }
+
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }
 
-    public String getDepartment() { return department; }
-    public void setDepartment(String department) { this.department = department; }
+    public String getOrgId() { return orgId; }
+    public void setOrgId(String orgId) { this.orgId = orgId; }
 
-    public String getPosition() { return position; }
-    public void setPosition(String position) { this.position = position; }
+    public String getEmpNo() { return empNo; }
+    public void setEmpNo(String empNo) { this.empNo = empNo; }
 
-    public String getMobile() { return mobile; }
-    public void setMobile(String mobile) { this.mobile = mobile; }
+    public String getEmpSts() { return empSts; }
+    public void setEmpSts(String empSts) { this.empSts = empSts; }
 
-    public String getCardNo() { return cardNo; }
-    public void setCardNo(String cardNo) { this.cardNo = cardNo; }
+    public String getSyncTime() { return syncTime; }
+    public void setSyncTime(String syncTime) { this.syncTime = syncTime; }
 
-    public String getCertificateType() { return certificateType; }
-    public void setCertificateType(String certificateType) { this.certificateType = certificateType; }
+    public String getOrgName() { return orgName; }
+    public void setOrgName(String orgName) { this.orgName = orgName; }
 
-    public String getCertificateNo() { return certificateNo; }
-    public void setCertificateNo(String certificateNo) { this.certificateNo = certificateNo; }
-
-    public String getStatus() { return status; }
-    public void setStatus(String status) { this.status = status; }
-
-    public String getAccountSetCode() { return accountSetCode; }
-    public void setAccountSetCode(String accountSetCode) { this.accountSetCode = accountSetCode; }
-
-    public String getDepartmentId() { return departmentId; }
-    public void setDepartmentId(String departmentId) { this.departmentId = departmentId; }
+    public String getEnterpriseName() { return enterpriseName; }
+    public void setEnterpriseName(String enterpriseName) { this.enterpriseName = enterpriseName; }
 }

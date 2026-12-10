@@ -158,13 +158,8 @@ public class RoleServiceImpl implements RoleService {
         member.setStaffId(userId);
         if (staff != null) {
             member.setName(staff.getName());
-            member.setDepartment(staff.getDepartment());
-            member.setPosition(staff.getPosition());
-            member.setMobile(staff.getMobile());
-            member.setCardNo(staff.getCardNo());
-            member.setCertificateType(staff.getCertificateType());
-            member.setCertificateNo(staff.getCertificateNo());
-            member.setStatus(staff.getStatus());
+            member.setDepartment(staff.getOrgName());
+            member.setStatus(staff.getEmpSts());
         }
         member.setScope(scope);
         normalizeMember(member);

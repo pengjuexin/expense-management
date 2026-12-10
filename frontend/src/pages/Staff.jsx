@@ -44,43 +44,66 @@ function buildOrganizationTree(accounts) {
   return { roots, departments, byKey };
 }
 
-/** 实现此模块的界面或数据处理逻辑；关键参数：row、departmentsById。 */
+const EMP_STATUS_LABELS = { '1': '放弃入职', '2': '待入职', '3': '试用', '4': '正式', '5': '已离职', '6': '已删除' };
+const DEFAULT_PAGE_SIZE = 10;
+
+/** 员工所属部门名称：优先接口返回的 orgName，回退到机构字典。 */
 function departmentNameOf(row, departmentsById) {
-  return row.department || row.departmentName || departmentsById.get(String(row.departmentId))?.name || '';
+  return row.orgName || departmentsById.get(String(row.orgId))?.name || '';
 }
 
-/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function rowNameOf(row) {
-  return row.name || row.staffName || '';
+  return row.name || '';
 }
 
 function staffIdOf(row) {
-  return row.staffId || row.id || '';
+  return row.empNo || row.id || '';
 }
 
-/** 状态展示：1 在职、0 离职，兼容历史中文值。 */
-function statusLabelOf(row) {
-  const status = String(row.status ?? '');
-  return status === '0' || status === '离职' ? '离职' : '在职';
+/** 员工状态展示：1 放弃入职、2 待入职、3 试用、4 正式、5 已离职、6 已删除。 */
+function statusLabelOf(empSts) {
+  const value = String(empSts ?? '');
+  return EMP_STATUS_LABELS[value] || value || '—';
 }
 
 export default function Staff() {
   const [rows, setRows] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [accounts, setAccounts] = useState([]);
   const [selectedKey, setSelectedKey] = useState('');
   const [expanded, setExpanded] = useState(new Set());
   const [nameQuery, setNameQuery] = useState('');
-  const [page, setPage] = useState({ pageNum: 1, pageSize: 10, total: 0 });
-  const [loading, setLoading] = useState(true);
+  const [keyword, setKeyword] = useState('');
+  const [refreshToken, setRefreshToken] = useState(0);
+  const [orgLoading, setOrgLoading] = useState(true);
+  const [staffLoading, setStaffLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
-  const [exporting, setExporting] = useState(false);
 
-  useEffect(() => {
-    api.listOrganizationTree().then((organization) => {
+  /** 读取组织架构（账套 + 部门树）。 */
+  const loadOrganization = async () => {
+    setOrgLoading(true);
+    try {
+      const organization = await api.listOrganizationTree();
       setAccounts(organization || []);
       setExpanded(new Set((organization || []).map((item) => 'account:' + item.id)));
-    }).catch((failure) => reportRequestError(failure, '组织架构加载失败'));
-  }, []);
+    } catch (failure) {
+      reportRequestError(failure, '组织架构加载失败');
+    } finally {
+      setOrgLoading(false);
+    }
+  };
+  useEffect(() => { loadOrganization(); }, []);
+
+  // 关键字输入防抖，避免每敲一次就请求一次。
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setKeyword(nameQuery.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [nameQuery]);
 
   const { roots, departments, byKey } = useMemo(() => buildOrganizationTree(accounts), [accounts]);
   const departmentsById = useMemo(() => new Map(departments.map((item) => [String(item.id), item])), [departments]);
@@ -106,45 +129,55 @@ export default function Staff() {
     return path;
   }, [selected, byKey]);
 
-  const selectedDepartmentIds = useMemo(() => {
-    if (selected?.kind !== 'department') return new Set();
-    /** 实现此模块的界面或数据处理逻辑；关键参数：parentId。 */
-    const descendants = (parentId) => departments
+  // 当前选中节点的员工范围：账套 = 账套自身 + 其下全部部门；部门 = 自身 + 全部下级部门。
+  const scopeIds = useMemo(() => {
+    if (!selected) return [];
+    const ids = [String(selected.id)];
+    if (selected.kind === 'account') {
+      departments.forEach((item) => {
+        if (String(item.accountId) === String(selected.id)) ids.push(String(item.id));
+      });
+      return ids;
+    }
+    /** 收集指定部门的全部下级部门。 */
+    const walk = (parentId) => departments
       .filter((item) => String(item.parentId || '') === String(parentId))
-      .flatMap((item) => [String(item.id), ...descendants(item.id)]);
-    return new Set([String(selected.id), ...descendants(selected.id)]);
-  }, [departments, selected]);
+      .forEach((item) => { ids.push(String(item.id)); walk(item.id); });
+    walk(selected.id);
+    return ids;
+  }, [selected, departments]);
 
-  const scopedDepartments = useMemo(() => {
-    if (selected?.kind === 'account') return departments.filter((item) => item.accountCode === selected.accountCode);
-    if (selected?.kind === 'department') return departments.filter((item) => selectedDepartmentIds.has(String(item.id)));
-    return [];
-  }, [departments, selected, selectedDepartmentIds]);
+  // 组装服务端查询参数；分页、关键字、组织范围任一变化都会重新请求。
+  const staffQuery = useMemo(() => {
+    const params = { pageNum: page, pageSize };
+    if (keyword) params.keyword = keyword;
+    if (scopeIds.length) params.departmentIds = scopeIds.join(',');
+    return params;
+  }, [page, pageSize, keyword, scopeIds]);
 
-  const staffFilters = () => ({
-    keyword: nameQuery,
-    accountSetCode: selected?.kind === 'account' ? selected.accountCode : '',
-    departmentIds: scopedDepartments.map((item) => item.id).join(','),
-    departmentNames: scopedDepartments.map((item) => item.name).join(','),
-  });
-
-  const loadStaff = async (pageNum = page.pageNum, pageSize = page.pageSize) => {
-    setLoading(true);
-    try {
-      const result = await api.listStaff({ pageNum, pageSize, ...staffFilters() });
-      setRows(result?.records || []);
-      setPage({ pageNum: result?.pageNum || pageNum, pageSize: result?.pageSize || pageSize, total: result?.total || 0 });
-    } catch (failure) {
+  useEffect(() => {
+    if (!selected) {
       setRows([]);
-      reportRequestError(failure, '部门与人员数据加载失败');
-    } finally { setLoading(false); }
-  };
+      setTotal(0);
+      return undefined;
+    }
+    let cancelled = false;
+    setStaffLoading(true);
+    api.listStaff(staffQuery)
+      .then((result) => {
+        if (cancelled) return;
+        setRows(result?.records || []);
+        setTotal(Number(result?.total) || 0);
+      })
+      .catch((failure) => { if (!cancelled) reportRequestError(failure, '员工数据加载失败'); })
+      .finally(() => { if (!cancelled) setStaffLoading(false); });
+    return () => { cancelled = true; };
+  }, [staffQuery, selected, refreshToken]);
 
-  useEffect(() => { loadStaff(1, page.pageSize); }, [nameQuery, selectedKey, scopedDepartments]);
   /** 实现此模块的界面或数据处理逻辑；关键参数：node。 */
   const pickNode = (node) => {
     setSelectedKey(node.key);
-    setPage((current) => ({ ...current, pageNum: 1 }));
+    setPage(1);
     setExpanded((current) => {
       const next = new Set(current);
       let parent = node.parentKey ? byKey.get(node.parentKey) : null;
@@ -182,14 +215,13 @@ export default function Staff() {
   });
 
   const columns = [
-    { title: '序号', key: 'index', width: 72, render: (_, __, index) => index + 1 },
-    { title: '工号', key: 'staffId', width: 132, render: (_, row) => staffIdOf(row) || '—' },
-    { title: '姓名', dataIndex: 'name', width: 130, render: (_, row) => rowNameOf(row) || '—' },
-    { title: '部门', dataIndex: 'department', width: 180, render: (_, row) => departmentNameOf(row, departmentsById) || '—' },
-    { title: '岗位', dataIndex: 'position', width: 140, render: (value, row) => value || row.positionName || '—' },
-    { title: '手机号码', dataIndex: 'mobile', width: 140, render: (value, row) => value || row.phone || '—' },
-    { title: '卡号', dataIndex: 'cardNo', width: 140, render: (value) => value || '—' },
-    { title: '状态', dataIndex: 'status', width: 70, render: (value) => statusLabelOf(value) || '—' }
+    { title: '序号', key: 'index', width: 72, render: (_, __, index) => (page - 1) * pageSize + index + 1 },
+    { title: '员工ID', dataIndex: 'id', width: 150, render: (value) => value || '—' },
+    { title: '企业名称', dataIndex: 'enterpriseName', width: 160, render: (value) => value || '—' },
+    { title: '工号', key: 'empNo', width: 130, render: (_, row) => staffIdOf(row) || '—' },
+    { title: '姓名', dataIndex: 'name', width: 120, render: (_, row) => rowNameOf(row) || '—' },
+    { title: '部门', key: 'orgName', width: 200, render: (_, row) => departmentNameOf(row, departmentsById) || '—' },
+    { title: '状态', dataIndex: 'empSts', width: 100, render: (value) => statusLabelOf(value) }
   ];
 
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
@@ -197,7 +229,9 @@ export default function Staff() {
     setSyncing(true);
     try {
       const result = await api.syncStaff();
-      await loadStaff(1, page.pageSize);
+      await loadOrganization();
+      setPage(1);
+      setRefreshToken((current) => current + 1);
       message.success('已同步本地测试人员数据，共 ' + (result?.staffCount || 0) + ' 人');
     } catch (failure) {
       reportRequestError(failure, '人员数据同步失败');
@@ -206,36 +240,19 @@ export default function Staff() {
     }
   };
 
-  const exportStaff = async () => {
-    setExporting(true);
-    try {
-      const first = await api.listStaff({ pageNum: 1, pageSize: 100, ...staffFilters() });
-      const allRows = [...(first?.records || [])];
-      const pageCount = Math.ceil((first?.total || 0) / 100);
-      if (pageCount > 1) {
-        const pages = await Promise.all(Array.from({ length: pageCount - 1 }, (_, index) =>
-          api.listStaff({ pageNum: index + 2, pageSize: 100, ...staffFilters() })));
-        pages.forEach((result) => allRows.push(...(result?.records || [])));
-      }
-      downloadExcel('员工信息.xlsx', [
-        ['工号', '姓名', '部门', '岗位', '手机号', '卡号', '状态'],
-        ...allRows.map((row) => [
-          staffIdOf(row), rowNameOf(row), departmentNameOf(row, departmentsById), row.position || row.positionName || '',
-          row.mobile || row.phone || '', row.cardNo || '', statusLabelOf(row),
-        ]),
-      ]);
-    } catch (failure) {
-      reportRequestError(failure, '员工信息导出失败');
-    } finally {
-      setExporting(false);
-    }
-  };
+  const exportRows = rows.map((row) => [
+    row.id || '', row.enterpriseName || '', staffIdOf(row), rowNameOf(row),
+    departmentNameOf(row, departmentsById), statusLabelOf(row.empSts),
+  ]);
 
   return <>
     <div className="page-heading config-page-heading">
       <Typography.Title level={3}>部门与人员管理</Typography.Title>
       <div className="staff-page-actions">
-        <Button icon={<DownloadOutlined />} loading={exporting} onClick={exportStaff}>导出</Button>
+        <Button icon={<DownloadOutlined />} onClick={() => downloadExcel('员工信息.xlsx', [
+          ['员工ID', '企业名称', '工号', '姓名', '部门', '状态'],
+          ...exportRows,
+        ])}>导出</Button>
         <Button type="primary" icon={<SyncOutlined />} loading={syncing} onClick={sync}>同步</Button>
       </div>
     </div>
@@ -246,9 +263,9 @@ export default function Staff() {
           <Typography.Text type="secondary">{accounts.length} 个账套 · {departments.length} 个部门</Typography.Text>
         </div>
         <Input className="organization-tree-search" placeholder="搜索员工姓名" allowClear value={nameQuery}
-          onChange={(event) => { setNameQuery(event.target.value); setPage((current) => ({ ...current, pageNum: 1 })); }} />
+          onChange={(event) => setNameQuery(event.target.value)} />
         <div className="organization-tree-body">
-          {loading ? <div className="organization-tree-state">加载中…</div>
+          {orgLoading ? <div className="organization-tree-state">加载中…</div>
             : roots.length ? renderTreeNodes(roots)
               : <div className="organization-tree-state">暂无组织数据</div>}
         </div>
@@ -256,14 +273,25 @@ export default function Staff() {
 
       <div className="organization-detail-column staff-employee-column">
         <Card className="organization-children-card staff-employee-card"
-          title={<span>{selected ? selected.name + '员工' : '员工列表'} <Typography.Text type="secondary">共 {page.total} 人</Typography.Text></span>}
+          title={<span>{selected ? selected.name + '员工' : '员工列表'} <Typography.Text type="secondary">共 {total} 人</Typography.Text></span>}
           bodyStyle={{ padding: 0 }}>
           {selected && <div className="staff-selected-path">{selectedPath.map((node) => node.name).join(' / ')}</div>}
           <Table className="staff-table" rowKey={(row) => row.id || row.staffId} size="middle" columns={columns}
-            dataSource={rows} loading={loading || syncing} scroll={{ x: 892 }}
-            pagination={{ current: page.pageNum, pageSize: page.pageSize, total: page.total, showTotal: (total) => '共 ' + total + ' 条', onChange: (pageNum, pageSize) => loadStaff(pageNum, pageSize) }}
+            dataSource={rows} loading={staffLoading || syncing} scroll={{ x: 920 }}
+            pagination={{
+              current: page,
+              pageSize,
+              total,
+              showSizeChanger: true,
+              pageSizeOptions: ['10', '20', '50', '100'],
+              showTotal: (count) => '共 ' + count + ' 条',
+              onChange: (nextPage, nextSize) => {
+                setPage(nextSize !== pageSize ? 1 : nextPage);
+                setPageSize(nextSize);
+              },
+            }}
             locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description={nameQuery ? '没有匹配的员工' : '当前组织下没有员工'} /> }} />
+              description={keyword ? '没有匹配的员工' : '当前组织下没有员工'} /> }} />
         </Card>
       </div>
     </div>

@@ -1,74 +1,47 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<!-- 账套与部门组织架构相关 SQL 映射。 -->
+<!-- 统一机构表相关 SQL 映射：节点层级完全由 parent_id 表达，不依赖 type_id。 -->
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.crown.expense.dao.resource.AccountSetMapper">
-  <sql id="accountColumns">
-    account_set_id AS id, account_code AS code, account_name AS name, enabled
+  <sql id="orgColumns">
+    d.org_id AS id, d.org_name AS name, d.org_code AS code, d.enterprise_id AS enterpriseId,
+    d.parent_id AS parentId,
+    d.manager AS manager, d.manager_name AS managerName, d.status AS status, d.remark AS remark,
+    d.seq AS seq, d.category AS category,
+    DATE_FORMAT(d.created_at, '%Y-%m-%d %H:%i:%s') AS createTime,
+    DATE_FORMAT(d.updated_at, '%Y-%m-%d %H:%i:%s') AS updateTime,
+    (SELECT COUNT(*) FROM feikong_resource_staff s
+       WHERE s.organization_id = d.organization_id AND s.org_id = d.org_id AND s.emp_sts &lt;&gt; '6') AS employeeNum
   </sql>
-  <sql id="departmentColumns">
-    d.department_id AS id, d.account_set_id AS accountSetId, d.parent_id AS parentId,
-    d.department_code AS code, d.department_name AS name, d.category, d.note
-  </sql>
-  <select id="selectAccounts" resultType="com.crown.expense.pojo.resource.AccountSet">
-    SELECT <include refid="accountColumns"/> FROM feikong_resource_account_set
-    WHERE organization_id = #{organizationId}
-    ORDER BY account_code
-  </select>
-  <select id="selectAccount" resultType="com.crown.expense.pojo.resource.AccountSet">
-    SELECT <include refid="accountColumns"/> FROM feikong_resource_account_set
-    WHERE organization_id = #{organizationId} AND account_set_id = #{id}
-  </select>
-  <select id="selectAccountByCode" resultType="com.crown.expense.pojo.resource.AccountSet">
-    SELECT <include refid="accountColumns"/> FROM feikong_resource_account_set
-    WHERE organization_id = #{organizationId} AND account_code = #{code}
-    LIMIT 1
-  </select>
-  <insert id="upsertAccount">
-    INSERT INTO feikong_resource_account_set(account_set_id, organization_id, account_code, account_name,
-      enabled, created_by, updated_by)
-    VALUES(#{account.id}, #{organizationId}, #{account.code}, #{account.name}, #{account.enabled},
-      #{actorId}, #{actorId})
-    ON DUPLICATE KEY UPDATE account_code=VALUES(account_code), account_name=VALUES(account_name),
-      enabled=VALUES(enabled), updated_by=VALUES(updated_by)
-  </insert>
-  <delete id="deleteAccount">
-    DELETE FROM feikong_resource_account_set
-    WHERE organization_id = #{organizationId} AND account_set_id = #{id}
-  </delete>
-  <select id="countDepartments" resultType="long">
-    SELECT COUNT(*) FROM feikong_resource_department WHERE organization_id = #{organizationId}
-  </select>
-  <select id="selectDepartments" resultType="com.crown.expense.pojo.resource.Department">
-    SELECT <include refid="departmentColumns"/>
+
+  <select id="selectRoots" resultType="com.crown.expense.pojo.resource.Department">
+    SELECT <include refid="orgColumns"/>
     FROM feikong_resource_department d
-    LEFT JOIN feikong_resource_account_set a
-      ON a.account_set_id = d.account_set_id AND a.organization_id = d.organization_id
     WHERE d.organization_id = #{organizationId}
-    ORDER BY a.account_code, d.parent_id, d.department_code
+      AND (d.parent_id IS NULL OR d.parent_id = '')
+    ORDER BY d.seq, d.org_code
   </select>
-  <select id="selectDepartmentsByAccount" resultType="com.crown.expense.pojo.resource.Department">
-    SELECT <include refid="departmentColumns"/>
+  <select id="selectOrgs" resultType="com.crown.expense.pojo.resource.Department">
+    SELECT <include refid="orgColumns"/>
     FROM feikong_resource_department d
-    WHERE d.organization_id = #{organizationId} AND d.account_set_id = #{accountSetId}
-    ORDER BY d.parent_id, d.department_code
+    WHERE d.organization_id = #{organizationId}
+    ORDER BY d.parent_id, d.seq, d.org_code
   </select>
-  <insert id="upsertDepartment">
-    INSERT INTO feikong_resource_department(department_id, organization_id, account_set_id, parent_id,
-      department_code, department_name, category, note, created_by, updated_by)
-    VALUES(#{department.id}, #{organizationId}, #{department.accountSetId}, #{department.parentId},
-      #{department.code}, #{department.name}, #{department.category}, #{department.note},
-      #{actorId}, #{actorId})
-    ON DUPLICATE KEY UPDATE account_set_id=VALUES(account_set_id), parent_id=VALUES(parent_id),
-      department_code=VALUES(department_code), department_name=VALUES(department_name),
-      category=VALUES(category), note=VALUES(note),
+  <insert id="upsertOrg">
+    INSERT INTO feikong_resource_department(org_id, organization_id, org_name, org_code, enterprise_id,
+      parent_id, manager, manager_name, status, remark, seq, category,
+      created_by, updated_by)
+    VALUES(#{org.id}, #{organizationId}, #{org.name}, #{org.code}, IFNULL(#{org.enterpriseId}, ''),
+      #{org.parentId}, IFNULL(#{org.manager}, ''),
+      IFNULL(#{org.managerName}, ''), IFNULL(#{org.status}, 'S'), IFNULL(#{org.remark}, ''),
+      IFNULL(#{org.seq}, 0), IFNULL(#{org.category}, ''), #{actorId}, #{actorId})
+    ON DUPLICATE KEY UPDATE org_name=VALUES(org_name), org_code=VALUES(org_code),
+      enterprise_id=VALUES(enterprise_id), parent_id=VALUES(parent_id),
+      manager=VALUES(manager), manager_name=VALUES(manager_name),
+      status=VALUES(status), remark=VALUES(remark), seq=VALUES(seq), category=VALUES(category),
       updated_by=VALUES(updated_by), updated_at=CURRENT_TIMESTAMP(3)
   </insert>
-  <delete id="deleteDepartment">
+  <delete id="deleteOrg">
     DELETE FROM feikong_resource_department
-    WHERE organization_id = #{organizationId} AND department_id = #{id}
-  </delete>
-  <delete id="deleteDepartmentsByAccount">
-    DELETE FROM feikong_resource_department
-    WHERE organization_id = #{organizationId} AND account_set_id = #{accountSetId}
+    WHERE organization_id = #{organizationId} AND org_id = #{id}
   </delete>
 </mapper>

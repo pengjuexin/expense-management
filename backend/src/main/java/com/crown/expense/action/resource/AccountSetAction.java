@@ -10,9 +10,7 @@ import com.crown.expense.security.ActorProvider;
 import com.crown.expense.service.resource.AccountSetService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -36,47 +34,10 @@ public class AccountSetAction {
         return ApiEnvelope.ok(accountSets.list(actors.current(request)));
     }
 
-    @PostMapping("/settings/accounts")
-    /** 创建账套；body 可携带 departments 一并写入。 */
-    public ApiEnvelope<AccountSet> createAccount(@RequestBody AccountSet body, HttpServletRequest request) {
-        return ApiEnvelope.ok(accountSets.save(null, body, actors.current(request)));
-    }
-
-    @PutMapping("/settings/accounts/{id}")
-    /** 更新账套；body 携带 departments 时整体重建部门树。 */
-    public ApiEnvelope<AccountSet> updateAccount(@PathVariable String id, @RequestBody AccountSet body, HttpServletRequest request) {
-        return ApiEnvelope.ok(accountSets.save(id, body, actors.current(request)));
-    }
-
-    @DeleteMapping("/settings/accounts/{id}")
-    /** 删除账套及其全部部门。 */
-    public ApiEnvelope<Void> deleteAccount(@PathVariable String id, HttpServletRequest request) {
-        accountSets.delete(id, actors.current(request));
-        return ApiEnvelope.ok(null);
-    }
-
-    @PostMapping("/settings/accounts/{accountId}/departments")
-    /** 新增一级部门。 */
-    public ApiEnvelope<Department> addDepartment(@PathVariable String accountId, @RequestBody Department body, HttpServletRequest request) {
-        return ApiEnvelope.ok(accountSets.changeDepartment(accountId, null, null, body, false, actors.current(request)));
-    }
-
-    @PostMapping("/settings/accounts/{accountId}/departments/{parentId}/children")
-    /** 在指定部门下新增子部门。 */
-    public ApiEnvelope<Department> addChildDepartment(@PathVariable String accountId, @PathVariable String parentId, @RequestBody Department body, HttpServletRequest request) {
-        return ApiEnvelope.ok(accountSets.changeDepartment(accountId, null, parentId, body, false, actors.current(request)));
-    }
-
-    @PutMapping("/settings/accounts/{accountId}/departments/{departmentId}")
-    /** 更新部门信息。 */
-    public ApiEnvelope<Department> updateDepartment(@PathVariable String accountId, @PathVariable String departmentId, @RequestBody Department body, HttpServletRequest request) {
-        return ApiEnvelope.ok(accountSets.changeDepartment(accountId, departmentId, null, body, false, actors.current(request)));
-    }
-
-    @DeleteMapping("/settings/accounts/{accountId}/departments/{departmentId}")
-    /** 删除部门及其下级部门。 */
-    public ApiEnvelope<Department> deleteDepartment(@PathVariable String accountId, @PathVariable String departmentId, HttpServletRequest request) {
-        return ApiEnvelope.ok(accountSets.changeDepartment(accountId, departmentId, null, null, true, actors.current(request)));
+    @PutMapping("/settings/organization-tree")
+    /** 全量更新组织架构（账套 + 部门树）。 */
+    public ApiEnvelope<List<AccountSet>> updateOrganizationTree(@RequestBody List<AccountSet> body, HttpServletRequest request) {
+        return ApiEnvelope.ok(accountSets.updateOrganizationTree(body, actors.current(request)));
     }
 
     @GetMapping("/settings/organization-tree")

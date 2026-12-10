@@ -10,9 +10,7 @@ import com.crown.expense.service.resource.StaffService;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -57,23 +55,10 @@ public class StaffAction {
         return ApiEnvelope.ok(staffService.sync(actors.current(request)));
     }
 
-    @PostMapping("/settings/staff")
-    /** 新增员工；body 为 {rows:[...]} 时批量写入。 */
-    public ApiEnvelope<?> createStaff(@RequestBody JsonNode body, HttpServletRequest request) {
-        return ApiEnvelope.ok(staffService.create(body, actors.current(request)));
-    }
-
-    @PutMapping("/settings/staff/{id}")
-    /** 更新员工；关键参数：id、body、request。 */
-    public ApiEnvelope<Staff> updateStaff(@PathVariable String id, @RequestBody Staff body, HttpServletRequest request) {
-        return ApiEnvelope.ok(staffService.save(id, body, actors.current(request)));
-    }
-
-    @DeleteMapping("/settings/staff/{id}")
-    /** 删除员工；关键参数：id、request。 */
-    public ApiEnvelope<Void> deleteStaff(@PathVariable String id, HttpServletRequest request) {
-        staffService.delete(id, actors.current(request));
-        return ApiEnvelope.ok(null);
+    @PutMapping("/settings/staff")
+    /** 全量更新员工数据；body 为 {rows:[...]}。 */
+    public ApiEnvelope<?> updateAllStaff(@RequestBody JsonNode body, HttpServletRequest request) {
+        return ApiEnvelope.ok(staffService.updateAll(body, actors.current(request)));
     }
 
     private java.util.List<String> splitValues(String value) {

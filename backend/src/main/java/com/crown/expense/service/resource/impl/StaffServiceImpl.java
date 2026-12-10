@@ -3,6 +3,7 @@
  */
 package com.crown.expense.service.resource.impl;
 
+import com.crown.expense.common.ApiException;
 import com.crown.expense.common.Jsons;
 import com.crown.expense.common.PageResult;
 import com.crown.expense.dao.resource.StaffMapper;
@@ -11,10 +12,13 @@ import com.crown.expense.security.Actor;
 import com.crown.expense.service.resource.StaffService;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -61,38 +65,33 @@ public class StaffServiceImpl implements StaffService {
     }
 
     @Override
-    public Staff save(String id, Staff body, Actor actor) {
-        Staff staff = body == null ? new Staff() : body;
-        String requested = id != null ? id : staff.getId();
-        staff.setId(requested == null || requested.isBlank() ? UUID.randomUUID().toString() : requested);
-        staff.setName(emptyIfNull(staff.getName()));
-        staff.setDepartment(emptyIfNull(staff.getDepartment()));
-        staff.setPosition(emptyIfNull(staff.getPosition()));
-        staff.setMobile(emptyIfNull(staff.getMobile()));
-        staff.setCardNo(emptyIfNull(staff.getCardNo()));
-        staff.setCertificateType(emptyIfNull(staff.getCertificateType()));
-        staff.setCertificateNo(emptyIfNull(staff.getCertificateNo()));
-        staff.setStatus(normalizeStatus(staff.getStatus()));
-        staff.setAccountSetCode(emptyIfNull(staff.getAccountSetCode()));
-        staff.setDepartmentId(emptyIfNull(staff.getDepartmentId()));
-        mapper.upsert(staff, actor.organizationId(), actor.id());
-        return mapper.selectOne(actor.organizationId(), staff.getId());
-    }
-
-    @Override
-    public Object create(JsonNode body, Actor actor) {
-        JsonNode rows = body == null ? null : body.get("rows");
-        if (rows != null && rows.isArray()) {
-            List<Staff> saved = new ArrayList<>();
-            for (JsonNode row : rows) saved.add(save(null, toStaff(row), actor));
-            return Map.of("count", saved.size(), "items", saved);
+    @Transactional
+    public List<Staff> updateAll(JsonNode body, Actor actor) {
+        if (body == null) throw ApiException.badRequest("员工数据不能为空");
+        String organizationId = actor.organizationId();
+        List<Staff> rows = new ArrayList<>();
+        JsonNode items = body.isArray() ? body : body.get("rows");
+        if (items != null && items.isArray()) {
+            for (JsonNode row : items) rows.add(toStaff(row));
+        } else {
+            rows.add(toStaff(body));
         }
-        return save(null, toStaff(body), actor);
-    }
-
-    @Override
-    public void delete(String id, Actor actor) {
-        mapper.delete(actor.organizationId(), id);
+        Set<String> kept = new HashSet<>();
+        for (Staff staff : rows) {
+            String requested = staff.getId();
+            staff.setId(requested == null || requested.isBlank() ? UUID.randomUUID().toString() : requested);
+            staff.setCompId(emptyIfNull(staff.getCompId()));
+            staff.setOrgId(emptyIfNull(staff.getOrgId()));
+            staff.setEmpNo(emptyIfNull(staff.getEmpNo()));
+            staff.setName(emptyIfNull(staff.getName()));
+            staff.setEmpSts(emptyIfNull(staff.getEmpSts()));
+            mapper.upsert(staff, organizationId, actor.id());
+            kept.add(staff.getId());
+        }
+        for (Staff existing : mapper.selectAll(organizationId)) {
+            if (!kept.contains(existing.getId())) mapper.delete(organizationId, existing.getId());
+        }
+        return mapper.selectAll(organizationId);
     }
 
     @Override
@@ -104,15 +103,6 @@ public class StaffServiceImpl implements StaffService {
     /** 将请求 JSON 转为员工对象。 */
     private Staff toStaff(JsonNode node) {
         return node == null ? new Staff() : jsons.mapper().convertValue(node, Staff.class);
-    }
-
-    /** 状态缺省视为在职（1），并兼容历史中文取值。 */
-    private static String normalizeStatus(String status) {
-        if (status == null || status.isBlank()) return "1";
-        String value = status.trim();
-        if ("在职".equals(value)) return "1";
-        if ("离职".equals(value)) return "0";
-        return value;
     }
 
     /** 空字符串过滤条件转为 null，表示不限制。 */

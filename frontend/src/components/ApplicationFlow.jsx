@@ -649,7 +649,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       setConfig(resolvedFormConfig);
       setEditDocument({ ...detail.document, documentId: row.documentId, documentType: row.documentType });
       setAccountSetCode(detail.document.accountSetCode || '');
-      setDepartment(data.department || setup.departments[0]?.name || '');
+      setDepartment(data.department || setup.departments.find((item) => item.accountSetCode === detail.document.accountSetCode)?.name || setup.departments[0]?.name || '');
       setSelectedPreapprovalId(data.sourcePreapprovalId || '');
       setBudgetSupplementPending(preOptions.some((option) => option.value === data.sourcePreapprovalId && option.status === 'CHANGE_PENDING'));
       const invoiceDetailMap = new Map((detail.invoiceDetails || [])
@@ -718,9 +718,10 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         }
       }
       setConfig(formConfig);
-      setAccountSetCode(existing?.accountSetCode || accountSets.find((account) => account.enabled !== false)?.code || (process.env.NODE_ENV === 'development' ? 'SET-01' : ''));
+      const nextAccountSetCode = existing?.accountSetCode || accountSets.find((account) => account.enabled !== false)?.code || (process.env.NODE_ENV === 'development' ? 'SET-01' : '');
+      setAccountSetCode(nextAccountSetCode);
       const currentData = existing?.formData || {};
-      setDepartment(currentData.department || departments[0]?.name || '');
+      setDepartment(currentData.department || departments.find((item) => item.accountSetCode === nextAccountSetCode)?.name || departments[0]?.name || '');
       setSelectedPreapprovalId(currentData.sourcePreapprovalId || '');
       form.setFieldsValue(hydrateDateFields(currentData, formConfig.schema?.fields));
       const loadedInvoiceRows = normalizeInvoiceRows(currentData.expenseItems || currentData.invoiceItems);
@@ -1336,7 +1337,12 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       !(isReimbursement && selection?.other?.needApplicationContent === false)),
   })).filter((group) => group.fields.length);
   const applicationAmountField = amountInApplication ? { ...schemaAmount, label: '金额' } : null;
-  const departmentOptions = departments.map((item) => ({ value: item.name, label: item.name }));
+  // 不同账套下存在同名部门（如多个“行政管理部”），按当前账套过滤并去重，避免下拉出现重复项。
+  const departmentOptions = Array.from(new Set(
+    departments
+      .filter((item) => item.name && (!accountSetCode || item.accountSetCode === accountSetCode))
+      .map((item) => item.name),
+  )).map((name) => ({ value: name, label: name }));
   const accountOptions = accountSets.filter((item) => item.enabled !== false).map((item) => ({ value: item.code, label: item.name }));
   const dictionaryOptions = { '所属部门': departmentOptions, '账套类别': accountOptions,
     '角色': roleOptions.map((item) => ({ value: item.name, label: item.name })) };
@@ -1444,7 +1450,11 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
             <Select value={accountSetCode || undefined} disabled={readOnly} allowClear showSearch
               placeholder="请选择账套类别"
               options={accountOptions}
-              onChange={setAccountSetCode} />
+              onChange={(value) => {
+                setAccountSetCode(value);
+                const stillValid = departments.some((item) => item.accountSetCode === value && item.name === department);
+                if (!stillValid) setDepartment(departments.find((item) => item.accountSetCode === value)?.name || '');
+              }} />
           </div>
           <div className="report-field"><label className="required">所属部门</label>
             <Select value={department || undefined} disabled={readOnly} showSearch optionFilterProp="label" options={departmentOptions}

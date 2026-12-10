@@ -3,60 +3,59 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.crown.expense.dao.resource.StaffMapper">
   <sql id="staffColumns">
-    staff_id AS id, staff_name AS name, department, position, mobile, card_no AS cardNo,
-    certificate_type AS certificateType, certificate_no AS certificateNo, status,
-    account_set_code AS accountSetCode, department_id AS departmentId
+    s.id AS id, s.comp_id AS compId, s.name AS name, s.org_id AS orgId, s.emp_no AS empNo,
+    s.emp_sts AS empSts, DATE_FORMAT(s.sync_time, '%Y-%m-%d %H:%i:%s') AS syncTime,
+    o.org_name AS orgName, c.org_name AS enterpriseName
+  </sql>
+  <sql id="staffJoin">
+    FROM feikong_resource_staff s
+    LEFT JOIN feikong_resource_department o
+      ON o.org_id = s.org_id AND o.organization_id = s.organization_id
+    LEFT JOIN feikong_resource_department c
+      ON c.org_id = s.comp_id AND c.organization_id = s.organization_id
   </sql>
   <sql id="filters">
-    <if test="keyword != null and keyword != ''">AND (staff_id LIKE CONCAT('%',#{keyword},'%') OR staff_name LIKE CONCAT('%',#{keyword},'%') OR department LIKE CONCAT('%',#{keyword},'%') OR position LIKE CONCAT('%',#{keyword},'%') OR mobile LIKE CONCAT('%',#{keyword},'%') OR card_no LIKE CONCAT('%',#{keyword},'%') OR certificate_no LIKE CONCAT('%',#{keyword},'%'))</if>
-    <if test="status != null and status != ''">AND status = #{status}</if>
-    <if test="department != null and department != ''">AND department = #{department}</if>
-    <choose>
-      <when test="accountSetCode != null and accountSetCode != ''">
-        AND (account_set_code = #{accountSetCode}
-          <if test="departmentIds != null and departmentIds.size() > 0">OR department_id IN <foreach collection="departmentIds" item="id" open="(" separator="," close=")">#{id}</foreach></if>
-        )
-      </when>
-      <when test="departmentIds != null and departmentIds.size() > 0">
-        AND department_id IN <foreach collection="departmentIds" item="id" open="(" separator="," close=")">#{id}</foreach>
-      </when>
-      <when test="departmentNames != null and departmentNames.size() > 0">
-        AND department IN <foreach collection="departmentNames" item="name" open="(" separator="," close=")">#{name}</foreach>
-      </when>
-    </choose>
+    <if test="keyword != null and keyword != ''">AND (s.id LIKE CONCAT('%',#{keyword},'%') OR s.name LIKE CONCAT('%',#{keyword},'%') OR s.emp_no LIKE CONCAT('%',#{keyword},'%') OR o.org_name LIKE CONCAT('%',#{keyword},'%'))</if>
+    <if test="status != null and status != ''">AND s.emp_sts = #{status}</if>
+    <if test="department != null and department != ''">AND (s.org_id = #{department} OR s.comp_id = #{department} OR o.org_name = #{department})</if>
+    <if test="departmentIds != null and departmentIds.size() > 0">
+      AND (s.org_id IN
+      <foreach collection="departmentIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+      OR s.comp_id IN
+      <foreach collection="departmentIds" item="id" open="(" separator="," close=")">#{id}</foreach>)
+    </if>
   </sql>
   <select id="selectAll" resultType="com.crown.expense.pojo.resource.Staff">
-    SELECT <include refid="staffColumns"/> FROM feikong_resource_staff
-    WHERE organization_id = #{organizationId}
-    ORDER BY staff_id
+    SELECT <include refid="staffColumns"/> <include refid="staffJoin"/>
+    WHERE s.organization_id = #{organizationId}
+    ORDER BY s.emp_no, s.id
   </select>
   <select id="count" resultType="long">
-    SELECT COUNT(*) FROM feikong_resource_staff WHERE organization_id = #{organizationId}
+    SELECT COUNT(*) <include refid="staffJoin"/>
+    WHERE s.organization_id = #{organizationId}
     <include refid="filters"/>
   </select>
   <select id="page" resultType="com.crown.expense.pojo.resource.Staff">
-    SELECT <include refid="staffColumns"/> FROM feikong_resource_staff
-    WHERE organization_id = #{organizationId}
+    SELECT <include refid="staffColumns"/> <include refid="staffJoin"/>
+    WHERE s.organization_id = #{organizationId}
     <include refid="filters"/>
-    ORDER BY staff_id LIMIT #{limit} OFFSET #{offset}
+    ORDER BY s.emp_no, s.id LIMIT #{limit} OFFSET #{offset}
   </select>
   <select id="selectOne" resultType="com.crown.expense.pojo.resource.Staff">
-    SELECT <include refid="staffColumns"/> FROM feikong_resource_staff
-    WHERE organization_id = #{organizationId} AND staff_id = #{id}
+    SELECT <include refid="staffColumns"/> <include refid="staffJoin"/>
+    WHERE s.organization_id = #{organizationId} AND s.id = #{id}
   </select>
   <insert id="upsert">
-    INSERT INTO feikong_resource_staff(staff_id, organization_id, staff_name, department, position, mobile, card_no,
-      certificate_type, certificate_no, status, account_set_code, department_id, created_by, updated_by)
-    VALUES(#{staff.id}, #{organizationId}, #{staff.name}, #{staff.department}, #{staff.position}, #{staff.mobile},
-      #{staff.cardNo}, #{staff.certificateType}, #{staff.certificateNo}, #{staff.status}, #{staff.accountSetCode},
-      #{staff.departmentId}, #{actorId}, #{actorId})
-    ON DUPLICATE KEY UPDATE staff_name=VALUES(staff_name), department=VALUES(department), position=VALUES(position),
-      mobile=VALUES(mobile), card_no=VALUES(card_no), certificate_type=VALUES(certificate_type),
-      certificate_no=VALUES(certificate_no), status=VALUES(status), account_set_code=VALUES(account_set_code),
-      department_id=VALUES(department_id), updated_by=VALUES(updated_by)
+    INSERT INTO feikong_resource_staff(id, organization_id, comp_id, name, org_id, emp_no, emp_sts,
+      created_by, updated_by, sync_time)
+    VALUES(#{staff.id}, #{organizationId}, #{staff.compId}, #{staff.name}, #{staff.orgId},
+      #{staff.empNo}, #{staff.empSts}, #{actorId}, #{actorId}, CURRENT_TIMESTAMP(3))
+    ON DUPLICATE KEY UPDATE comp_id=VALUES(comp_id), name=VALUES(name), org_id=VALUES(org_id),
+      emp_no=VALUES(emp_no), emp_sts=VALUES(emp_sts), updated_by=VALUES(updated_by),
+      updated_at=CURRENT_TIMESTAMP(3), sync_time=CURRENT_TIMESTAMP(3)
   </insert>
   <delete id="delete">
     DELETE FROM feikong_resource_staff
-    WHERE organization_id = #{organizationId} AND staff_id = #{id}
+    WHERE organization_id = #{organizationId} AND id = #{id}
   </delete>
 </mapper>

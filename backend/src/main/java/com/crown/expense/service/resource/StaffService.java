@@ -25,14 +25,8 @@ public interface StaffService {
     /** 根据当前登录身份匹配员工档案。 */
     Staff getCurrent(Actor actor);
 
-    /** 新增或更新员工；id 为空时使用请求体中的 id，均缺失时生成 UUID。 */
-    Staff save(String id, Staff body, Actor actor);
-
-    /** 创建员工；body 为 {rows:[...]} 时批量写入，否则写入单条。 */
-    Object create(JsonNode body, Actor actor);
-
-    /** 删除员工。 */
-    void delete(String id, Actor actor);
+    /** 全量更新员工：按 {rows:[...]} 整体写入，未出现的员工将被删除。 */
+    List<Staff> updateAll(JsonNode body, Actor actor);
 
     /** 同步员工数据，返回当前本地数据快照。 */
     Map<String, Object> sync(Actor actor);
