@@ -8,6 +8,10 @@ import { formatCnyAmount } from '../formatters';
 import DateField from './DateField';
 
 const { TextArea } = Input;
+/** 与后端 MAX_BATCH_SIZE 对齐：单次轮询最多查询 50 张发票。 */
+const OCR_POLL_BATCH_SIZE = 50;
+/** 批量发票并发查验的最大并发数。 */
+const INVOICE_VERIFY_CONCURRENCY = 6;
 
 const TYPE_NAMES = {
   PREAPPROVAL: '事前审批单', ADVANCE: '预付款单', LOAN: '借支单', REIMBURSEMENT: '报销单',
@@ -188,6 +192,22 @@ function invoiceVerificationMessage(verification) {
   const invalid = (verification?.results || []).find((item) => item.valid === false);
   if (invalid) return (invalid.invoiceNo ? invalid.invoiceNo + '：' : '') + (invalid.message || '查验未通过');
   return verification?.message || '发票查验未通过';
+}
+
+/** 以固定并发度执行异步任务；批量发票逐张查验时避免一次发起过多请求。 */
+async function mapWithConcurrency(items, limit, worker) {
+  const results = new Array(items.length);
+  let next = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (true) {
+      const index = next;
+      next += 1;
+      if (index >= items.length) return;
+      results[index] = await worker(items[index], index);
+    }
+  });
+  await Promise.all(runners);
+  return results;
 }
 
 /** 发票查验结果标签。 */
@@ -505,7 +525,6 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const [roleOptions, setRoleOptions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [invoiceRefreshing, setInvoiceRefreshing] = useState(false);
   const [readOnly, setReadOnly] = useState(false);
   const [changeMode, setChangeMode] = useState(false);
   const [changeReason, setChangeReason] = useState('');
@@ -514,6 +533,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const [department, setDepartment] = useState('');
   const [feeRows, setFeeRows] = useState([]);
   const feeRowsRef = useRef([]);
+  const ocrQueryRef = useRef(false);
   const [selectedInvoiceIds, setSelectedInvoiceIds] = useState([]);
   const [paymentRows, setPaymentRows] = useState([emptyPaymentRow()]);
   const [invoiceDiffReason, setInvoiceDiffReason] = useState('');
@@ -881,14 +901,9 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
           : await api.createDocument(type, payload);
         if (!editDocument) setEditDocument({ ...saved, documentType: type });
         if (submitForApproval && invoiceCheckEnabled) {
-          const verification = await api.verifyInvoices({
-            documentType: type,
-            documentId: saved.documentId,
-            invoices: buildInvoicePayload(populatedInvoiceRows),
-          });
-          setFeeRows((rows) => mergeInvoiceResults(rows, verification));
-          if (!verification?.valid) {
-            message.error(invoiceVerificationMessage(verification));
+          const verificationResults = await verifyInvoiceRows(populatedInvoiceRows, saved.documentId);
+          if (!verificationResults.every((result) => result.valid !== false)) {
+            message.error(invoiceVerificationMessage({ results: verificationResults }));
             return;
           }
         }
@@ -926,66 +941,74 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     }
   };
 
-  /** 查询待识别发票的 OCR 结果，识别完成后回填发票栏位。 */
+  /** 逐张并发查验发票；结果合并回明细行并返回每张发票的查验结果。 */
+  const verifyInvoiceRows = async (rows, documentId) => {
+    const type = editDocument?.documentType || selection?.key;
+    if (!type || !rows.length) return [];
+    const invoiceNoCounts = new Map();
+    rows.forEach((row) => {
+      const invoiceNo = String(row.invoiceNo || '').trim().toUpperCase();
+      if (invoiceNo) invoiceNoCounts.set(invoiceNo, (invoiceNoCounts.get(invoiceNo) || 0) + 1);
+    });
+    const results = await mapWithConcurrency(rows, INVOICE_VERIFY_CONCURRENCY, async (row) => {
+      const invoiceNo = String(row.invoiceNo || '').trim().toUpperCase();
+      const invoiceError = invoiceRowsError([row]);
+      if (invoiceError) {
+        return { invoiceCode: row.invoiceCode || '', invoiceNo, valid: false, verifyStatus: 'FAILED', message: invoiceError };
+      }
+      if (invoiceNoCounts.get(invoiceNo) > 1) {
+        return { invoiceCode: row.invoiceCode || '', invoiceNo, valid: false, verifyStatus: 'FAILED',
+          message: '本次提交中发票号码重复：' + invoiceNo };
+      }
+      try {
+        return await api.verifyInvoice({
+          documentType: type,
+          documentId: documentId || '',
+          invoice: buildInvoicePayload([row])[0],
+        });
+      } catch (error) {
+        return { invoiceCode: row.invoiceCode || '', invoiceNo, valid: false, verifyStatus: 'FAILED',
+          message: error?.message || '发票查验失败' };
+      }
+    });
+    updateInvoiceRows(mergeInvoiceResults(feeRowsRef.current || [], { results }));
+    return results;
+  };
+
+  /** 前端轮询待识别发票：OCR 成功后自动并发发起单张发票查验并回填查验状态。 */
   const queryPendingOcr = async (sourceRows) => {
     const rows = sourceRows || feeRowsRef.current || feeRows;
     const pending = rows.filter((row) => String(row.ocrStatus || '').toUpperCase() === 'PENDING' && row.attachmentId);
-    if (!pending.length) return rows;
-    const attachmentIds = [...new Set(pending.map((row) => row.attachmentId))];
-    const result = await api.getInvoiceOcrTasks(attachmentIds);
-    const resultMap = new Map((result?.results || []).map((item) => [item.attachmentId, item]));
-    let changed = false;
-    const nextRows = rows.map((row) => {
-      if (String(row.ocrStatus || '').toUpperCase() !== 'PENDING') return row;
-      const ocrResult = resultMap.get(row.attachmentId);
-      if (!ocrResult) return row;
-      const nextRow = applyOcrResult(row, ocrResult);
-      if (nextRow !== row) changed = true;
-      return nextRow;
-    });
-    if (changed) updateInvoiceRows(nextRows);
-    return nextRows;
-  };
-
-  /** 刷新按钮：重新读取单据发票数据、OCR 识别状态和发票查验状态。 */
-  const refreshInvoiceStatus = async () => {
-    if (readOnly || invoiceRefreshing) return;
-    setInvoiceRefreshing(true);
+    if (!pending.length || ocrQueryRef.current) return rows;
+    const attachmentIds = [...new Set(pending.map((row) => row.attachmentId))].slice(0, OCR_POLL_BATCH_SIZE);
+    ocrQueryRef.current = true;
     try {
-      let rows = feeRowsRef.current || feeRows;
-      const type = editDocument?.documentType || selection?.key;
-      const documentId = editDocument?.documentId;
-      if (type && documentId) {
-        const detail = await api.getDocument(type, documentId);
-        const data = detail?.formData || {};
-        const verifyMap = new Map((detail?.invoiceDetails || [])
-          .map((item) => [String(item.invoiceNo || '').toUpperCase(), item]));
-        const decorate = (row) => {
-          const verify = verifyMap.get(String(row.invoiceNo || '').toUpperCase());
-          return verify
-            ? { ...row, verifyStatus: verify.verifyStatus || '', verifyMessage: verify.verifyMessage || '' }
-            : row;
-        };
-        const savedRows = normalizeInvoiceRows(data.expenseItems || data.invoiceItems).map(decorate);
-        const savedByAttachment = new Map(savedRows.filter((row) => row.attachmentId)
-          .map((row) => [row.attachmentId, row]));
-        const savedByInvoiceNo = new Map(savedRows.filter((row) => row.invoiceNo)
-          .map((row) => [String(row.invoiceNo).toUpperCase(), row]));
-        // 仅刷新已存在的发票行，不回填或新增本地不存在的行，避免刷新时多出手动填写行。
-        rows = rows.map((row) => {
-          const saved = row.attachmentId
-            ? savedByAttachment.get(row.attachmentId)
-            : row.invoiceNo ? savedByInvoiceNo.get(String(row.invoiceNo).toUpperCase()) : null;
-          return saved ? { ...saved, id: row.id } : row;
-        });
-        updateInvoiceRows(rows);
+      const result = await api.refreshInvoiceOcrTasks(attachmentIds);
+      const resultMap = new Map((result?.results || []).map((item) => [item.attachmentId, item]));
+      let changed = false;
+      const recognizedRows = [];
+      const nextRows = rows.map((row) => {
+        if (String(row.ocrStatus || '').toUpperCase() !== 'PENDING') return row;
+        const ocrResult = resultMap.get(row.attachmentId);
+        if (!ocrResult) return row;
+        const nextRow = applyOcrResult(row, ocrResult);
+        if (nextRow !== row) {
+          changed = true;
+          if (String(ocrResult.status || '').toUpperCase() === 'PASSED') recognizedRows.push(nextRow);
+        }
+        return nextRow;
+      });
+      if (changed) updateInvoiceRows(nextRows);
+      if (recognizedRows.length) {
+        try {
+          await verifyInvoiceRows(recognizedRows, editDocument?.documentId);
+        } catch (error) {
+          // 自动查验失败不阻断 OCR 轮询，用户仍可手动点“校验选中”重试。
+        }
       }
-      await queryPendingOcr(rows);
-      message.success('发票状态已刷新');
-    } catch (error) {
-      reportRequestError(error, '刷新发票状态失败');
+      return nextRows;
     } finally {
-      setInvoiceRefreshing(false);
+      ocrQueryRef.current = false;
     }
   };
 
@@ -1139,6 +1162,47 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const needsBusinessPerson = !isPreapproval && mappingAuxTypes.includes('业务员');
   const currentEmployeeStaffId = currentStaff?.id || currentStaff?.staffId || '';
   const invoiceCheckEnabled = ['REIMBURSEMENT', 'ADVANCE', 'LOAN'].includes(selection?.key) && selection?.other?.needInvoice === true;
+  // OCR 结果由前端轮询触发；后端按 next_poll_at 节流，避免重复调用外部识别服务。
+  const pendingOcrKey = [...new Set(feeRows
+    .filter((row) => String(row.ocrStatus || '').toUpperCase() === 'PENDING' && row.attachmentId)
+    .map((row) => row.attachmentId))].sort().join(',');
+  useEffect(() => {
+    if (!invoiceCheckEnabled || readOnly || !pendingOcrKey) return undefined;
+    let cancelled = false;
+    let attempts = 0;
+    let timer = null;
+    const startedAt = Date.now();
+    const hasPending = (rows) => (rows || []).some((row) =>
+      String(row.ocrStatus || '').toUpperCase() === 'PENDING' && row.attachmentId);
+    const schedule = (delay) => {
+      if (!cancelled) timer = window.setTimeout(poll, delay);
+    };
+    const poll = async () => {
+      if (cancelled) return;
+      let rows = feeRowsRef.current || [];
+      if (!hasPending(rows)) return;
+      try {
+        rows = await queryPendingOcr(rows);
+      } catch (error) {
+        // 轮询失败继续按退避重试，不打断用户填写。
+      }
+      if (cancelled || !hasPending(rows) || Date.now() - startedAt >= 90000) return;
+      schedule(Math.min(8000, 1500 * (2 ** Math.min(attempts, 3))));
+      attempts += 1;
+    };
+    schedule(700);
+    const onVisibilityChange = () => {
+      if (document.hidden || cancelled) return;
+      if (timer) window.clearTimeout(timer);
+      poll();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      cancelled = true;
+      if (timer) window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [pendingOcrKey, invoiceCheckEnabled, readOnly]);
   const paymentDetailsEnabled = isReimbursement
     ? selection?.other?.needDetail === true
     : isPreapproval && selection?.other?.needDetail === true;
@@ -1147,7 +1211,6 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const reimbursementAmountInBasicInfo = !!schemaAmount && isReimbursement && paymentDetailsEnabled && !invoiceCheckEnabled;
   const amountInApplication = !!schemaAmount && isAdvanceOrLoan && !invoiceCheckEnabled;
   const amountInBasicInfo = !!schemaAmount && (isPreapproval || reimbursementAmountInBasicInfo);
-  // OCR 结果由后端 Quartz 定时查询，页面通过“刷新”按钮读取任务状态并回填。
   const invoiceTotal = feeRows.reduce((sum, row) => sum + numericValue(row.amount), 0);
   const selectedInvoiceCount = feeRows.filter((row) => selectedInvoiceIds.includes(row.id)).length;
   const allInvoicesSelected = feeRows.length > 0 && selectedInvoiceCount === feeRows.length;
@@ -1216,7 +1279,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       setBudgetSupplementBusy(false);
     }
   };
-  /** 保存草稿后校验勾选的发票；选中 1 张走单张查验，选中多张走批量查验。 */
+  /** 保存草稿后并发逐张校验勾选的发票。 */
   const verifySelected = async () => {
     if (!invoiceCheckEnabled || readOnly || submitting) return;
     if (!accountSetCode.trim()) { message.error('请选择账套类别'); return; }
@@ -1254,13 +1317,12 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         ? await api.updateDocument(type, editDocument.documentId, payload)
         : await api.createDocument(type, payload);
       setEditDocument({ ...saved, documentType: type });
-      const verification = await api.verifyInvoices({ documentType: type, documentId: saved.documentId, invoices: buildInvoicePayload(rows) });
-      setFeeRows((current) => mergeInvoiceResults(current, verification));
-      if (verification?.valid) {
+      const verificationResults = await verifyInvoiceRows(rows, saved.documentId);
+      if (verificationResults.every((result) => result.valid !== false)) {
         setSelectedInvoiceIds([]);
         message.success(rows.length === 1 ? '发票校验通过' : '已校验 ' + rows.length + ' 张发票，全部通过');
       } else {
-        message.error(invoiceVerificationMessage(verification));
+        message.error(invoiceVerificationMessage({ results: verificationResults }));
       }
     } catch (error) {
       reportRequestError(error, '发票校验失败');
@@ -1481,9 +1543,8 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
               </Upload>
               <Button onClick={() => updateInvoiceRows([...(feeRowsRef.current || feeRows), newInvoiceRow()])}>＋ 手动填写</Button>
               <Button onClick={verifySelected} loading={submitting} disabled={!selectedInvoiceCount}>
-                {selectedInvoiceCount > 1 ? '批量校验选中' : '校验选中'}{selectedInvoiceCount ? '（' + selectedInvoiceCount + '）' : ''}
+                校验选中{selectedInvoiceCount ? '（' + selectedInvoiceCount + '）' : ''}
               </Button>
-              <Button onClick={refreshInvoiceStatus} loading={invoiceRefreshing}>刷新</Button>
             </div>}
             <div className="report-table-wrap invoice-table-wrap">
               <table className="report-detail-table invoice-detail-table"><thead><tr>

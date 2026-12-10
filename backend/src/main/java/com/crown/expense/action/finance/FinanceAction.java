@@ -77,10 +77,10 @@ public class FinanceAction {
                 .contentType(MediaType.parseMediaType(attachment.contentType())).body(new FileSystemResource(attachment.file()));
     }
 
-    @PostMapping("/finance/invoices/verify")
-    /** 执行业务处理；关键参数：body、request。 */
-    public ApiEnvelope<JsonNode> verifyInvoices(@RequestBody JsonNode body, HttpServletRequest request) {
-        return ApiEnvelope.ok(finance.verifyInvoices(body, actors.current(request)));
+    @PostMapping("/finance/invoices/verify-one")
+    /** 单张发票查验；批量场景由前端并发调用。关键参数：body、request。 */
+    public ApiEnvelope<JsonNode> verifyInvoice(@RequestBody JsonNode body, HttpServletRequest request) {
+        return ApiEnvelope.ok(finance.verifyInvoice(body, actors.current(request)));
     }
 
     @PostMapping("/finance/invoices/recognize")
@@ -93,6 +93,12 @@ public class FinanceAction {
     /** 查询发票 OCR 识别结果；关键参数：body、request。 */
     public ApiEnvelope<JsonNode> queryInvoiceOcr(@RequestBody JsonNode body, HttpServletRequest request) {
         return ApiEnvelope.ok(finance.queryInvoiceOcr(body, actors.current(request)));
+    }
+
+    @PostMapping("/finance/invoices/ocr-tasks/refresh")
+    /** 前端轮询触发 OCR 查询并返回最新状态；关键参数：body、request。 */
+    public ApiEnvelope<JsonNode> refreshInvoiceOcr(@RequestBody JsonNode body, HttpServletRequest request) {
+        return ApiEnvelope.ok(finance.refreshInvoiceOcr(body, actors.current(request)));
     }
 
 }

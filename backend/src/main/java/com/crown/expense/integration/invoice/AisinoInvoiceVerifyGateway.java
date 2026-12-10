@@ -1,7 +1,7 @@
 /**
  * 爱信诺开放平台发票查验适配器。
  * 按开放平台对接流程实现：获取身份访问令牌 → 内层业务报文加密 → 外层公共参数签名 → 调用网关 → 解密响应。
- * 涉及接口：发票查验、批量发票查验申请、批量发票结果查询。
+ * 仅使用单张发票查验接口；批量场景由调用方并发发起多次单张查验。
  */
 package com.crown.expense.integration.invoice;
 
@@ -28,21 +28,16 @@ import java.time.Duration;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 
 @Component
 @ConditionalOnProperty(prefix = "app.invoice.verify", name = "mock", havingValue = "false", matchIfMissing = true)
 public class AisinoInvoiceVerifyGateway implements InvoiceVerifyGateway {
     private static final Logger log = LoggerFactory.getLogger(AisinoInvoiceVerifyGateway.class);
-    /** 开放平台接口编码，来自产品文档。 */
+    /** 开放平台单张发票查验接口编码，来自产品文档。 */
     private static final String SINGLE_VERIFY_CODE = "51ys.jx.verify.web.query";
-    private static final String BATCH_APPLY_CODE = "51ys.jx.invveri.web.batchapply";
-    private static final String BATCH_RESULT_CODE = "51ys.jx.invveri.web.queryresult";
     private static final DateTimeFormatter TOKEN_TIMESTAMP = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
     private static final ZoneId BEIJING = ZoneId.of("Asia/Shanghai");
     private static final Set<String> SUCCESS_CODES = Set.of("0", "0000", "0001", "1000", "200", "SUCCESS", "success");
@@ -64,8 +59,6 @@ public class AisinoInvoiceVerifyGateway implements InvoiceVerifyGateway {
     private final String callType;
     private final String encryptCode;
     private final String zipCode;
-    private final long pollIntervalMs;
-    private final long pollTimeoutMs;
 
     private volatile String accessToken;
     private volatile long tokenExpiresAt;
@@ -84,9 +77,7 @@ public class AisinoInvoiceVerifyGateway implements InvoiceVerifyGateway {
             @Value("${app.invoice.verify.sign-type:HMacSHA256}") String signType,
             @Value("${app.invoice.verify.call-type:1}") String callType,
             @Value("${app.invoice.verify.encrypt-code:5}") String encryptCode,
-            @Value("${app.invoice.verify.zip-code:2}") String zipCode,
-            @Value("${app.invoice.verify.poll-interval-ms:1000}") long pollIntervalMs,
-            @Value("${app.invoice.verify.poll-timeout-ms:20000}") long pollTimeoutMs) {
+            @Value("${app.invoice.verify.zip-code:2}") String zipCode) {
         this.mapper = mapper;
         this.crypto = crypto;
         String base = trimTrailingSlash(baseUrl);
@@ -103,25 +94,15 @@ public class AisinoInvoiceVerifyGateway implements InvoiceVerifyGateway {
         this.callType = safe(callType).isBlank() ? "1" : safe(callType);
         this.encryptCode = safe(encryptCode).isBlank() ? "5" : safe(encryptCode);
         this.zipCode = "0".equals(safe(zipCode)) ? "0" : "2";
-        this.pollIntervalMs = Math.max(200, pollIntervalMs);
-        this.pollTimeoutMs = Math.max(1000, pollTimeoutMs);
         this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     }
 
     @Override
-    public List<Outcome> verify(List<InvoiceQuery> invoices) {
+    public Outcome verify(InvoiceQuery invoice) {
         requireConfigured();
-        if (invoices == null || invoices.isEmpty()) return List.of();
-        if (invoices.size() == 1) {
-            log.info("发票查验：单张校验 invoiceNo={}", invoices.get(0).invoiceNo());
-            return List.of(singleVerify(invoices.get(0)));
-        }
-        log.info("发票查验：批量校验 count={}", invoices.size());
-        List<Outcome> batch = batchVerify(invoices);
-        if (batch != null) return batch;
-        List<Outcome> outcomes = new ArrayList<>(invoices.size());
-        for (InvoiceQuery invoice : invoices) outcomes.add(singleVerify(invoice));
-        return outcomes;
+        if (invoice == null) throw new ApiException(HttpStatus.BAD_REQUEST, "发票查验参数不能为空");
+        log.info("发票查验：单张校验 invoiceNo={}", invoice.invoiceNo());
+        return singleVerify(invoice);
     }
 
     /** 单张发票查验：interfaceCode=51ys.jx.verify.web.query */
@@ -134,63 +115,6 @@ public class AisinoInvoiceVerifyGateway implements InvoiceVerifyGateway {
         }
         JsonNode invoice = firstInvoice(response);
         return outcomeFromInvoice(invoice == null ? response : invoice);
-    }
-
-    /**
-     * 批量查验：先调用批量申请接口拿到批次号，再轮询批量结果查询接口。
-     * 返回 null 表示批量链路不可用，由调用方回退为逐张查验。
-     */
-    private List<Outcome> batchVerify(List<InvoiceQuery> invoices) {
-        ObjectNode request = mapper.createObjectNode();
-        ArrayNode list = request.putArray("invoiceList");
-        for (InvoiceQuery invoice : invoices) list.add(queryNode(invoice));
-        JsonNode applied;
-        try {
-            applied = postEnvelope(BATCH_APPLY_CODE, request);
-        } catch (RuntimeException exception) {
-            log.warn("批量发票查验申请失败，回退为逐张查验: {}", exception.getMessage());
-            return null;
-        }
-        String batchNo = text(applied, "batchNo");
-        if (batchNo.isBlank()) {
-            log.warn("批量发票查验申请未返回批次号: {}", applied);
-            return null;
-        }
-        long deadline = System.currentTimeMillis() + pollTimeoutMs;
-        JsonNode result = null;
-        while (System.currentTimeMillis() <= deadline) {
-            sleep(pollIntervalMs);
-            try {
-                ObjectNode query = mapper.createObjectNode().put("batchNo", batchNo);
-                result = postEnvelope(BATCH_RESULT_CODE, query);
-            } catch (RuntimeException exception) {
-                log.warn("批量发票查验结果查询失败，回退为逐张查验: {}", exception.getMessage());
-                return null;
-            }
-            JsonNode invoiceList = parseInvoiceList(result.path("invoiceList"));
-            int total = intValue(result, "totalNum");
-            int complete = intValue(result, "completeNum");
-            if (total > 0 && complete >= total) break;
-            if (invoiceList != null && !invoiceList.isEmpty()) break;
-        }
-        if (result == null) return null;
-        JsonNode invoiceList = parseInvoiceList(result.path("invoiceList"));
-        if (invoiceList == null || invoiceList.isEmpty()) {
-            log.warn("批量发票查验未返回结果，回退为逐张查验 batchNo={}", batchNo);
-            return null;
-        }
-        Map<String, Outcome> outcomes = new HashMap<>();
-        for (JsonNode item : invoiceList) {
-            String invoiceNo = invoiceNoOf(item);
-            if (invoiceNo.isBlank()) continue;
-            outcomes.put(normalizeInvoiceNo(invoiceNo), outcomeFromInvoice(item));
-        }
-        List<Outcome> results = new ArrayList<>(invoices.size());
-        for (InvoiceQuery invoice : invoices) {
-            Outcome outcome = outcomes.get(normalizeInvoiceNo(invoice.invoiceNo()));
-            results.add(outcome == null ? singleVerify(invoice) : outcome);
-        }
-        return results;
     }
 
     private ObjectNode queryNode(InvoiceQuery query) {
@@ -407,10 +331,6 @@ public class AisinoInvoiceVerifyGateway implements InvoiceVerifyGateway {
         return node;
     }
 
-    private String invoiceNoOf(JsonNode item) {
-        return text(unwrap(item), "fphm", "invoiceNo", "invoice_no");
-    }
-
     private String write(JsonNode node) {
         try {
             return mapper.writeValueAsString(node);
@@ -460,10 +380,6 @@ public class AisinoInvoiceVerifyGateway implements InvoiceVerifyGateway {
         return value == null ? "" : value.replace("-", "").replace("/", "").replace(".", "");
     }
 
-    private static String normalizeInvoiceNo(String value) {
-        return value == null ? "" : value.trim().toUpperCase(Locale.ROOT);
-    }
-
     private static String safe(String value) { return value == null ? "" : value.trim(); }
 
     private static String orDefault(String value, String fallback) {
@@ -479,14 +395,5 @@ public class AisinoInvoiceVerifyGateway implements InvoiceVerifyGateway {
     private static String abbreviate(String value) {
         if (value == null) return "";
         return value.length() <= 300 ? value : value.substring(0, 300) + "…";
-    }
-
-    private static void sleep(long millis) {
-        try {
-            Thread.sleep(millis);
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            throw new ApiException(HttpStatus.BAD_GATEWAY, "批量发票查验等待被中断");
-        }
     }
 }

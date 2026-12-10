@@ -119,16 +119,6 @@
       "name": "app.invoice.verify.ca-dll-path",
       "type": "java.lang.String",
       "description": "CA 标准加密动态库路径。"
-    },
-    {
-      "name": "app.invoice.verify.poll-interval-ms",
-      "type": "java.lang.Long",
-      "description": "批量查验结果轮询间隔，单位毫秒。"
-    },
-    {
-      "name": "app.invoice.verify.poll-timeout-ms",
-      "type": "java.lang.Long",
-      "description": "批量查验结果最长轮询时间，单位毫秒。"
     }
   ]
 }

@@ -22,6 +22,7 @@ DROP TABLE IF EXISTS feikong_outbox_event;
 DROP TABLE IF EXISTS feikong_voucher;
 DROP TABLE IF EXISTS feikong_invoice_detail;
 DROP TABLE IF EXISTS feikong_invoice_claim;
+DROP TABLE IF EXISTS feikong_invoice_ocr_task;
 DROP TABLE IF EXISTS feikong_attachment;
 DROP TABLE IF EXISTS feikong_resource;
 DROP TABLE IF EXISTS feikong_approval_cc;

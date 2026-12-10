@@ -62,8 +62,6 @@ app:
       ca-client-pfx-path: ${INVOICE_VERIFY_CA_CLIENT_PFX_PATH:}
       ca-client-pfx-password: ${INVOICE_VERIFY_CA_CLIENT_PFX_PASSWORD:}
       ca-dll-path: ${INVOICE_VERIFY_CA_DLL_PATH:}
-      poll-interval-ms: ${INVOICE_VERIFY_POLL_INTERVAL_MS:1000}
-      poll-timeout-ms: ${INVOICE_VERIFY_POLL_TIMEOUT_MS:20000}
 
 mybatis:
   mapper-locations: classpath:/mapper/**/*.xml

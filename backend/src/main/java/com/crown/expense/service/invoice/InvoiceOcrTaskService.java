@@ -1,5 +1,5 @@
 /**
- * 发票 OCR 识别任务业务接口：登记识别任务、读取识别结果并执行定时查询。
+ * 发票 OCR 识别任务业务接口：登记识别任务、读取识别结果，并由前端轮询触发外部查询。
  */
 package com.crown.expense.service.invoice;
 
@@ -14,6 +14,9 @@ public interface InvoiceOcrTaskService {
     /** 按附件读取当前组织的 OCR 任务及识别结果。 */
     List<JsonNode> results(String organizationId, List<String> attachmentIds);
 
-    /** 查询已提交但未返回结果的 OCR 任务；没有待查询任务时不调用外部接口。 */
-    int pollPending();
+    /**
+     * 前端轮询入口：对当前组织、已到查询时间且未完成的任务调用一次外部 OCR，
+     * 然后返回这些附件的最新状态。
+     */
+    List<JsonNode> refresh(String organizationId, List<String> attachmentIds);
 }

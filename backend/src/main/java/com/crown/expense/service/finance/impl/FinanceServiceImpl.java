@@ -189,14 +189,14 @@ public class FinanceServiceImpl implements FinanceService {
     }
 
     /**
-     * 发票查验：校验发票要素，调用税局查验接口（或本地模拟），并把查验结果写入发票明细表。
-     * 发票号码是判重条件；已查验通过的发票不能被其他单据重复使用。
+     * 单张发票查验：校验发票要素，调用税局查验接口（或本地模拟），并把查验结果写入发票明细表。
+     * 批量场景由前端并发调用本接口；发票号码是判重条件，已查验通过的发票不能被其他单据重复使用。
      */
     @Transactional
     @Override
-    public JsonNode verifyInvoices(JsonNode body, Actor actor) {
-        ArrayNode invoices = jsons.array(body.path("invoices"));
-        if (invoices.isEmpty()) throw ApiException.badRequest("请至少提供一张发票");
+    public JsonNode verifyInvoice(JsonNode body, Actor actor) {
+        JsonNode invoice = body.path("invoice");
+        if (!invoice.isObject() || invoice.size() == 0) throw ApiException.badRequest("请提供一张发票");
         String documentId = jsons.text(body, "documentId", "").trim();
         String documentType = jsons.text(body, "documentType", "REIMBURSEMENT").trim().toUpperCase();
         if (!documentId.isBlank()) {
@@ -211,100 +211,54 @@ public class FinanceServiceImpl implements FinanceService {
             }
         }
 
-        int size = invoices.size();
-        List<InvoiceDetailService.InvoiceRow> rows = new ArrayList<>(size);
-        Map<String, Integer> invoiceNoCounts = new HashMap<>();
-        for (JsonNode invoice : invoices) {
-            InvoiceDetailService.InvoiceRow row = InvoiceDetailService.row(invoice);
-            rows.add(row);
-            if (!row.invoiceNo().isBlank()) {
-                invoiceNoCounts.put(row.invoiceNo(), invoiceNoCounts.getOrDefault(row.invoiceNo(), 0) + 1);
+        InvoiceDetailService.InvoiceRow row = InvoiceDetailService.row(invoice);
+        String error = validateInvoiceRow(row);
+        boolean valid = false;
+        boolean reused = false;
+        String message = null;
+        if (error == null && !documentId.isBlank()) {
+            InvoiceDetailService.InvoiceDetail own = invoiceDetails.findByDocumentAndInvoiceNo(
+                    actor.organizationId(), documentType, documentId, row.invoiceNo());
+            if (own != null && own.passed() && InvoiceDetailService.sameInvoice(own, row)) {
+                valid = true;
+                reused = true;
+                message = "该发票已查验通过，无需重复查验";
             }
+        }
+        if (error == null && !reused) {
+            InvoiceDetailService.InvoiceDetail other = invoiceDetails.findPassedByInvoiceNo(
+                    actor.organizationId(), row.invoiceNo(), documentId);
+            if (other != null) error = "该发票已被其他单据查验通过，不能重复使用";
+        }
+        if (error == null && !reused) {
+            Integer claims = mapper.invoiceClaimCount(actor.organizationId(), row.invoiceNo(), documentId);
+            if (claims != null && claims > 0) error = "该发票已被其他单据报销使用";
+        }
+        if (error != null) {
+            valid = false;
+            message = error;
+        } else if (!reused) {
+            // 专票/机动车/电子专票的查验金额取不含税金额，其余发票类型取含税金额。
+            String verifyAmount = NET_AMOUNT_VERIFY_TYPES.contains(row.invoiceType())
+                    ? row.netAmount().toPlainString() : row.amount().toPlainString();
+            InvoiceVerifyGateway.Outcome outcome = invoiceGateway.verify(new InvoiceVerifyGateway.InvoiceQuery(
+                    row.invoiceCode(), row.invoiceNo(), row.invoiceDate(), verifyAmount, row.checkCode()));
+            valid = outcome != null && outcome.passed();
+            message = outcome == null || outcome.message() == null || outcome.message().isBlank()
+                    ? (valid ? "查验通过" : "未获取到查验结果") : outcome.message();
         }
 
-        boolean[] valid = new boolean[size];
-        boolean[] reused = new boolean[size];
-        String[] messages = new String[size];
-        List<Integer> verifyIndexes = new ArrayList<>();
-        List<InvoiceVerifyGateway.InvoiceQuery> queries = new ArrayList<>();
-        for (int index = 0; index < size; index++) {
-            InvoiceDetailService.InvoiceRow row = rows.get(index);
-            String error = validateInvoiceRow(row);
-            if (error == null && invoiceNoCounts.getOrDefault(row.invoiceNo(), 0) > 1) {
-                error = "本次提交中发票号码重复：" + row.invoiceNo();
-            }
-            if (error == null && !documentId.isBlank()) {
-                InvoiceDetailService.InvoiceDetail own = invoiceDetails.findByDocumentAndInvoiceNo(
-                        actor.organizationId(), documentType, documentId, row.invoiceNo());
-                if (own != null && own.passed() && InvoiceDetailService.sameInvoice(own, row)) {
-                    valid[index] = true;
-                    reused[index] = true;
-                    messages[index] = "该发票已查验通过，无需重复查验";
-                    continue;
-                }
-                InvoiceDetailService.InvoiceDetail other = invoiceDetails.findPassedByInvoiceNo(
-                        actor.organizationId(), row.invoiceNo(), documentId);
-                if (other != null) error = "该发票已被其他单据查验通过，不能重复使用";
-            }
-            if (error == null) {
-                Integer claims = mapper.invoiceClaimCount(actor.organizationId(), row.invoiceNo(), documentId);
-                if (claims != null && claims > 0) error = "该发票已被其他单据报销使用";
-            }
-            if (error != null) {
-                valid[index] = false;
-                messages[index] = error;
-            } else {
-                verifyIndexes.add(index);
-                // 专票/机动车/电子专票的查验金额取不含税金额，其余发票类型取含税金额。
-                String verifyAmount = NET_AMOUNT_VERIFY_TYPES.contains(row.invoiceType())
-                        ? row.netAmount().toPlainString() : row.amount().toPlainString();
-                queries.add(new InvoiceVerifyGateway.InvoiceQuery(row.invoiceCode(), row.invoiceNo(),
-                        row.invoiceDate(), verifyAmount, row.checkCode()));
-            }
+        if (!documentId.isBlank() && !reused && !row.invoiceNo().isBlank()) {
+            invoiceDetails.upsertVerification(actor.organizationId(), documentType, documentId, row,
+                    valid ? "PASSED" : "FAILED", message);
         }
 
-        if (!queries.isEmpty()) {
-            List<InvoiceVerifyGateway.Outcome> outcomes = invoiceGateway.verify(queries);
-            for (int offset = 0; offset < verifyIndexes.size(); offset++) {
-                int index = verifyIndexes.get(offset);
-                if (offset < outcomes.size()) {
-                    valid[index] = outcomes.get(offset).passed();
-                    messages[index] = outcomes.get(offset).message();
-                } else {
-                    valid[index] = false;
-                    messages[index] = "未获取到查验结果";
-                }
-            }
-        }
-
-        if (!documentId.isBlank()) {
-            // 同一单据内同一发票号码只保留一条明细（重复项已在结果中标记失败）。
-            Set<String> persisted = new HashSet<>();
-            for (int index = 0; index < size; index++) {
-                // 已查验通过且信息未变化的发票保留原查验结果和查验时间。
-                if (reused[index]) continue;
-                String invoiceNo = rows.get(index).invoiceNo();
-                if (invoiceNo.isBlank() || !persisted.add(invoiceNo)) continue;
-                invoiceDetails.upsertVerification(actor.organizationId(), documentType, documentId, rows.get(index),
-                        valid[index] ? "PASSED" : "FAILED", messages[index]);
-            }
-        }
-
-        boolean allValid = true;
-        ArrayNode results = jsons.mapper().createArrayNode();
-        for (int index = 0; index < size; index++) {
-            ObjectNode result = results.addObject();
-            result.put("invoiceCode", rows.get(index).invoiceCode());
-            result.put("invoiceNo", rows.get(index).invoiceNo());
-            result.put("valid", valid[index]);
-            result.put("verifyStatus", valid[index] ? "PASSED" : "FAILED");
-            result.put("message", messages[index]);
-            allValid &= valid[index];
-        }
         ObjectNode result = jsons.mapper().createObjectNode();
-        result.put("valid", allValid);
-        result.set("results", results);
-        result.put("message", allValid ? "发票查验通过" : "存在未通过查验的发票");
+        result.put("invoiceCode", row.invoiceCode());
+        result.put("invoiceNo", row.invoiceNo());
+        result.put("valid", valid);
+        result.put("verifyStatus", valid ? "PASSED" : "FAILED");
+        result.put("message", message);
         return result;
     }
 
@@ -347,7 +301,7 @@ public class FinanceServiceImpl implements FinanceService {
         return null;
     }
 
-    /** 发票 OCR 识读：登记识别任务，由后台 Quartz 定时任务查询识别结果。 */
+    /** 发票 OCR 识读：登记识别任务，由前端轮询触发外部查询。 */
     @Override
     public JsonNode recognizeInvoice(JsonNode body, Actor actor) {
         String attachmentId = jsons.text(body, "attachmentId", "").trim();
@@ -361,18 +315,32 @@ public class FinanceServiceImpl implements FinanceService {
         return result;
     }
 
-    /** 读取当前组织已登记的 OCR 任务状态及识别结果，外部查询由后台定时任务执行。 */
+    /** 读取当前组织已登记的 OCR 任务状态及识别结果，不触发外部查询。 */
     @Override
     public JsonNode queryInvoiceOcr(JsonNode body, Actor actor) {
+        return ocrResponse(ocrTasks.results(actor.organizationId(), ocrAttachmentIds(body)));
+    }
+
+    /** 前端轮询触发查询：到达 next_poll_at 的待识别任务会调用一次外部 OCR。 */
+    @Override
+    public JsonNode refreshInvoiceOcr(JsonNode body, Actor actor) {
+        return ocrResponse(ocrTasks.refresh(actor.organizationId(), ocrAttachmentIds(body)));
+    }
+
+    private JsonNode ocrResponse(List<JsonNode> taskResults) {
+        ObjectNode result = jsons.mapper().createObjectNode();
+        ArrayNode results = result.putArray("results");
+        taskResults.forEach(results::add);
+        return result;
+    }
+
+    private List<String> ocrAttachmentIds(JsonNode body) {
         List<String> attachmentIds = new ArrayList<>();
         for (JsonNode idNode : jsons.array(body.path("attachmentIds"))) {
             String attachmentId = idNode.asText("").trim();
             if (!attachmentId.isBlank()) attachmentIds.add(attachmentId);
         }
-        ObjectNode result = jsons.mapper().createObjectNode();
-        ArrayNode results = result.putArray("results");
-        ocrTasks.results(actor.organizationId(), attachmentIds).forEach(results::add);
-        return result;
+        return attachmentIds;
     }
 
     @Transactional

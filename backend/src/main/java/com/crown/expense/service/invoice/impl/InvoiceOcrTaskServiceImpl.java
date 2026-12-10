@@ -3,6 +3,7 @@
  */
 package com.crown.expense.service.invoice.impl;
 
+import com.crown.expense.common.ApiException;
 import com.crown.expense.common.Jsons;
 import com.crown.expense.dao.invoice.InvoiceOcrTaskMapper;
 import com.crown.expense.integration.invoice.InvoiceOcrGateway;
@@ -10,6 +11,8 @@ import com.crown.expense.service.invoice.InvoiceOcrTaskService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,7 +24,10 @@ import java.util.UUID;
 
 @Service
 public class InvoiceOcrTaskServiceImpl implements InvoiceOcrTaskService {
-    private static final int BATCH_SIZE = 200;
+    private static final Logger log = LoggerFactory.getLogger(InvoiceOcrTaskServiceImpl.class);
+    private static final int MAX_BATCH_SIZE = 50;
+    private static final int POLL_DELAY_SECONDS = 3;
+    private static final int ERROR_DELAY_SECONDS = 10;
 
     private final InvoiceOcrTaskMapper mapper;
     private final InvoiceOcrGateway gateway;
@@ -48,42 +54,77 @@ public class InvoiceOcrTaskServiceImpl implements InvoiceOcrTaskService {
             node.put("attachmentId", string(row, "attachmentId"));
             node.put("status", publicStatus(string(row, "status")));
             node.put("message", string(row, "message"));
+            node.put("retryAfterMs", number(row, "retryAfterMs"));
             node.set("items", parseItems(string(row, "resultJson")));
             results.add(node);
         }
         return results;
     }
 
-    @Transactional
+    /**
+     * 前端轮询触发查询：先用条件更新抢占任务，避免多标签页/多用户重复调用外部 OCR；
+     * 未到 next_poll_at 的任务只返回状态，不再请求外部服务。
+     */
     @Override
-    public int pollPending() {
-        List<Map<String, Object>> pending = mapper.pendingTasks(BATCH_SIZE);
-        if (pending.isEmpty()) return 0;
-        List<String> attachmentIds = pending.stream()
+    public List<JsonNode> refresh(String organizationId, List<String> attachmentIds) {
+        List<String> ids = normalizeAttachmentIds(attachmentIds);
+        if (ids.isEmpty()) return List.of();
+        List<Map<String, Object>> claimed = new ArrayList<>();
+        for (Map<String, Object> row : mapper.byAttachments(organizationId, ids)) {
+            if (!"SUBMITTED".equalsIgnoreCase(string(row, "status"))) continue;
+            String taskId = string(row, "ocrTaskId");
+            if (taskId.isBlank()) continue;
+            if (mapper.claimForQuery(taskId, organizationId, POLL_DELAY_SECONDS) == 1) claimed.add(row);
+        }
+        if (!claimed.isEmpty()) queryClaimed(claimed);
+        return results(organizationId, ids);
+    }
+
+    /** 批量调用外部 OCR，并回写结果；单次失败只影响本轮任务。 */
+    private void queryClaimed(List<Map<String, Object>> claimed) {
+        List<String> attachmentIds = claimed.stream()
                 .map((row) -> string(row, "attachmentId"))
                 .filter((attachmentId) -> !attachmentId.isBlank())
                 .distinct()
                 .toList();
-        if (attachmentIds.isEmpty()) return 0;
+        if (attachmentIds.isEmpty()) return;
         Map<String, InvoiceOcrGateway.OcrResult> outcomes = new LinkedHashMap<>();
-        for (InvoiceOcrGateway.OcrResult outcome : gateway.query(attachmentIds)) {
-            outcomes.put(outcome.attachmentId(), outcome);
+        String error = null;
+        try {
+            for (InvoiceOcrGateway.OcrResult outcome : gateway.query(attachmentIds)) {
+                outcomes.put(outcome.attachmentId(), outcome);
+            }
+        } catch (RuntimeException exception) {
+            error = truncate(exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage());
+            log.warn("前端轮询触发 OCR 查询失败 attachmentIds={}", attachmentIds, exception);
         }
-        int completed = 0;
-        for (Map<String, Object> row : pending) {
+        for (Map<String, Object> row : claimed) {
             String taskId = string(row, "ocrTaskId");
-            InvoiceOcrGateway.OcrResult outcome = outcomes.get(string(row, "attachmentId"));
-            if (outcome == null || !outcome.completed()) {
-                mapper.markQueried(taskId);
+            if (error != null) {
+                mapper.markQueryError(taskId, error, ERROR_DELAY_SECONDS);
                 continue;
             }
+            InvoiceOcrGateway.OcrResult outcome = outcomes.get(string(row, "attachmentId"));
+            if (outcome == null || !outcome.completed()) continue;
             String status = "FAILED".equalsIgnoreCase(outcome.status()) ? "FAILED" : "PASSED";
             List<JsonNode> items = outcome.items() == null ? List.of() : outcome.items();
             String resultJson = items.isEmpty() ? null : jsons.write(items);
             mapper.complete(taskId, status, resultJson, truncate(outcome.message()));
-            completed++;
         }
-        return completed;
+    }
+
+    /** 去重、去空并限制单次批量大小，避免一次请求放大外部 OCR 调用。 */
+    private List<String> normalizeAttachmentIds(List<String> attachmentIds) {
+        if (attachmentIds == null) return List.of();
+        List<String> ids = attachmentIds.stream()
+                .filter((id) -> id != null && !id.isBlank())
+                .map(String::trim)
+                .distinct()
+                .toList();
+        if (ids.size() > MAX_BATCH_SIZE) {
+            throw ApiException.badRequest("单次最多查询" + MAX_BATCH_SIZE + "张发票");
+        }
+        return ids;
     }
 
     /** 数据库状态对页面只暴露识别中、成功、失败三种。 */
@@ -105,6 +146,11 @@ public class InvoiceOcrTaskServiceImpl implements InvoiceOcrTaskService {
     private String string(Map<String, Object> row, String key) {
         Object value = row.get(key);
         return value == null ? "" : value.toString();
+    }
+
+    private long number(Map<String, Object> row, String key) {
+        Object value = row.get(key);
+        return value instanceof Number number ? Math.max(0L, number.longValue()) : 0L;
     }
 
     private String truncate(String value) {

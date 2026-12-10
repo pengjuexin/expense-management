@@ -8,7 +8,11 @@
     attachment_id AS attachmentId,
     status AS status,
     result_json AS resultJson,
-    message AS message
+    message AS message,
+    queried_at AS queriedAt,
+    next_poll_at AS nextPollAt,
+    poll_count AS pollCount,
+    last_error AS lastError
   </sql>
 
   <insert id="upsertSubmitted">
@@ -23,30 +27,47 @@
       message=NULL,
       submitted_at=CURRENT_TIMESTAMP(3),
       queried_at=NULL,
+      next_poll_at=NULL,
+      poll_count=0,
+      last_error=NULL,
       completed_at=NULL
   </insert>
 
-  <select id="pendingTasks" resultType="map">
-    SELECT <include refid="taskColumns"/>, submitted_at AS submittedAt
-    FROM feikong_invoice_ocr_task
-    WHERE status='SUBMITTED'
-    ORDER BY submitted_at
-    LIMIT #{limit}
-  </select>
+  <update id="claimForQuery">
+    UPDATE feikong_invoice_ocr_task
+    SET queried_at=CURRENT_TIMESTAMP(3),
+        next_poll_at=DATE_ADD(CURRENT_TIMESTAMP(3), INTERVAL #{delaySeconds} SECOND),
+        poll_count=poll_count+1,
+        last_error=NULL
+    WHERE ocr_task_id=#{ocrTaskId}
+      AND organization_id=#{organizationId}
+      AND status='SUBMITTED'
+      AND (next_poll_at IS NULL OR next_poll_at &lt;= CURRENT_TIMESTAMP(3))
+  </update>
 
-  <update id="markQueried">
-    UPDATE feikong_invoice_ocr_task SET queried_at=CURRENT_TIMESTAMP(3) WHERE ocr_task_id=#{ocrTaskId}
+  <update id="markQueryError">
+    UPDATE feikong_invoice_ocr_task
+    SET queried_at=CURRENT_TIMESTAMP(3),
+        next_poll_at=DATE_ADD(CURRENT_TIMESTAMP(3), INTERVAL #{delaySeconds} SECOND),
+        last_error=#{message}
+    WHERE ocr_task_id=#{ocrTaskId} AND status='SUBMITTED'
   </update>
 
   <update id="complete">
     UPDATE feikong_invoice_ocr_task
     SET status=#{status}, result_json=#{resultJson}, message=#{message},
-        queried_at=CURRENT_TIMESTAMP(3), completed_at=CURRENT_TIMESTAMP(3)
+        queried_at=CURRENT_TIMESTAMP(3), next_poll_at=NULL, last_error=NULL,
+        completed_at=CURRENT_TIMESTAMP(3)
     WHERE ocr_task_id=#{ocrTaskId}
   </update>
 
   <select id="byAttachments" resultType="map">
-    SELECT <include refid="taskColumns"/>
+    SELECT <include refid="taskColumns"/>,
+           CASE
+             WHEN status='SUBMITTED' AND next_poll_at IS NOT NULL
+               THEN GREATEST(0, TIMESTAMPDIFF(MICROSECOND, CURRENT_TIMESTAMP(3), next_poll_at) DIV 1000)
+             ELSE 0
+           END AS retryAfterMs
     FROM feikong_invoice_ocr_task
     WHERE organization_id=#{organizationId}
       AND attachment_id IN

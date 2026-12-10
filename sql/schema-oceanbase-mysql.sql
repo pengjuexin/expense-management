@@ -667,7 +667,7 @@ CREATE TABLE IF NOT EXISTS feikong_invoice_detail (
   KEY idx_invoice_detail_document (document_type, document_id)
 ) COMMENT='单据发票明细及查验结果';
 
--- 发票 OCR 识别任务表：上传发票时写入 SUBMITTED，后台定时查询结果后回填。
+-- 发票 OCR 识别任务表：上传发票时写入 SUBMITTED，前端轮询触发外部查询后回填。
 CREATE TABLE IF NOT EXISTS feikong_invoice_ocr_task (
   ocr_task_id VARCHAR(64) NOT NULL PRIMARY KEY COMMENT 'OCR 任务唯一标识',
   organization_id VARCHAR(64) NOT NULL DEFAULT '1' COMMENT '组织/租户隔离标识',
@@ -677,6 +677,9 @@ CREATE TABLE IF NOT EXISTS feikong_invoice_ocr_task (
   message VARCHAR(500) NULL COMMENT '识别结果说明',
   submitted_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '识别请求提交时间',
   queried_at DATETIME(3) NULL COMMENT '最近一次查询结果时间',
+  next_poll_at DATETIME(3) NULL COMMENT '下次允许查询时间，用于前端轮询节流',
+  poll_count INT NOT NULL DEFAULT 0 COMMENT '外部接口已查询次数',
+  last_error VARCHAR(500) NULL COMMENT '最近一次查询失败原因',
   completed_at DATETIME(3) NULL COMMENT '识别完成时间',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '记录创建时间',
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '记录最后更新时间',

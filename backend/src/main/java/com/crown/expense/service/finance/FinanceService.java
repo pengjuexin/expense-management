@@ -23,14 +23,17 @@ public interface FinanceService {
     /** 执行业务处理；关键参数：id、allowWithoutWireFee、actor。 */
     JsonNode push(String id, boolean allowWithoutWireFee, Actor actor);
 
-    /** 执行业务处理；关键参数：body、actor。 */
-    JsonNode verifyInvoices(JsonNode body, Actor actor);
+    /** 单张发票查验；批量场景由调用方并发发起多次单张查验。 */
+    JsonNode verifyInvoice(JsonNode body, Actor actor);
 
     /** 执行业务处理；关键参数：body、actor。 */
     JsonNode recognizeInvoice(JsonNode body, Actor actor);
 
     /** 查询发票 OCR 识别结果；关键参数：body、actor。 */
     JsonNode queryInvoiceOcr(JsonNode body, Actor actor);
+
+    /** 前端轮询触发 OCR 查询；到达查询时间的任务才调用外部服务。 */
+    JsonNode refreshInvoiceOcr(JsonNode body, Actor actor);
 
     /** 执行业务处理；关键参数：type、documentId、actor。 */
     void claimInvoices(String type, String documentId, Actor actor);

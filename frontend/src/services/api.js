@@ -79,7 +79,10 @@ export const api = {
   getInvoiceOcrTasks: (attachmentIds) => request('/finance/invoices/ocr-tasks', {
     method: 'POST', body: JSON.stringify({ attachmentIds }),
   }),
-  verifyInvoices: (data) => request('/finance/invoices/verify', {
+  refreshInvoiceOcrTasks: (attachmentIds) => request('/finance/invoices/ocr-tasks/refresh', {
+    method: 'POST', body: JSON.stringify({ attachmentIds }),
+  }),
+  verifyInvoice: (data) => request('/finance/invoices/verify-one', {
     method: 'POST', body: JSON.stringify(data),
   }),
   saveConfigCatalog: (catalog) => request('/config/catalog/tree', { method: 'PUT', body: JSON.stringify(catalog) }),

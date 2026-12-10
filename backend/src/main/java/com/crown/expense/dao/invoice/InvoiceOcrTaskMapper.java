@@ -16,11 +16,15 @@ public interface InvoiceOcrTaskMapper {
                         @Param("organizationId") String organizationId,
                         @Param("attachmentId") String attachmentId);
 
-    /** 读取已提交且尚未返回识别结果的任务。 */
-    List<Map<String, Object>> pendingTasks(@Param("limit") int limit);
+    /** 争取一次外部查询机会；未到 next_poll_at 或已被其他请求抢走时返回 0。 */
+    int claimForQuery(@Param("ocrTaskId") String ocrTaskId,
+                      @Param("organizationId") String organizationId,
+                      @Param("delaySeconds") int delaySeconds);
 
-    /** 记录一次查询时间；查询后仍未返回结果时使用。 */
-    int markQueried(@Param("ocrTaskId") String ocrTaskId);
+    /** 记录查询失败并延长下次轮询时间。 */
+    int markQueryError(@Param("ocrTaskId") String ocrTaskId,
+                       @Param("message") String message,
+                       @Param("delaySeconds") int delaySeconds);
 
     /** 保存识别结果并结束任务。 */
     int complete(@Param("ocrTaskId") String ocrTaskId,
