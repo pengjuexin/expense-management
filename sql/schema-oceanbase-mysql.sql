@@ -715,35 +715,6 @@ CREATE TABLE IF NOT EXISTS feikong_outbox_event (
   KEY idx_outbox_delivery (delivery_status, next_retry_at)
 ) COMMENT='待异步投递的集成事件及重试状态';
 
--- 兼容已存在的三列版 feikong_ledger_subject；新库已有这两列时会跳过。
-SET @ledger_aux_column_missing = NOT EXISTS (
-  SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
-  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'feikong_ledger_subject'
-    AND COLUMN_NAME = 'available_auxiliary_accounting'
-);
-SET @ledger_aux_column_ddl = IF(
-  @ledger_aux_column_missing,
-  CONCAT('ALTER TABLE feikong_ledger_subject ADD COLUMN available_auxiliary_accounting VARCHAR(255) NOT NULL DEFAULT ', QUOTE(''), ' COMMENT ''可用辅助核算'' AFTER subject_name'),
-  'SELECT 1'
-);
-PREPARE ledger_aux_column_stmt FROM @ledger_aux_column_ddl;
-EXECUTE ledger_aux_column_stmt;
-DEALLOCATE PREPARE ledger_aux_column_stmt;
-
-SET @ledger_attribute_column_missing = NOT EXISTS (
-  SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
-  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'feikong_ledger_subject'
-    AND COLUMN_NAME = 'subject_attribute_name'
-);
-SET @ledger_attribute_column_ddl = IF(
-  @ledger_attribute_column_missing,
-  CONCAT('ALTER TABLE feikong_ledger_subject ADD COLUMN subject_attribute_name VARCHAR(255) NOT NULL DEFAULT ', QUOTE(''), ' COMMENT ''标准科目属性名称'' AFTER balance_direction'),
-  'SELECT 1'
-);
-PREPARE ledger_attribute_column_stmt FROM @ledger_attribute_column_ddl;
-EXECUTE ledger_attribute_column_stmt;
-DEALLOCATE PREPARE ledger_attribute_column_stmt;
-
 -- 基础资料与组织表。原分散脚本中的 DROP TABLE 已移除，避免建表时误删数据。
 -- 基础资料建表脚本：账套与部门、员工、角色与角色成员、项目管理、供应商
 

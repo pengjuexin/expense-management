@@ -42,12 +42,23 @@ public interface ApprovalMapper {
     int countPendingAtStep(@Param("instanceId") String instanceId, @Param("stepIndex") int stepIndex);
     int insertLog(@Param("organizationId") String organizationId, @Param("instanceId") String instanceId, @Param("type") String type, @Param("documentId") String documentId, @Param("taskId") String taskId, @Param("stepIndex") int stepIndex, @Param("nodeName") String nodeName, @Param("actorId") String actorId, @Param("actorName") String actorName, @Param("actionCode") String actionCode, @Param("actionLabel") String actionLabel, @Param("opinion") String opinion);
     List<Map<String, Object>> todoRows(@Param("userId") String userId, @Param("organizationId") String organizationId);
-    long countTodoRows(@Param("userId") String userId, @Param("organizationId") String organizationId);
-    List<Map<String, Object>> pageTodoRows(@Param("userId") String userId, @Param("organizationId") String organizationId, @Param("limit") int limit, @Param("offset") long offset);
+    long countTodoRows(@Param("userId") String userId, @Param("organizationId") String organizationId, @Param("documentNo") String documentNo,
+                       @Param("businessType") String businessType, @Param("summary") String summary, @Param("applicant") String applicant, @Param("status") String status);
+    List<Map<String, Object>> pageTodoRows(@Param("userId") String userId, @Param("organizationId") String organizationId, @Param("documentNo") String documentNo,
+                       @Param("businessType") String businessType, @Param("summary") String summary, @Param("applicant") String applicant, @Param("status") String status,
+                       @Param("limit") int limit, @Param("offset") long offset);
     List<Map<String, Object>> doneRows(@Param("userId") String userId, @Param("organizationId") String organizationId);
-    long countDoneRows(@Param("userId") String userId, @Param("organizationId") String organizationId);
-    List<Map<String, Object>> pageDoneRows(@Param("userId") String userId, @Param("organizationId") String organizationId, @Param("limit") int limit, @Param("offset") long offset);
+    long countDoneRows(@Param("userId") String userId, @Param("organizationId") String organizationId, @Param("documentNo") String documentNo,
+                       @Param("businessType") String businessType, @Param("summary") String summary, @Param("applicant") String applicant, @Param("status") String status);
+    List<Map<String, Object>> pageDoneRows(@Param("userId") String userId, @Param("organizationId") String organizationId, @Param("documentNo") String documentNo,
+                       @Param("businessType") String businessType, @Param("summary") String summary, @Param("applicant") String applicant, @Param("status") String status,
+                       @Param("limit") int limit, @Param("offset") long offset);
     Map<String, Object> findTask(@Param("taskId") String taskId, @Param("type") String type, @Param("documentId") String documentId, @Param("organizationId") String organizationId);
     List<Map<String, Object>> historyRows(@Param("organizationId") String organizationId, @Param("type") String type, @Param("documentId") String documentId);
     List<Map<String, Object>> approvalHistoryRows(@Param("userId") String userId, @Param("organizationId") String organizationId);
+    long countHistoryRows(@Param("userId") String userId, @Param("organizationId") String organizationId, @Param("documentNo") String documentNo,
+                       @Param("businessType") String businessType, @Param("summary") String summary, @Param("applicant") String applicant, @Param("status") String status);
+    List<Map<String, Object>> pageHistoryRows(@Param("userId") String userId, @Param("organizationId") String organizationId, @Param("documentNo") String documentNo,
+                       @Param("businessType") String businessType, @Param("summary") String summary, @Param("applicant") String applicant, @Param("status") String status,
+                       @Param("limit") int limit, @Param("offset") long offset);
 }

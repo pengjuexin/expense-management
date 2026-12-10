@@ -7,7 +7,6 @@ import Documents from './pages/Documents';
 import Approvals from './pages/Approvals';
 import ProjectLedger from './pages/ProjectLedger';
 import Leases from './pages/Leases';
-import Operations, { modules } from './pages/Operations';
 import Vouchers from './pages/Vouchers';
 import Rules from './pages/Rules';
 import Staff from './pages/Staff';
@@ -36,8 +35,6 @@ export default function RouterConfig({ history }) {
         <Route exact path="/settings/suppliers" component={Suppliers} />
         <Route exact path="/settings/projects" component={ProjectManagement} />
         <Route exact path="/finance/vouchers" component={Vouchers} />
-        {Object.entries(modules).filter(([path]) => path !== '/leases' && path !== '/finance/vouchers').map(([path,config]) =>
-          <Route key={path} exact path={path} render={() => <Operations key={path} config={config} title={titles[path]} />} />)}
         <Route render={() => <Result status="404" title="页面不存在" extra={<Link to="/">返回首页</Link>} />} />
       </Switch>
     </MainLayout>

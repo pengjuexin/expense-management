@@ -4,7 +4,9 @@
 package com.crown.expense.action.document;
 
 import com.crown.expense.service.document.workflow.DocumentWorkflowService;
+import com.crown.expense.service.document.DocumentQuery;
 import com.crown.expense.common.ApiEnvelope;
+import com.crown.expense.common.PageResult;
 import com.crown.expense.security.ActorProvider;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletRequest;
@@ -31,9 +33,7 @@ public class DocumentAction {
                                @RequestParam(required = false) Integer pageNum,
                                @RequestParam(required = false) Integer pageSize,
                                HttpServletRequest request) {
-        com.crown.expense.service.document.DocumentQuery query =
-                new com.crown.expense.service.document.DocumentQuery(type, documentNo, businessType, summary, status);
-        if (pageNum == null && pageSize == null) return ApiEnvelope.ok(documentService.list(query, actors.current(request)));
+        DocumentQuery query = new DocumentQuery(type, documentNo, businessType, summary, status);
         return ApiEnvelope.ok(documentService.page(pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize, query, actors.current(request)));
     }
 
@@ -42,7 +42,7 @@ public class DocumentAction {
     public ApiEnvelope<List<String>> businessTypes(@RequestParam(required = false) String type,
                                                    HttpServletRequest request) {
         return ApiEnvelope.ok(documentService.distinctBusinessTypes(
-                com.crown.expense.service.document.DocumentQuery.of(type), actors.current(request)));
+                DocumentQuery.of(type), actors.current(request)));
     }
 
     @GetMapping("/documents/preapproval-options")
@@ -89,7 +89,14 @@ public class DocumentAction {
 
     @GetMapping("/project-ledger")
     /** 执行业务处理；关键参数：request。 */
-    public ApiEnvelope<List<JsonNode>> projectLedger(HttpServletRequest request) { return ApiEnvelope.ok(documentService.projectLedger(actors.current(request))); }
+    public ApiEnvelope<PageResult<JsonNode>> projectLedger(@RequestParam(required = false) Integer pageNum,
+            @RequestParam(required = false) Integer pageSize, @RequestParam(required = false) String preapprovalNo,
+            @RequestParam(required = false) String projectName,
+            @RequestParam(required = false) String department, @RequestParam(required = false) String applicant,
+            @RequestParam(required = false) String status, HttpServletRequest request) {
+        return ApiEnvelope.ok(documentService.pageProjectLedger(pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize,
+                preapprovalNo, projectName, department, applicant, status, actors.current(request)));
+    }
 
     @GetMapping("/approvals/{type}/{id}/history")
     /** 执行业务处理；关键参数：type、id、request。 */

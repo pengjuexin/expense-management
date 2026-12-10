@@ -424,6 +424,46 @@ public class DocumentServiceImpl implements DocumentService {
                 }).toList();
     }
 
+    @Override
+    public PageResult<JsonNode> pageProjectLedger(int pageNum, int pageSize, String preapprovalNo, String projectName, String department,
+                                                   String applicant, String status, Actor actor) {
+        int safePage = Math.max(1, pageNum);
+        int safeSize = Math.min(100, Math.max(1, pageSize));
+        long total = mapper.countProjectLedger(actor.organizationId(), preapprovalNo, projectName, department, applicant, status);
+        long offset = (long) (safePage - 1) * safeSize;
+        List<JsonNode> rows = mapper.pageProjectLedger(actor.organizationId(), preapprovalNo, projectName, department, applicant, status, safeSize, offset)
+                .stream().map(record -> projectLedgerRow(record)).toList();
+        return new PageResult<>(safePage, safeSize, total, rows);
+    }
+
+    private JsonNode projectLedgerRow(Map<String, Object> record) {
+        JsonNode doc = row(record, "PREAPPROVAL");
+        JsonNode form = doc.path("formData");
+        ObjectNode item = jsons.object(doc);
+        BigDecimal reimbursed = decimalValue(value(record, "reimbursedAmount", "reimbursed_amount"));
+        BigDecimal budget = doc.path("totalAmount").decimalValue();
+        BigDecimal remaining = budget.subtract(reimbursed).max(BigDecimal.ZERO);
+        item.put("projectName", jsons.text(form, "projectName", jsons.text(form, "summary", doc.path("summary").asText())));
+        item.put("projectType", jsons.text(form, "projectType", doc.path("documentTypeName").asText()));
+        item.put("preapprovalNo", doc.path("documentNo").asText());
+        item.put("preapprovalTitle", doc.path("documentTypeName").asText());
+        item.put("applicationAmount", budget); item.put("projectAmount", budget); item.put("reimbursedAmount", reimbursed);
+        item.put("availableAmount", remaining);
+        item.put("status", projectStatus(doc.path("status").asText(), remaining));
+        item.put("estimatedTaxInclusiveAmount", configuredAmount(doc, form, "预估含税金额", "estimate", budget));
+        item.put("agreedTaxRate", configuredText(doc, form, "约定税率", "taxRate"));
+        item.put("agreedInvoiceType", configuredText(doc, form, "约定发票类型", "invoiceType"));
+        return item;
+    }
+
+    private BigDecimal decimalValue(Object value) {
+        if (value instanceof BigDecimal decimal) return decimal;
+        if (value instanceof Number number) return new BigDecimal(number.toString());
+        if (value == null) return BigDecimal.ZERO;
+        try { return new BigDecimal(value.toString()); }
+        catch (NumberFormatException ignored) { return BigDecimal.ZERO; }
+    }
+
     /** 查询数据；关键参数：type、id。 */
     @Override
     public JsonNode findRaw(String type, String id) {

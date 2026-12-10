@@ -18,6 +18,11 @@
     SELECT COUNT(*) FROM feikong_resource_managed_project WHERE organization_id = #{organizationId}
     <include refid="filters"/>
   </select>
+  <select id="countByCode" resultType="long">
+    SELECT COUNT(*) FROM feikong_resource_managed_project
+    WHERE organization_id = #{organizationId} AND LOWER(TRIM(project_code)) = LOWER(TRIM(#{code}))
+      AND managed_project_id &lt;&gt; #{excludeId}
+  </select>
   <select id="page" resultType="com.crown.expense.pojo.resource.ManagedProject">
     SELECT <include refid="projectColumns"/> FROM feikong_resource_managed_project
     WHERE organization_id = #{organizationId}

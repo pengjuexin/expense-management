@@ -1,6 +1,6 @@
 /** 角色与权限配置页面。 */
 import React, { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Checkbox, Dropdown, Empty, Form, Input, Menu, Modal, Radio, Space, Switch, Table, Tag, Tree, Typography, message } from 'antd';
+import { Button, Card, Checkbox, Dropdown, Empty, Form, Input, Menu, Modal, Pagination, Radio, Space, Switch, Table, Tag, Tree, Typography, message } from 'antd';
 import { MoreOutlined, PlusOutlined, TeamOutlined } from '@ant-design/icons';
 import { api, reportRequestError } from '../services/api';
 
@@ -56,6 +56,9 @@ export default function Roles() {
   const [members, setMembers] = useState([]);
   const [selected, setSelected] = useState([]);
   const [query, setQuery] = useState('');
+  const [roleKeyword, setRoleKeyword] = useState('');
+  const [rolePage, setRolePage] = useState({ pageNum: 1, pageSize: 10, total: 0 });
+  const [memberPage, setMemberPage] = useState({ pageNum: 1, pageSize: 8, total: 0 });
   const [dialog, setDialog] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -64,29 +67,44 @@ export default function Roles() {
   const treeData = useMemo(() => toTree(departments), [departments]);
   const active = roles.find((role) => role.id === activeId);
 
-  /** 读取或请求数据；关键参数：preferredId。 */
-  const load = async (preferredId) => {
+  const loadMembers = async (roleId, pageNum = 1, pageSize = memberPage.pageSize, keyword = '') => {
+    if (!roleId) { setMembers([]); setMemberPage((current) => ({ ...current, pageNum: 1, total: 0 })); return; }
+    try {
+      const result = await api.pageRoleMembers(roleId, { pageNum, pageSize, keyword });
+      setMembers(result?.records || []);
+      setMemberPage({ pageNum: result?.pageNum || pageNum, pageSize: result?.pageSize || pageSize, total: result?.total || 0 });
+    } catch (failure) { setMembers([]); reportRequestError(failure, '角色成员加载失败'); }
+  };
+
+  /** 读取或请求数据；关键参数：preferredId、pageNum。 */
+  const load = async (preferredId, pageNum = rolePage.pageNum, keyword = roleKeyword) => {
     setLoading(true);
     try {
-      const [roleRows, staffRows, deptRows] = await Promise.all([api.listRoles(), api.listStaff(), api.listDepartments()]);
-      const hydratedRoles = await Promise.all((roleRows || []).map(async (role) => {
-        if (Array.isArray(role.members)) return role;
-        try { return { ...role, members: await api.listRoleMembers(role.id) || [] }; }
-        catch (_) { return { ...role, members: [] }; }
-      }));
-      setRoles(hydratedRoles); setStaff(staffRows || []); setDepartments(deptRows || []);
-      const nextId = preferredId || hydratedRoles.find((role) => role.id === activeId)?.id || hydratedRoles[0]?.id || '';
+      const result = await api.listRoles({ pageNum, pageSize: rolePage.pageSize, keyword });
+      const roleRows = result?.records || [];
+      setRoles(roleRows);
+      setRolePage({ pageNum: result?.pageNum || pageNum, pageSize: result?.pageSize || rolePage.pageSize, total: result?.total || 0 });
+      const nextId = roleRows.find((role) => role.id === preferredId)?.id
+        || roleRows.find((role) => role.id === activeId)?.id || roleRows[0]?.id || '';
       setActiveId(nextId);
-      const nextRole = hydratedRoles.find((role) => role.id === nextId);
-      setMembers(nextRole?.members || []); setSelected([]);
+      setSelected([]);
+      setQuery('');
+      await loadMembers(nextId, 1, memberPage.pageSize, '');
     } catch (failure) { reportRequestError(failure, '角色和人员数据加载失败'); }
     finally { setLoading(false); }
   };
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    Promise.all([api.listStaffOptions(), api.listDepartments()]).then(([staffRows, deptRows]) => {
+      setStaff(staffRows || []); setDepartments(deptRows || []);
+    }).catch((failure) => reportRequestError(failure, '人员和组织数据加载失败'));
+    load();
+  }, []);
 
   /** 实现此模块的界面或数据处理逻辑；关键参数：role。 */
   const selectRole = (role) => {
-    setActiveId(role.id); setMembers(role.members || []); setSelected([]); setQuery('');
+    setActiveId(role.id); setMembers([]); setSelected([]); setQuery('');
+    setMemberPage((current) => ({ ...current, pageNum: 1 }));
+    loadMembers(role.id, 1, memberPage.pageSize, '');
   };
   /** 实现此模块的界面或数据处理逻辑；关键参数：mode、role。 */
   const openRole = (mode, role) => {
@@ -98,7 +116,7 @@ export default function Roles() {
   const commitRole = async () => {
     if (dialog.mode === 'delete') {
       setBusy(true);
-      try { await api.deleteRole(dialog.role.id); message.success('角色已删除'); setDialog(null); await load(); }
+      try { await api.deleteRole(dialog.role.id); message.success('角色已删除'); setDialog(null); await load(undefined, rolePage.pageNum); }
       catch (failure) { reportRequestError(failure); } finally { setBusy(false); }
       return;
     }
@@ -106,12 +124,12 @@ export default function Roles() {
     setBusy(true);
     try {
       const result = dialog.role ? await api.updateRole(dialog.role.id, values) : await api.createRole(values);
-      message.success(dialog.role ? '角色信息已更新' : '角色已创建'); setDialog(null); await load(result.id);
+      message.success(dialog.role ? '角色信息已更新' : '角色已创建'); setDialog(null); await load(result.id, dialog.role ? rolePage.pageNum : 1);
     } catch (failure) { reportRequestError(failure); } finally { setBusy(false); }
   };
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
-  const openAssign = () => {
-    const current = new Set(members.map((member) => member.staffId));
+  const openAssign = async () => {
+    const current = new Set(await api.listRoleMemberIds(activeId));
     const available = staff.filter((person) => person.status !== '离职' && String(person.status) !== '0' && !current.has(person.id));
     assignForm.resetFields();
     assignForm.setFieldsValue({ scope: { type: 'department', departments: [] } });
@@ -122,7 +140,7 @@ export default function Roles() {
     let values; try { values = await assignForm.validateFields(); } catch { return; }
     if (!values.userIds?.length) { message.warning('请选择至少一位人员'); return; }
     setBusy(true);
-    try { await api.assignRoleMembers(activeId, { userIds: values.userIds, scope: values.scope }); message.success('已分配 ' + values.userIds.length + ' 位成员'); setDialog(null); await load(activeId); }
+    try { await api.assignRoleMembers(activeId, { userIds: values.userIds, scope: values.scope }); message.success('已分配 ' + values.userIds.length + ' 位成员'); setDialog(null); await loadMembers(activeId, memberPage.pageNum, memberPage.pageSize, query); }
     catch (failure) { reportRequestError(failure); } finally { setBusy(false); }
   };
   /** 实现此模块的界面或数据处理逻辑；关键参数：member。 */
@@ -134,7 +152,7 @@ export default function Roles() {
   const saveScope = async () => {
     let values; try { values = await assignForm.validateFields(); } catch { return; }
     setBusy(true);
-    try { await api.updateRoleMember(activeId, dialog.member.memberId || dialog.member.id, { scope: values.scope }); message.success('数据范围已更新'); setDialog(null); await load(activeId); }
+    try { await api.updateRoleMember(activeId, dialog.member.memberId || dialog.member.id, { scope: values.scope }); message.success('数据范围已更新'); setDialog(null); await loadMembers(activeId, memberPage.pageNum, memberPage.pageSize, query); }
     catch (failure) { reportRequestError(failure); } finally { setBusy(false); }
   };
   /** 实现此模块的界面或数据处理逻辑；关键参数：ids。 */
@@ -142,14 +160,13 @@ export default function Roles() {
     if (!ids.length) { message.info('请先选择要删除的用户'); return; }
     Modal.confirm({ title: '删除已分配用户', content: '确认从“' + active?.name + '”中移除选中的 ' + ids.length + ' 位用户吗？', okText: '确认删除', okButtonProps: { danger: true }, cancelText: '取消', onOk: async () => {
       setBusy(true);
-      try { await api.removeRoleMembers(activeId, ids); message.success('已移除 ' + ids.length + ' 位成员'); await load(activeId); }
+      try { await api.removeRoleMembers(activeId, ids); message.success('已移除 ' + ids.length + ' 位成员'); await loadMembers(activeId, memberPage.pageNum, memberPage.pageSize, query); }
       catch (failure) { reportRequestError(failure); }
       finally { setBusy(false); }
     } });
   };
 
-  const visibleMembers = members.filter((member) => [member.name, member.department, member.position, member.mobile, member.certificateNo]
-    .some((value) => String(value || '').toLowerCase().includes(query.trim().toLowerCase())));
+  const visibleMembers = members;
   /** 实现此模块的界面或数据处理逻辑；关键参数：member。 */
   const scopeName = (member) => ({ department: '本部门 + 本门店', children: '所在组织及下级组织', selected: '指定组织', organization: '全部组织' }[member.scope?.type] || '本部门 + 本门店');
   const columns = [
@@ -170,6 +187,9 @@ export default function Roles() {
       <div className="role-management-layout">
         <aside className="role-sidebar">
           <Button className="role-add-button" icon={<PlusOutlined />} onClick={() => openRole('create')}>添加角色</Button>
+          <Input.Search className="role-list-search" placeholder="搜索角色" allowClear onSearch={(value) => {
+            setRoleKeyword(value); setRolePage((current) => ({ ...current, pageNum: 1 })); load(undefined, 1, value);
+          }} />
           <div className="role-list">
             {roles.map((role) => <div key={role.id} className={'role-list-item' + (role.id === activeId ? ' active' : '')} onClick={() => selectRole(role)}>
               <div className="role-list-item-text"><b>{role.name}</b>{role.id === activeId && <Tag color={role.enabled === false ? 'default' : 'green'}>{role.enabled === false ? '停用' : '生效'}</Tag>}</div>
@@ -179,22 +199,26 @@ export default function Roles() {
             </div>)}
             {!roles.length && !loading && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="还没有角色" />}
           </div>
+          <Pagination size="small" current={rolePage.pageNum} pageSize={rolePage.pageSize} total={rolePage.total} showSizeChanger={false}
+            onChange={(pageNum) => { setRolePage((current) => ({ ...current, pageNum })); load(undefined, pageNum); }} />
         </aside>
         <section className="role-content">
           {active ? <>
             <div className="role-profile">
               <div><div className="role-profile-title">{active.name} <Tag color={active.enabled === false ? 'default' : 'green'}>{active.enabled === false ? '停用' : '生效'}</Tag></div>
                 <p>角色简介：{active.description || '为分配到此角色的用户配置审批权限和组织范围。'}</p></div>
-              <Typography.Text type="secondary">{active.members?.length || members.length} 位成员</Typography.Text>
+              <Typography.Text type="secondary">{memberPage.total} 位成员</Typography.Text>
             </div>
             <div className="role-search-row">
-              <Input.Search value={query} placeholder="请输入姓名、手机号或证件号码" allowClear onChange={(event) => setQuery(event.target.value)} />
+              <Input.Search value={query} placeholder="请输入姓名、手机号或证件号码" allowClear onChange={(event) => setQuery(event.target.value)}
+                onSearch={(value) => { setQuery(value); loadMembers(activeId, 1, memberPage.pageSize, value); }} />
               <span className="role-toolbar-spacer" />
               <Button disabled={!selected.length || busy} onClick={() => removeMembers(selected)}>批量删除</Button>
               <Button type="primary" disabled={!active || busy} onClick={openAssign}>分配用户</Button>
             </div>
             <Table className="role-member-table" loading={loading || busy} size="middle" rowKey={(row) => row.memberId || row.id} columns={columns} dataSource={visibleMembers}
-              rowSelection={{ selectedRowKeys: selected, onChange: setSelected }} pagination={{ pageSize: 8, showTotal: (total) => '共 ' + total + ' 条记录' }} locale={{ emptyText: '该角色暂未分配用户' }} />
+              rowSelection={{ selectedRowKeys: selected, onChange: setSelected }} pagination={{ current: memberPage.pageNum, pageSize: memberPage.pageSize,
+                total: memberPage.total, showTotal: (total) => '共 ' + total + ' 条记录', onChange: (pageNum, pageSize) => loadMembers(activeId, pageNum, pageSize, query) }} locale={{ emptyText: '该角色暂未分配用户' }} />
           </> : <Empty description="请选择角色" />}
         </section>
       </div>

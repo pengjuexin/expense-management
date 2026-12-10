@@ -50,16 +50,36 @@
   </select>
 
   <select id="count" resultType="long">
-    SELECT COUNT(*) FROM feikong_resource_lease WHERE organization_id = #{organizationId}
+    SELECT COUNT(*) FROM feikong_resource_lease
+    WHERE organization_id = #{organizationId}
+    <include refid="leaseFilters"/>
   </select>
 
   <select id="page" resultType="map">
     SELECT <include refid="leaseColumns"/>
     FROM feikong_resource_lease
     WHERE organization_id = #{organizationId}
-    ORDER BY sort_order, lease_id
+    <include refid="leaseFilters"/>
+    <choose>
+      <when test="range != null and range != ''">ORDER BY end_date, lease_id</when>
+      <otherwise>ORDER BY sort_order, lease_id</otherwise>
+    </choose>
     LIMIT #{limit} OFFSET #{offset}
   </select>
+
+  <sql id="leaseFilters">
+    <if test="store != null and store != ''">AND store_name LIKE CONCAT('%',#{store},'%')</if>
+    <if test="lessor != null and lessor != ''">AND lessor LIKE CONCAT('%',#{lessor},'%')</if>
+    <if test="invoice != null and invoice != ''">AND invoice_method LIKE CONCAT('%',#{invoice},'%')</if>
+    <if test="contractNo != null and contractNo != ''">AND contract_no LIKE CONCAT('%',#{contractNo},'%')</if>
+    <if test="status == '已结清'">AND contract_status='已结清'</if>
+    <if test="status == '已到期'">AND COALESCE(contract_status,'')&lt;&gt;'已结清' AND end_date &lt; CURRENT_DATE()</if>
+    <if test="status == '执行中'">AND COALESCE(contract_status,'')&lt;&gt;'已结清' AND end_date &gt; DATE_ADD(CURRENT_DATE(), INTERVAL 30 DAY)</if>
+    <if test="range != null and range != ''">
+      AND COALESCE(contract_status,'')&lt;&gt;'已结清'
+      AND end_date BETWEEN CURRENT_DATE() AND DATE_ADD(CURRENT_DATE(), INTERVAL #{range} DAY)
+    </if>
+  </sql>
 
   <select id="selectOne" resultType="map">
     SELECT <include refid="leaseColumns"/>

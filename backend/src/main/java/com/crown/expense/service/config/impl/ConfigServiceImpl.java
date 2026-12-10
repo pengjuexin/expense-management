@@ -15,84 +15,38 @@ import com.crown.expense.service.config.ConfigService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import jakarta.annotation.PostConstruct;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 @Service
 public class ConfigServiceImpl implements ConfigService {
-    private static final Logger log = LoggerFactory.getLogger(ConfigServiceImpl.class);
-
+    private static final Map<String, Integer> CATALOG_ROOT_ORDER = Map.of(
+            "REIMBURSEMENT", 0,
+            "PREAPPROVAL", 1,
+            "ADVANCE", 2,
+            "LOAN", 3
+    );
     private final ConfigMapper mapper;
     private final Jsons jsons;
     private final ConfigVersionWriter versionWriter;
-    private final TransactionTemplate transactionTemplate;
     private final BusinessFieldService businessFields;
 
     public ConfigServiceImpl(ConfigMapper mapper, Jsons jsons, ConfigVersionWriter versionWriter,
-                             TransactionTemplate transactionTemplate, BusinessFieldService businessFields) {
+                             BusinessFieldService businessFields) {
         this.mapper = mapper;
         this.jsons = jsons;
         this.versionWriter = versionWriter;
-        this.transactionTemplate = transactionTemplate;
         this.businessFields = businessFields;
-    }
-
-    /**
-     * 启动时补齐目录节点的表单/流程版本指针。
-     * 默认配置由 insert-all-data.sql 直接写入关系表。
-     */
-    @PostConstruct
-    public void initializeCatalogPointers() {
-        try {
-            transactionTemplate.executeWithoutResult(status -> assignNodePointers());
-        } catch (Exception exception) {
-            log.warn("目录版本指针初始化未执行（可能尚未执行默认配置种子）：{}", exception.getMessage());
-        }
-    }
-
-    private void assignNodePointers() {
-        List<Map<String, Object>> nodes = mapper.selectCatalogNodes();
-        Map<String, Map<String, Object>> byId = new HashMap<>();
-        for (Map<String, Object> node : nodes) byId.put(string(node, "node_id"), node);
-
-        for (Map<String, Object> node : nodes) {
-            String nodeId = string(node, "node_id");
-            boolean ownForm = bool(node.get("own_form"));
-            boolean ownFlow = bool(node.get("own_flow"));
-            String kind = string(node, "node_kind");
-            String family = familyOfNode(node, byId);
-
-            if (ownForm && longValue(node.get("form_config_id")) == null) {
-                Map<String, Object> version = null;
-                if ("FORM".equals(kind)) version = mapper.selectSystemVersion("form", nodeId);
-                if (version == null) version = mapper.selectSystemVersion("folder-form", nodeId);
-                if (version == null && family != null) version = mapper.selectSystemVersion("folder-form", family);
-                if (version == null) version = mapper.selectSystemVersion("folder-form", "default");
-                Long versionId = longValue(version == null ? null : version.get("versionId"));
-                if (versionId != null) mapper.updateNodeFormConfigId(nodeId, versionId);
-            }
-            if (ownFlow && longValue(node.get("flow_config_id")) == null) {
-                Map<String, Object> version = mapper.selectSystemVersion("flow", nodeId);
-                if (version == null && family != null) version = mapper.selectSystemVersion("flow", family);
-                Long versionId = longValue(version == null ? null : version.get("versionId"));
-                if (versionId != null) mapper.updateNodeFlowConfigId(nodeId, versionId);
-            }
-        }
     }
 
     /** 查询目录树；目录为空说明初始化种子尚未执行。 */
@@ -361,13 +315,17 @@ public class ConfigServiceImpl implements ConfigService {
             byId.put(id, node);
         }
 
-        ArrayNode roots = jsons.mapper().createArrayNode();
+        List<ObjectNode> rootNodes = new ArrayList<>();
         for (Map<String, Object> row : nodes) {
             ObjectNode node = byId.get(value(row, "node_id"));
             String parent = value(row, "parent_node_id");
-            if (parent == null || !byId.containsKey(parent)) roots.add(node);
+            if (parent == null || !byId.containsKey(parent)) rootNodes.add(node);
             else byId.get(parent).withArray("children").add(node);
         }
+        rootNodes.sort(Comparator.comparingInt(node -> CATALOG_ROOT_ORDER
+                .getOrDefault(node.path("id").asText(), Integer.MAX_VALUE)));
+        ArrayNode roots = jsons.mapper().createArrayNode();
+        roots.addAll(rootNodes);
         return roots;
     }
 
@@ -803,21 +761,6 @@ public class ConfigServiceImpl implements ConfigService {
             return match.ancestors().get(0).path("id").asText();
         }
         return id;
-    }
-
-    private String familyOfNode(Map<String, Object> node, Map<String, Map<String, Object>> byId) {
-        String family = string(node, "document_family");
-        if (family != null && !family.isBlank()) return family;
-        String parent = string(node, "parent_node_id");
-        Set<String> seen = new HashSet<>();
-        while (parent != null && seen.add(parent)) {
-            Map<String, Object> parentNode = byId.get(parent);
-            if (parentNode == null) break;
-            String parentFamily = string(parentNode, "document_family");
-            if (parentFamily != null && !parentFamily.isBlank()) return parentFamily;
-            parent = string(parentNode, "parent_node_id");
-        }
-        return string(node, "node_id");
     }
 
     private ApiException defaultsNotInitialized(String kind, String key) {

@@ -39,15 +39,19 @@ export async function request(path, options = {}) {
 export const api = {
   listDocuments: (params = {}) => {
     const query = new URLSearchParams();
-    Object.keys(params).forEach((key) => params[key] && query.set(key, params[key]));
+    Object.keys(params).forEach((key) => params[key] !== undefined && params[key] !== null && params[key] !== '' && query.set(key, params[key]));
     return request('/documents?' + query.toString());
   },
   getDocumentBusinessTypes: (params = {}) => {
     const query = new URLSearchParams();
-    Object.keys(params).forEach((key) => params[key] && query.set(key, params[key]));
+    Object.keys(params).forEach((key) => params[key] !== undefined && params[key] !== null && params[key] !== '' && query.set(key, params[key]));
     return request('/documents/business-types?' + query.toString());
   },
-  listProjectLedger: () => request('/project-ledger'),
+  listProjectLedger: (params = {}) => {
+    const query = new URLSearchParams();
+    Object.keys(params).forEach((key) => params[key] !== undefined && params[key] !== null && params[key] !== '' && query.set(key, params[key]));
+    return request('/project-ledger?' + query.toString());
+  },
   listLeases: (params = {}) => request('/leases?' + new URLSearchParams(params).toString()),
   getLease: (id) => request('/leases/' + encodeURIComponent(id)),
   createLeaseRenewal: (id, payload) => request('/leases/' + encodeURIComponent(id) + '/renewals', {
@@ -95,17 +99,20 @@ export const api = {
   saveAccountMapping: (formId, mappingId, mapping) => request('/config/forms/' + encodeURIComponent(formId) + '/account-mappings/' + encodeURIComponent(mappingId), { method: 'PUT', body: JSON.stringify(mapping) }),
   deleteAccountMapping: (formId, mappingId) => request('/config/forms/' + encodeURIComponent(formId) + '/account-mappings/' + encodeURIComponent(mappingId), { method: 'DELETE' }),
   activateConfigCatalog: () => request('/admin/config/catalog/tree/publish', { method: 'POST', body: JSON.stringify({}) }),
-  listStaff: () => request('/settings/staff'),
+  listStaff: (params = {}) => request('/settings/staff?' + new URLSearchParams(params).toString()),
+  listStaffOptions: () => request('/settings/staff/options'),
   getCurrentStaff: () => request('/settings/staff/current'),
   syncStaff: () => request('/settings/staff/sync', { method: 'POST' }),
   saveStaff: (data, id) => request(id ? '/settings/staff/' + encodeURIComponent(id) : '/settings/staff', { method: id ? 'PUT' : 'POST', body: JSON.stringify(data) }),
   deleteStaff: (id) => request('/settings/staff/' + encodeURIComponent(id), { method: 'DELETE' }),
   importStaff: (rows) => request('/settings/staff', { method: 'POST', body: JSON.stringify({ rows }) }),
-  listRoles: () => request('/settings/roles'),
+  listRoles: (params = {}) => request('/settings/roles?' + new URLSearchParams(params).toString()),
+  listRoleOptions: () => request('/settings/roles/options'),
   createRole: (data) => request('/settings/roles', { method: 'POST', body: JSON.stringify(data) }),
   updateRole: (id, data) => request('/settings/roles/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify(data) }),
   deleteRole: (id) => request('/settings/roles/' + encodeURIComponent(id), { method: 'DELETE' }),
-  listRoleMembers: (id) => request('/settings/roles/' + encodeURIComponent(id) + '/members'),
+  pageRoleMembers: (id, params = {}) => request('/settings/roles/' + encodeURIComponent(id) + '/members?' + new URLSearchParams(params).toString()),
+  listRoleMemberIds: (id) => request('/settings/roles/' + encodeURIComponent(id) + '/members/ids'),
   assignRoleMembers: (id, data) => request('/settings/roles/' + encodeURIComponent(id) + '/members', { method: 'POST', body: JSON.stringify(data) }),
   updateRoleMember: (roleId, memberId, data) => request('/settings/roles/' + encodeURIComponent(roleId) + '/members/' + encodeURIComponent(memberId), { method: 'PUT', body: JSON.stringify(data) }),
   removeRoleMember: (roleId, memberId) => request('/settings/roles/' + encodeURIComponent(roleId) + '/members/' + encodeURIComponent(memberId), { method: 'DELETE' }),
@@ -143,10 +150,10 @@ export const api = {
     request('/documents/' + type + '/' + id + '/submit', { method: 'POST' }),
   requestPreapprovalChange: (type, id, payload) =>
     request('/documents/' + type + '/' + id + '/changes', { method: 'POST', body: JSON.stringify(payload) }),
-  listTodos: () => request('/approvals/todo'),
+  listTodos: (params = { pageNum: 1, pageSize: 10 }) => request('/approvals/todo?' + new URLSearchParams(params).toString()),
   listApprovalRecords: (tab, params = {}) => {
     const query = new URLSearchParams();
-    Object.entries(params).forEach(([key, value]) => value != null && query.set(key, value));
+    Object.entries(params).forEach(([key, value]) => value != null && value !== '' && query.set(key, value));
     return request('/approvals/' + ({ todo: 'todo', done: 'done', history: 'history' }[tab] || 'todo') + (query.size ? '?' + query.toString() : ''));
   },
   actApproval: (type, id, payload) =>

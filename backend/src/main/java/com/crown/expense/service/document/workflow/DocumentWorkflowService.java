@@ -11,6 +11,8 @@ public interface DocumentWorkflowService {
  PageResult<JsonNode> page(int pageNum, int pageSize, DocumentQuery query, Actor actor);
  JsonNode create(String type, JsonNode body, Actor actor); JsonNode get(String type,String id,Actor actor);
  JsonNode update(String type,String id,JsonNode body,Actor actor); void delete(String type,String id,Actor actor);
- List<JsonNode> projectLedger(Actor actor); List<JsonNode> approvalHistory(String type,String id,Actor actor);
+ List<JsonNode> projectLedger(Actor actor);
+ PageResult<JsonNode> pageProjectLedger(int pageNum, int pageSize, String preapprovalNo, String projectName, String department, String applicant, String status, Actor actor);
+ List<JsonNode> approvalHistory(String type,String id,Actor actor);
  JsonNode submit(String type,String id,Actor actor); JsonNode requestChange(String type,String id,JsonNode body,Actor actor);
 }

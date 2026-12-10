@@ -15,10 +15,14 @@ public interface LeaseMapper {
     List<Map<String, Object>> selectAll(@Param("organizationId") String organizationId);
 
     /** 统计组织下租赁记录数。 */
-    long count(@Param("organizationId") String organizationId);
+    long count(@Param("organizationId") String organizationId,
+               @Param("store") String store, @Param("lessor") String lessor, @Param("invoice") String invoice,
+               @Param("contractNo") String contractNo, @Param("status") String status, @Param("range") String range);
 
     /** 分页查询租赁记录。 */
     List<Map<String, Object>> page(@Param("organizationId") String organizationId,
+                                   @Param("store") String store, @Param("lessor") String lessor, @Param("invoice") String invoice,
+                                   @Param("contractNo") String contractNo, @Param("status") String status, @Param("range") String range,
                                    @Param("limit") int limit, @Param("offset") long offset);
 
     /** 查询单条租赁记录。 */

@@ -73,7 +73,8 @@ public interface ApprovalService {
 
     /** 查询数据；关键参数：tab、actor。 */
     List<JsonNode> list(String tab, Actor actor);
-    PageResult<JsonNode> page(String tab, int pageNum, int pageSize, Actor actor);
+    PageResult<JsonNode> page(String tab, int pageNum, int pageSize, String documentNo, String businessType,
+                              String summary, String applicant, String status, Actor actor);
 
     /** 执行业务处理；关键参数：actor。 */
     List<JsonNode> todos(Actor actor);

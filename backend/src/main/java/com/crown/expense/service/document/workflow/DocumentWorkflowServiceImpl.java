@@ -55,6 +55,10 @@ public class DocumentWorkflowServiceImpl implements DocumentWorkflowService {
     /** 执行业务处理；关键参数：actor。 */
     public java.util.List<JsonNode> projectLedger(Actor actor) { return documents.projectLedger(actor); }
 
+    public PageResult<JsonNode> pageProjectLedger(int pageNum, int pageSize, String preapprovalNo, String projectName, String department, String applicant, String status, Actor actor) {
+        return documents.pageProjectLedger(pageNum, pageSize, preapprovalNo, projectName, department, applicant, status, actor);
+    }
+
     /** 执行业务处理；关键参数：type、id、actor。 */
     public java.util.List<JsonNode> approvalHistory(String type, String id, Actor actor) { return approvals.history(type, id, actor); }
 

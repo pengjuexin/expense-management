@@ -54,8 +54,9 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
 
     /** 查询数据；关键参数：tab、actor。 */
     public List<JsonNode> list(String tab, Actor actor) { return queries.list(tab, actor); }
-    public com.crown.expense.common.PageResult<JsonNode> page(String tab, int pageNum, int pageSize, Actor actor) {
-        return queries.page(tab, pageNum, pageSize, actor);
+    public com.crown.expense.common.PageResult<JsonNode> page(String tab, int pageNum, int pageSize, String documentNo,
+            String businessType, String summary, String applicant, String status, Actor actor) {
+        return queries.page(tab, pageNum, pageSize, documentNo, businessType, summary, applicant, status, actor);
     }
     /** 执行业务处理；关键参数：type、id、actor。 */
     public List<JsonNode> history(String type, String id, Actor actor) { return queries.history(type, id, actor); }

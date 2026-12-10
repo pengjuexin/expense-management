@@ -4,6 +4,7 @@
 package com.crown.expense.service.resource.impl;
 
 import com.crown.expense.common.PageResult;
+import com.crown.expense.common.ApiException;
 import com.crown.expense.dao.resource.ManagedProjectMapper;
 import com.crown.expense.pojo.resource.ManagedProject;
 import com.crown.expense.security.Actor;
@@ -50,6 +51,9 @@ public class ManagedProjectServiceImpl implements ManagedProjectService {
         project.setName(emptyIfNull(project.getName()));
         project.setOrganization(emptyIfNull(project.getOrganization()));
         project.setManager(emptyIfNull(project.getManager()));
+        if (mapper.countByCode(actor.organizationId(), project.getCode(), project.getId()) > 0) {
+            throw ApiException.conflict("项目编码已存在");
+        }
         mapper.upsert(project, actor.organizationId(), actor.id());
         return mapper.selectOne(actor.organizationId(), project.getId());
     }

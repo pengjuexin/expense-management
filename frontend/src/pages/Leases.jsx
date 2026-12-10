@@ -1,7 +1,7 @@
 /** 租赁管理页面。 */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  Alert, Button, Card, Descriptions, Input, InputNumber, Modal, Select, Space, Table, Tag, Typography, message,
+  Alert, Button, Card, Descriptions, Input, InputNumber, Modal, Pagination, Select, Space, Table, Tag, Typography, message,
 } from 'antd';
 import { BellOutlined, DownloadOutlined, DownOutlined, UpOutlined } from '@ant-design/icons';
 import moment from 'moment';
@@ -59,10 +59,6 @@ function statusOf(row) {
 }
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：status。 */
-function groupStatus(status) {
-  return ['执行中', '7天内到期', '30天内到期'].includes(status) ? '执行中' : status;
-}
-
 /** 实现此模块的界面或数据处理逻辑；关键参数：{ row }。 */
 function StatusTag({ row }) {
   const status = statusOf(row);
@@ -290,7 +286,10 @@ export default function Leases() {
   const flowRef = useRef(null);
   const [rows, setRows] = useState([]);
   const [page, setPage] = useState({ pageNum: 1, pageSize: 10, total: 0 });
+  const [reminderRows, setReminderRows] = useState([]);
+  const [reminderPage, setReminderPage] = useState({ pageNum: 1, pageSize: 10, total: 0 });
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [flowOpen, setFlowOpen] = useState(false);
   const [draftFilters, setDraftFilters] = useState(EMPTY_LEASE_FILTERS);
   const [filters, setFilters] = useState(EMPTY_LEASE_FILTERS);
@@ -306,10 +305,10 @@ export default function Leases() {
   const [renewalValues, setRenewalValues] = useState({});
 
   /** 读取或请求数据；无输入参数。 */
-  const load = async (pageNum = page.pageNum, pageSize = page.pageSize) => {
+  const load = async (pageNum = page.pageNum, pageSize = page.pageSize, queryFilters = filters) => {
     setLoading(true);
     try {
-      const result = await api.listLeases({ pageNum, pageSize });
+      const result = await api.listLeases({ pageNum, pageSize, ...queryFilters });
       const loadedRows = result?.records || [];
       setRows(loadedRows);
       setPage({ pageNum: result?.pageNum || pageNum, pageSize: result?.pageSize || pageSize, total: result?.total || 0 });
@@ -323,37 +322,30 @@ export default function Leases() {
     }
   };
 
+  const loadReminders = async (pageNum = 1, pageSize = reminderPage.pageSize) => {
+    try {
+      const result = await api.listLeases({ pageNum, pageSize, range: '30' });
+      setReminderRows(result?.records || []);
+      setReminderPage({ pageNum: result?.pageNum || pageNum, pageSize: result?.pageSize || pageSize, total: result?.total || 0 });
+      return result;
+    } catch (failure) {
+      setReminderRows([]);
+      setReminderPage((current) => ({ ...current, total: 0 }));
+      reportRequestError(failure, '租赁到期提醒加载失败');
+      return null;
+    }
+  };
+
   useEffect(() => {
     let mounted = true;
-    /** 读取或请求数据；无输入参数。 */
-    const loadAndShowReminders = async () => {
-      const loadedRows = await load();
-      const hasReminders = loadedRows.some((row) => {
-        const days = daysRemaining(row);
-        return row.contractStatus !== '已结清' && days >= 0 && days <= 30;
-      });
-      if (mounted && hasReminders) setReminderOpen(true);
-    };
-    loadAndShowReminders();
+    load();
+    loadReminders(1, reminderPage.pageSize).then((result) => {
+      if (mounted && (result?.total || 0) > 0) setReminderOpen(true);
+    });
     return () => { mounted = false; };
   }, []);
 
-  const stores = useMemo(() => [...new Set(rows.map((row) => row.storeName).filter(Boolean))], [rows]);
-  const lessors = useMemo(() => [...new Set(rows.map((row) => row.lessor).filter(Boolean))], [rows]);
-  const invoiceMethods = useMemo(() => [...new Set(rows.map((row) => row.invoiceMethod).filter(Boolean))], [rows]);
-  const filteredRows = rows.filter((row) => {
-    if (filters.store && row.storeName !== filters.store) return false;
-    if (filters.lessor && row.lessor !== filters.lessor) return false;
-    if (filters.invoice && row.invoiceMethod !== filters.invoice) return false;
-    if (filters.contractNo && !String(row.contractNo || '').toLowerCase().includes(filters.contractNo.trim().toLowerCase())) return false;
-    const status = statusOf(row);
-    if (filters.status && groupStatus(status) !== filters.status) return false;
-    if (filters.range) {
-      const days = daysRemaining(row);
-      if (row.contractStatus === '已结清' || days < 0 || days > Number(filters.range)) return false;
-    }
-    return true;
-  });
+  const filteredRows = rows;
 
   /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
   const openRenewal = (row) => {
@@ -437,23 +429,55 @@ export default function Leases() {
     }
   };
 
-  const reminders = rows.filter((row) => row.contractStatus !== '已结清' && daysRemaining(row) >= 0 && daysRemaining(row) <= 30)
-    .sort((left, right) => daysRemaining(left) - daysRemaining(right));
+  const reminders = [...reminderRows].sort((left, right) => daysRemaining(left) - daysRemaining(right));
+
+  const exportLeases = async () => {
+    setExporting(true);
+    try {
+      const first = await api.listLeases({ pageNum: 1, pageSize: 100, ...filters });
+      const allRows = [...(first?.records || [])];
+      const pageCount = Math.ceil((first?.total || 0) / 100);
+      if (pageCount > 1) {
+        const pages = await Promise.all(Array.from({ length: pageCount - 1 }, (_, index) =>
+          api.listLeases({ pageNum: index + 2, pageSize: 100, ...filters })));
+        pages.forEach((result) => allRows.push(...(result?.records || [])));
+      }
+      downloadExcel('租房明细.xlsx', [
+        ['所属门店', '租赁日期', '月租金', '本期租金', '本期物业费', '开票方式', '税率', '开票单位', '应开发票张数', '是否回票', '状态'],
+        ...allRows.map((row) => [row.storeName, dateRange(row), numberOf(row.monthlyRent), numberOf(row.monthlyRent) * 12, numberOf(row.propertyFee) || '—', row.invoiceMethod, row.taxRate, row.invoiceUnit, row.expectedInvoiceCount, row.invoiceReturnStatus, statusOf(row)]),
+      ]);
+    } catch (failure) {
+      reportRequestError(failure, '租房明细导出失败');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const generateRenewalTodos = async () => {
-    if (!reminders.length) {
+    if (!reminderPage.total) {
       setReminderOpen(false);
       message.info('当前没有待生成续租待办的租赁记录');
       return;
     }
     setBatchRenewalBusy(true);
     try {
-      const results = await Promise.allSettled(reminders.map((row) => api.createLeaseRenewal(row.id, defaultRenewalPayload(row))));
+      const first = await api.listLeases({ pageNum: 1, pageSize: 100, range: '30' });
+      const allRows = [...(first?.records || [])];
+      const pageCount = Math.ceil((first?.total || 0) / 100);
+      if (pageCount > 1) {
+        const pages = await Promise.all(Array.from({ length: pageCount - 1 }, (_, index) =>
+          api.listLeases({ pageNum: index + 2, pageSize: 100, range: '30' })));
+        pages.forEach((result) => allRows.push(...(result?.records || [])));
+      }
+      const eligible = allRows.filter((row) => row.contractStatus !== '已结清' && daysRemaining(row) >= 0 && daysRemaining(row) <= 30);
+      const results = await Promise.allSettled(eligible.map((row) => api.createLeaseRenewal(row.id, defaultRenewalPayload(row))));
       const createdCount = results.filter((result) => result.status === 'fulfilled').length;
       const failedCount = results.length - createdCount;
       setReminderOpen(false);
       if (createdCount) {
         await load();
+        await loadReminders(1, reminderPage.pageSize);
         message.success('已生成 ' + createdCount + ' 条续租待办草稿，可在我的申请单中继续完善');
       }
       if (failedCount) message.error(createdCount ? failedCount + ' 条续租待办生成失败，请稍后重试' : '续租待办生成失败，请稍后重试');
@@ -522,34 +546,25 @@ export default function Leases() {
       <div className="page-heading lease-page-heading">
         <div><Typography.Title level={3}>租房管理</Typography.Title></div>
         <Space>
-          <Button icon={<BellOutlined />} onClick={() => setReminderOpen(true)}>到期提醒{reminders.length ? '（' + reminders.length + '）' : ''}</Button>
-          <Button type="primary" icon={<DownloadOutlined />} onClick={() => downloadExcel('租房明细.xlsx', [
-            ['所属门店', '租赁日期', '月租金', '本期租金', '本期物业费', '开票方式', '税率', '开票单位', '应开发票张数', '是否回票', '状态'],
-            ...filteredRows.map((row) => [row.storeName, dateRange(row), numberOf(row.monthlyRent), numberOf(row.monthlyRent) * 12, numberOf(row.propertyFee) || '—', row.invoiceMethod, row.taxRate, row.invoiceUnit, row.expectedInvoiceCount, row.invoiceReturnStatus, statusOf(row)]),
-          ])}>导出</Button>
+          <Button icon={<BellOutlined />} onClick={async () => { await loadReminders(1, reminderPage.pageSize); setReminderOpen(true); }}>到期提醒{reminderPage.total ? '（' + reminderPage.total + '）' : ''}</Button>
+          <Button type="primary" icon={<DownloadOutlined />} loading={exporting} onClick={exportLeases}>导出</Button>
         </Space>
       </div>
 
       <Card className="lease-filter-card" bordered={false}>
         <div className="lease-filters">
-          <label>所属门店<Select value={draftFilters.store || undefined} placeholder="请选择所属门店" allowClear onChange={(value) => setDraftFilters((current) => ({ ...current, store: value || '' }))} showSearch optionFilterProp="children">
-            {stores.map((value) => <Option key={value} value={value}>{value}</Option>)}
-          </Select></label>
-          <label>出租方<Select value={draftFilters.lessor || undefined} placeholder="请选择出租方" allowClear onChange={(value) => setDraftFilters((current) => ({ ...current, lessor: value || '' }))} showSearch optionFilterProp="children">
-            {lessors.map((value) => <Option key={value} value={value}>{value}</Option>)}
-          </Select></label>
+          <label>所属门店<Input value={draftFilters.store} placeholder="请输入所属门店" allowClear onChange={(event) => setDraftFilters((current) => ({ ...current, store: event.target.value }))} /></label>
+          <label>出租方<Input value={draftFilters.lessor} placeholder="请输入出租方" allowClear onChange={(event) => setDraftFilters((current) => ({ ...current, lessor: event.target.value }))} /></label>
           <label>租赁状态<Select value={draftFilters.status || undefined} placeholder="请选择租赁状态" allowClear onChange={(value) => setDraftFilters((current) => ({ ...current, status: value || '' }))}>{STATUS_OPTIONS.map((value) => <Option key={value} value={value}>{value}</Option>)}</Select></label>
           <Button type="link" className="filter-more-button" icon={showMoreFilters ? <UpOutlined /> : <DownOutlined />}
             onClick={() => setShowMoreFilters((visible) => !visible)}>{showMoreFilters ? '收起筛选' : '更多筛选'}</Button>
           <Space className="lease-filter-actions">
-            <Button type="primary" onClick={() => setFilters({ ...draftFilters })}>查询</Button>
-            <Button onClick={() => { setDraftFilters(EMPTY_LEASE_FILTERS); setFilters(EMPTY_LEASE_FILTERS); }}>重置</Button>
+            <Button type="primary" onClick={() => { setFilters({ ...draftFilters }); load(1, page.pageSize, draftFilters); }}>查询</Button>
+            <Button onClick={() => { setDraftFilters(EMPTY_LEASE_FILTERS); setFilters(EMPTY_LEASE_FILTERS); load(1, page.pageSize, EMPTY_LEASE_FILTERS); }}>重置</Button>
           </Space>
           {showMoreFilters && <>
             <label>到期时间<Select value={draftFilters.range || undefined} placeholder="请选择到期时间" allowClear onChange={(value) => setDraftFilters((current) => ({ ...current, range: value || '' }))}>{RANGE_OPTIONS.map((item) => <Option key={item.value} value={item.value}>{item.label}</Option>)}</Select></label>
-            <label>开票方式<Select value={draftFilters.invoice || undefined} placeholder="请选择开票方式" allowClear onChange={(value) => setDraftFilters((current) => ({ ...current, invoice: value || '' }))} showSearch optionFilterProp="children">
-              {invoiceMethods.map((value) => <Option key={value} value={value}>{value}</Option>)}
-            </Select></label>
+            <label>开票方式<Input value={draftFilters.invoice} placeholder="请输入开票方式" allowClear onChange={(event) => setDraftFilters((current) => ({ ...current, invoice: event.target.value }))} /></label>
             <label>合同编号<Input allowClear placeholder="请输入合同编号" value={draftFilters.contractNo}
               onChange={(event) => setDraftFilters((current) => ({ ...current, contractNo: event.target.value }))} /></label>
           </>}
@@ -559,7 +574,7 @@ export default function Leases() {
       <Card className="lease-table-card" bordered={false} bodyStyle={{ padding: 0 }}>
         <div className="lease-table-heading"><b>租房记录</b></div>
         <Table rowKey="id" className="lease-table" columns={columns} dataSource={filteredRows} loading={loading}
-          scroll={{ x: 1805 }} pagination={{ current: page.pageNum, pageSize: page.pageSize, total: page.total, showTotal: (count) => '共 ' + count + ' 条', onChange: (pageNum, pageSize) => load(pageNum, pageSize) }} />
+          scroll={{ x: 1805 }} pagination={{ current: page.pageNum, pageSize: page.pageSize, total: page.total, showTotal: (count) => '共 ' + count + ' 条', onChange: (pageNum, pageSize) => load(pageNum, pageSize, filters) }} />
       </Card>
     </>}
 
@@ -589,7 +604,7 @@ export default function Leases() {
       okText="进入回票处理" cancelText="取消" onOk={finishInvoiceProcess} destroyOnClose>
       {invoiceRow && <>
         <Alert type="info" showIcon className="lease-invoice-alert"
-          message={'将为 ' + invoiceRow.storeName + ' 创建「未租金回票」'}
+          message={'将为 ' + invoiceRow.storeName + ' 创建「租金回票」'}
           description={'合同 ' + invoiceRow.contractNo + ' · 发票所属月份 ' + (invoiceRow.invoicePeriod || '—') + ' · 应开发票 ' + (invoiceRow.expectedInvoiceCount || 0) + ' 张。已自动匹配该租赁合同的预付款，可在回收单中补充发票明细。'} />
         <div className="lease-invoice-selector"><label>关联预付款单</label>
           <Select value={selectedPrepaymentNo} onChange={setSelectedPrepaymentNo} style={{ width: '100%' }}>
@@ -607,9 +622,9 @@ export default function Leases() {
       onCancel={() => !batchRenewalBusy && setReminderOpen(false)} closable={!batchRenewalBusy}
       footer={<div className="lease-reminder-footer">
         <Button disabled={batchRenewalBusy} onClick={() => setReminderOpen(false)}>稍后处理</Button>
-        <Button type="primary" loading={batchRenewalBusy} disabled={!reminders.length} onClick={generateRenewalTodos}>一键生成续租待办</Button>
+        <Button type="primary" loading={batchRenewalBusy} disabled={!reminderPage.total} onClick={generateRenewalTodos}>一键生成续租待办</Button>
       </div>}>
-      <div className="lease-reminder-intro">共 {reminders.length} 条租赁即将到期（已到期、已结清记录不纳入提醒）：</div>
+      <div className="lease-reminder-intro">共 {reminderPage.total} 条租赁即将到期（已到期、已结清记录不纳入提醒）：</div>
       {reminders.length ? <div className="lease-reminder-list">{reminders.map((row) => {
         const days = daysRemaining(row);
         const urgent = days <= 7;
@@ -622,6 +637,8 @@ export default function Leases() {
           <Button type="link" className="lease-action" onClick={() => { setReminderOpen(false); openRenewal(row); }}>发起续租</Button>
         </div>;
       })}</div> : <div className="lease-reminder-empty">暂无 30 天内到期的租赁合同。</div>}
+      {reminderPage.total > reminderPage.pageSize && <Pagination size="small" current={reminderPage.pageNum} pageSize={reminderPage.pageSize}
+        total={reminderPage.total} showTotal={(total) => '共 ' + total + ' 条'} onChange={(pageNum, pageSize) => loadReminders(pageNum, pageSize)} />}
     </Modal>
   </>;
 }

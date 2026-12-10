@@ -33,7 +33,7 @@ npm run build
 - `GET/PUT /api/config/templates`
 - `GET /api/config/ledger-subjects`（读取账簿科目表，并返回按编码逐级拼接的科目名称）
 
-标准默认目录、表单、流程和模板已改为关系化数据，分别保存在 `feikong_config_version` 及表单/流程明细表、`feikong_form_template`；账簿科目单独保存在 `feikong_ledger_subject`。目录及用户保存的表单、流程、模板修改分别保存在配置业务表中。文件夹默认表单按业务类别提供申请内容组件；新增单据会读取当前生效版本，历史单据按保存的版本展示。
+默认菜单树保存在 `feikong_config_catalog_node`，表单和流程基线保存在 `feikong_config_version` 及对应关系明细表，模板保存在 `feikong_form_template` / `feikong_form_template_field`，账簿科目保存在 `feikong_ledger_subject`。`feikong_config_default` 已废弃；默认配置由 `insert-all-data.sql` 直接写入对应关系表。目录及用户保存的表单、流程、模板修改分别保存在各自配置业务表中。文件夹默认表单按业务类别提供申请内容组件；新增单据读取当前生效版本，历史单据按保存的版本展示。
 
 ## 项目位置
 

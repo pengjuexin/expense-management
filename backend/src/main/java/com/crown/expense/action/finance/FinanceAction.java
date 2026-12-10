@@ -37,10 +37,14 @@ public class FinanceAction {
     /** 执行业务处理；关键参数：request。 */
     public ApiEnvelope<?> vouchers(@RequestParam(required = false) Integer pageNum,
                                    @RequestParam(required = false) Integer pageSize,
+                                   @RequestParam(required = false) String type,
+                                   @RequestParam(required = false) String summary,
+                                   @RequestParam(required = false) String department,
+                                   @RequestParam(required = false) String status,
                                    HttpServletRequest request) {
         Actor actor = actors.current(request);
-        if (pageNum == null && pageSize == null) return ApiEnvelope.ok(finance.vouchers(actor));
-        return ApiEnvelope.ok(finance.pageVouchers(pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize, actor));
+        return ApiEnvelope.ok(finance.pageVouchers(pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize,
+                type, summary, department, status, actor));
     }
 
     @GetMapping("/finance/vouchers/preview")

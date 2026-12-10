@@ -44,12 +44,14 @@ public class LeaseServiceImpl implements LeaseService {
         return toJsonList(mapper.selectAll(actor.organizationId()), actor.organizationId());
     }
 
-    public PageResult<JsonNode> page(int pageNum, int pageSize, Actor actor) {
+    public PageResult<JsonNode> page(int pageNum, int pageSize, String store, String lessor, String invoice,
+                                     String contractNo, String status, String range, Actor actor) {
         int safePage = Math.max(1, pageNum);
         int safeSize = Math.min(100, Math.max(1, pageSize));
-        long total = mapper.count(actor.organizationId());
+        long total = mapper.count(actor.organizationId(), store, lessor, invoice, contractNo, status, range);
         long offset = (long) (safePage - 1) * safeSize;
-        List<JsonNode> rows = toJsonList(mapper.page(actor.organizationId(), safeSize, offset), actor.organizationId());
+        List<JsonNode> rows = toJsonList(mapper.page(actor.organizationId(), store, lessor, invoice, contractNo,
+                status, range, safeSize, offset), actor.organizationId());
         return new PageResult<>(safePage, safeSize, total, rows);
     }
 
@@ -86,7 +88,7 @@ public class LeaseServiceImpl implements LeaseService {
         JsonNode prepayment = documents.findByDocumentNo("ADVANCE", prepaymentNo, actor.organizationId());
         ObjectNode formData = jsons.mapper().createObjectNode();
         String storeName = jsons.text(lease, "storeName", jsons.text(lease, "name", "门店"));
-        formData.put("summary", storeName + "租金发票回收"); formData.put("businessTypeName", "未租金回票");
+        formData.put("summary", storeName + "租金发票回收"); formData.put("businessTypeName", "租金回票");
         formData.put("department", jsons.text(lease, "department", jsons.text(lease, "dept", "")));
         formData.put("sourcePreapprovalId", prepayment.path("formData").path("sourcePreapprovalId").asText(""));
         formData.put("sourceAdvanceDocumentNo", prepaymentNo);

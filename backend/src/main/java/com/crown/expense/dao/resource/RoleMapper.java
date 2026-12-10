@@ -35,6 +35,10 @@ public interface RoleMapper {
 
     /** 查询角色下全部成员。 */
     List<RoleMember> selectMembers(@Param("organizationId") String organizationId, @Param("roleId") String roleId);
+    long countMembers(@Param("organizationId") String organizationId, @Param("roleId") String roleId, @Param("keyword") String keyword);
+    List<RoleMember> pageMembers(@Param("organizationId") String organizationId, @Param("roleId") String roleId, @Param("keyword") String keyword,
+                                 @Param("limit") int limit, @Param("offset") long offset);
+    List<String> memberUserIds(@Param("organizationId") String organizationId, @Param("roleId") String roleId);
 
     /** 查询单个角色成员。 */
     RoleMember selectMember(@Param("organizationId") String organizationId, @Param("id") String id);

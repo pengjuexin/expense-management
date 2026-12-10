@@ -49,8 +49,11 @@
   <update id="resolveChange">UPDATE feikong_document_change SET status=#{status},resolved_at=CURRENT_TIMESTAMP(3) WHERE change_id=#{changeId}</update>
   <sql id="documentFilters">
     <if test="type != null and type != ''">AND d.document_type=#{type}</if>
-    <if test="documentNo != null and documentNo != ''">AND d.document_no LIKE CONCAT('%',#{documentNo},'%')</if>
-    <if test="businessType != null and businessType != ''">AND d.document_type_name=#{businessType}</if>
+    <if test="documentNo != null and documentNo != ''">AND (d.document_no LIKE CONCAT('%',#{documentNo},'%') OR d.document_id LIKE CONCAT('%',#{documentNo},'%'))</if>
+    <if test="businessType != null and businessType != ''">
+      AND (d.document_type=#{businessType} OR d.business_type_id=#{businessType}
+        OR d.document_type_name LIKE CONCAT('%',#{businessType},'%'))
+    </if>
     <if test="summary != null and summary != ''">AND d.summary LIKE CONCAT('%',#{summary},'%')</if>
     <if test="status != null and status != ''">AND d.status=#{status}</if>
   </sql>
@@ -90,9 +93,44 @@
     SELECT d.total_amount, b.source_preapproval_no
     FROM feikong_document d
     LEFT JOIN feikong_document_business b
-      ON b.document_type='REIMBURSEMENT' AND b.document_id=d.document_id
+      ON b.organization_id=d.organization_id AND b.document_type=d.document_type AND b.document_id=d.document_id
     WHERE d.organization_id=#{organizationId} AND d.deleted=0 AND d.document_type='REIMBURSEMENT'
       AND d.status IN ('APPROVED','PAID','COMPLETED')
+  </select>
+  <sql id="projectLedgerRows">
+    SELECT d.*, b.project_name AS project_name, COALESCE(r.reimbursed_amount,0) AS reimbursed_amount,
+      CASE WHEN d.status='CHANGE_PENDING' THEN '补充审批中'
+        WHEN d.total_amount&gt;COALESCE(r.reimbursed_amount,0) THEN '进行中' ELSE '已完成' END AS project_status
+    FROM feikong_document d
+    LEFT JOIN feikong_document_business b
+      ON b.organization_id=d.organization_id AND b.document_type=d.document_type AND b.document_id=d.document_id
+    LEFT JOIN (
+      SELECT d2.organization_id, b2.source_preapproval_no, SUM(d2.total_amount) AS reimbursed_amount
+      FROM feikong_document d2
+      JOIN feikong_document_business b2
+        ON b2.organization_id=d2.organization_id AND b2.document_type=d2.document_type AND b2.document_id=d2.document_id
+      WHERE d2.organization_id=#{organizationId} AND d2.deleted=0 AND d2.document_type='REIMBURSEMENT'
+        AND d2.status IN ('APPROVED','PAID','COMPLETED')
+      GROUP BY d2.organization_id, b2.source_preapproval_no
+    ) r ON r.organization_id=d.organization_id AND r.source_preapproval_no=d.document_no
+    WHERE d.organization_id=#{organizationId} AND d.deleted=0 AND d.document_type='PREAPPROVAL'
+      AND d.status IN ('APPROVED','EFFECTIVE','CHANGED','CHANGE_PENDING')
+  </sql>
+  <sql id="projectLedgerFilters">
+    <if test="preapprovalNo != null and preapprovalNo != ''">AND (p.document_no LIKE CONCAT('%',#{preapprovalNo},'%') OR p.document_id LIKE CONCAT('%',#{preapprovalNo},'%'))</if>
+    <if test="projectName != null and projectName != ''">AND (COALESCE(p.project_name,p.summary) LIKE CONCAT('%',#{projectName},'%'))</if>
+    <if test="department != null and department != ''">AND p.department LIKE CONCAT('%',#{department},'%')</if>
+    <if test="applicant != null and applicant != ''">AND (p.applicant_name LIKE CONCAT('%',#{applicant},'%') OR p.applicant_id LIKE CONCAT('%',#{applicant},'%'))</if>
+    <if test="status != null and status != ''">AND p.project_status=#{status}</if>
+  </sql>
+  <select id="countProjectLedger" resultType="long">
+    SELECT COUNT(*) FROM (<include refid="projectLedgerRows"/>) p WHERE 1=1
+    <include refid="projectLedgerFilters"/>
+  </select>
+  <select id="pageProjectLedger" resultType="map">
+    SELECT p.* FROM (<include refid="projectLedgerRows"/>) p WHERE 1=1
+    <include refid="projectLedgerFilters"/>
+    ORDER BY p.submitted_at DESC, p.document_id LIMIT #{limit} OFFSET #{offset}
   </select>
   <select id="latestPendingChange" resultType="map">
     SELECT change_id AS changeId, document_type AS documentType, document_id AS documentId,

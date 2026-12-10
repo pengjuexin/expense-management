@@ -32,7 +32,6 @@ public class ManagedProjectAction {
     public ApiEnvelope<?> projects(@RequestParam(required = false) Integer pageNum, @RequestParam(required = false) Integer pageSize,
                                    @RequestParam(required = false) String keyword, HttpServletRequest request) {
         var actor = actors.current(request);
-        if (pageNum == null && pageSize == null) return ApiEnvelope.ok(projectService.list(actor));
         return ApiEnvelope.ok(projectService.page(pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize, keyword, actor));
     }
 

@@ -37,9 +37,11 @@ public class RoleAction {
                                 @RequestParam(required = false) String keyword, @RequestParam(required = false) String status,
                                 HttpServletRequest request) {
         var actor = actors.current(request);
-        if (pageNum == null && pageSize == null) return ApiEnvelope.ok(roleService.list(actor));
         return ApiEnvelope.ok(roleService.page(pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize, keyword, status, actor));
     }
+
+    @GetMapping("/settings/roles/options")
+    public ApiEnvelope<?> roleOptions(HttpServletRequest request) { return ApiEnvelope.ok(roleService.options(actors.current(request))); }
 
     @PostMapping("/settings/roles")
     /** 新增角色；关键参数：body、request。 */
@@ -61,9 +63,15 @@ public class RoleAction {
     }
 
     @GetMapping("/settings/roles/{id}/members")
-    /** 查询角色成员；关键参数：id、request。 */
-    public ApiEnvelope<List<RoleMember>> roleMembers(@PathVariable String id, HttpServletRequest request) {
-        return ApiEnvelope.ok(roleService.members(id, actors.current(request)));
+    /** 分页查询角色成员；支持姓名、手机号、部门、证件信息关键字。 */
+    public ApiEnvelope<?> roleMembers(@PathVariable String id, @RequestParam(required = false) Integer pageNum,
+            @RequestParam(required = false) Integer pageSize, @RequestParam(required = false) String keyword, HttpServletRequest request) {
+        return ApiEnvelope.ok(roleService.pageMembers(id, pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize, keyword, actors.current(request)));
+    }
+
+    @GetMapping("/settings/roles/{id}/members/ids")
+    public ApiEnvelope<List<String>> roleMemberIds(@PathVariable String id, HttpServletRequest request) {
+        return ApiEnvelope.ok(roleService.memberUserIds(id, actors.current(request)));
     }
 
     @PostMapping("/settings/roles/{id}/members")

@@ -12,8 +12,10 @@ import java.util.Map;
 @Mapper
 public interface FinanceMapper {
     List<Map<String,Object>> vouchers(@Param("organizationId") String organizationId);
-    long countVouchers(@Param("organizationId") String organizationId);
-    List<Map<String,Object>> pageVouchers(@Param("organizationId") String organizationId, @Param("limit") int limit, @Param("offset") long offset);
+    long countVouchers(@Param("organizationId") String organizationId, @Param("type") String type, @Param("summary") String summary,
+                       @Param("department") String department, @Param("status") String status);
+    List<Map<String,Object>> pageVouchers(@Param("organizationId") String organizationId, @Param("type") String type, @Param("summary") String summary,
+                       @Param("department") String department, @Param("status") String status, @Param("limit") int limit, @Param("offset") long offset);
     List<String> voucherForDocument(@Param("organizationId") String organizationId, @Param("type") String type, @Param("documentId") String documentId);
     List<Map<String,Object>> voucherByIdOrNumber(@Param("organizationId") String organizationId, @Param("id") String id);
     int updateVoucherJson(@Param("organizationId") String organizationId, @Param("id") String id, @Param("json") String json);

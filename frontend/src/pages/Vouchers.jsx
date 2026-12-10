@@ -1,5 +1,5 @@
 /** 财务凭证管理页面。 */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Button, Card, Descriptions, Empty, Input, InputNumber, Modal, Select, Space, Spin, Table, Tag, Typography, message } from 'antd';
 import { DeleteOutlined, DownOutlined, PlusOutlined, UpOutlined } from '@ant-design/icons';
 import { api, reportRequestError } from '../services/api';
@@ -227,10 +227,10 @@ export default function Vouchers() {
   const detailRequestId = useRef(0);
 
   /** 读取或请求数据；无输入参数。 */
-  const load = async (pageNum = page.pageNum, pageSize = page.pageSize) => {
+  const load = async (pageNum = page.pageNum, pageSize = page.pageSize, queryFilters = filters) => {
     setLoading(true);
     try {
-      const result = await api.listFinanceVouchers({ pageNum, pageSize });
+      const result = await api.listFinanceVouchers({ pageNum, pageSize, ...queryFilters });
       setRows(result?.records || []);
       setPage({ pageNum: result?.pageNum || pageNum, pageSize: result?.pageSize || pageSize, total: result?.total || 0 });
     } catch (failure) {
@@ -242,16 +242,6 @@ export default function Vouchers() {
   };
 
   useEffect(() => { load(); }, []);
-
-  const types = useMemo(() => [...new Set(rows.map(voucherType).filter((value) => value !== '—'))], [rows]);
-  const departments = useMemo(() => [...new Set(rows.map(departmentOf).filter((value) => value !== '—'))], [rows]);
-  const filteredRows = rows.filter((row) => {
-    if (filters.type && voucherType(row) !== filters.type) return false;
-    if (filters.department && departmentOf(row) !== filters.department) return false;
-    if (filters.status && statusOf(row) !== filters.status) return false;
-    if (filters.summary && !String(row.summary || row.title || '').toLowerCase().includes(filters.summary.trim().toLowerCase())) return false;
-    return true;
-  });
 
   /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
   const openVoucher = async (row) => {
@@ -405,18 +395,14 @@ export default function Vouchers() {
 
     <Card className="voucher-filter-card" bordered={false}>
       <div className="voucher-filter-grid">
-        <label>业务类型<Select value={draftFilters.type || undefined} placeholder="请选择业务类型" allowClear onChange={(value) => setDraftFilters((current) => ({ ...current, type: value || '' }))}>
-          {types.map((value) => <Option key={value} value={value}>{value}</Option>)}
-        </Select></label>
-        <label>摘要<Input value={draftFilters.summary} placeholder="请输入摘要" allowClear onChange={(event) => setDraftFilters((current) => ({ ...current, summary: event.target.value }))} onPressEnter={() => setFilters({ ...draftFilters })} /></label>
-        <label>部门<Select value={draftFilters.department || undefined} placeholder="请选择部门" allowClear onChange={(value) => setDraftFilters((current) => ({ ...current, department: value || '' }))}>
-          {departments.map((value) => <Option key={value} value={value}>{value}</Option>)}
-        </Select></label>
+        <label>业务类型<Input value={draftFilters.type} placeholder="请输入业务类型" allowClear onChange={(event) => setDraftFilters((current) => ({ ...current, type: event.target.value }))} /></label>
+        <label>摘要<Input value={draftFilters.summary} placeholder="请输入摘要" allowClear onChange={(event) => setDraftFilters((current) => ({ ...current, summary: event.target.value }))} onPressEnter={() => { setFilters({ ...draftFilters }); load(1, page.pageSize, draftFilters); }} /></label>
+        <label>部门<Input value={draftFilters.department} placeholder="请输入部门" allowClear onChange={(event) => setDraftFilters((current) => ({ ...current, department: event.target.value }))} /></label>
         <Button type="link" className="filter-more-button" icon={showMoreFilters ? <UpOutlined /> : <DownOutlined />}
           onClick={() => setShowMoreFilters((visible) => !visible)}>{showMoreFilters ? '收起筛选' : '更多筛选'}</Button>
         <Space className="voucher-filter-actions">
-          <Button type="primary" onClick={() => setFilters({ ...draftFilters })}>查询</Button>
-          <Button onClick={() => { setDraftFilters(EMPTY_FILTERS); setFilters(EMPTY_FILTERS); }}>重置</Button>
+          <Button type="primary" onClick={() => { setFilters({ ...draftFilters }); load(1, page.pageSize, draftFilters); }}>查询</Button>
+          <Button onClick={() => { setDraftFilters(EMPTY_FILTERS); setFilters(EMPTY_FILTERS); load(1, page.pageSize, EMPTY_FILTERS); }}>重置</Button>
         </Space>
         {showMoreFilters && <label>推送状态<Select value={draftFilters.status || undefined} placeholder="请选择推送状态" allowClear onChange={(value) => setDraftFilters((current) => ({ ...current, status: value || '' }))}>
           {['已生成', '已推送', '推送失败'].map((value) => <Option key={value} value={value}>{value}</Option>)}
@@ -428,7 +414,7 @@ export default function Vouchers() {
     <Card className="voucher-list-card" bordered={false} bodyStyle={{ padding: 0 }}>
       <div className="voucher-list-heading"><b>凭证列表</b></div>
       <Table className="voucher-list-table" loading={loading} rowKey={(row) => row.id ?? row.documentNo}
-        columns={columns} dataSource={filteredRows} scroll={{ x: 1296 }} pagination={{ current: page.pageNum, pageSize: page.pageSize, total: page.total, showTotal: (count) => '共 ' + count + ' 条', onChange: (pageNum, pageSize) => load(pageNum, pageSize) }}
+        columns={columns} dataSource={rows} scroll={{ x: 1296 }} pagination={{ current: page.pageNum, pageSize: page.pageSize, total: page.total, showTotal: (count) => '共 ' + count + ' 条', onChange: (pageNum, pageSize) => load(pageNum, pageSize, filters) }}
         locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无符合条件的凭证" /> }} />
     </Card>
 

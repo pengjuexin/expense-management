@@ -55,28 +55,60 @@ function preapprovalTitle(row) {
 
 export default function ProjectLedger() {
   const [rows, setRows] = useState([]);
+  const [page, setPage] = useState({ pageNum: 1, pageSize: 10, total: 0 });
   const [loading, setLoading] = useState(true);
   const [selectedRow, setSelectedRow] = useState(null);
   const [draftFilters, setDraftFilters] = useState(EMPTY_FILTERS);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [showMoreFilters, setShowMoreFilters] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
-  useEffect(() => {
-    api.listProjectLedger().then(setRows)
-      .catch((failure) => reportRequestError(failure, '无法加载项目台账'))
-      .finally(() => setLoading(false));
-  }, []);
+  const load = async (pageNum = page.pageNum, pageSize = page.pageSize, queryFilters = filters) => {
+    setLoading(true);
+    try {
+      const result = await api.listProjectLedger({ pageNum, pageSize, ...queryFilters });
+      setRows(result?.records || []);
+      setPage({ pageNum: result?.pageNum || pageNum, pageSize: result?.pageSize || pageSize, total: result?.total || 0 });
+    } catch (failure) {
+      setRows([]);
+      reportRequestError(failure, '无法加载项目台账');
+    } finally { setLoading(false); }
+  };
+  useEffect(() => { load(1, page.pageSize, EMPTY_FILTERS); }, []);
 
-  const departments = [...new Set(rows.map((row) => row.department || row.departmentName).filter(Boolean))];
-  const applicants = [...new Set(rows.map((row) => row.applicantName || row.applicant).filter(Boolean))];
-  const statuses = [...new Set(rows.map(projectStatus).filter(Boolean))];
-  /** 实现此模块的界面或数据处理逻辑；关键参数：value、keyword。 */
-  const includesText = (value, keyword) => String(value || '').toLowerCase().includes(keyword.trim().toLowerCase());
-  const matches = rows.filter((row) =>
-    (!filters.projectName || includesText(row.projectName || row.summary, filters.projectName))
-    && (!filters.department || (row.department || row.departmentName) === filters.department)
-    && (!filters.applicant || (row.applicantName || row.applicant) === filters.applicant)
-    && (!filters.status || projectStatus(row) === filters.status));
+  const statuses = ['进行中', '已完成', '补充审批中'];
+  const matches = rows;
+
+  const exportLedger = async () => {
+    setExporting(true);
+    try {
+      const first = await api.listProjectLedger({ pageNum: 1, pageSize: 100, ...filters });
+      const allRows = [...(first?.records || [])];
+      const pageCount = Math.ceil((first?.total || 0) / 100);
+      if (pageCount > 1) {
+        const pages = await Promise.all(Array.from({ length: pageCount - 1 }, (_, index) =>
+          api.listProjectLedger({ pageNum: index + 2, pageSize: 100, ...filters })));
+        pages.forEach((result) => allRows.push(...(result?.records || [])));
+      }
+      downloadExcel('项目台账.xlsx', [
+        ['项目名称', '事前审批单', '部门', '申请人', '状态', '申请金额', '已报销金额', '剩余可用金额'],
+        ...allRows.map((row) => [
+          row.projectName || row.summary || '—',
+          preapprovalTitle(row) + '（' + preapprovalNumber(row) + '）',
+          row.department || row.departmentName || '—',
+          row.applicantName || '—',
+          projectStatus(row),
+          formatCnyAmount(projectAmount(row)),
+          formatCnyAmount(reimbursedAmount(row)),
+          formatCnyAmount(remainingAmount(row)),
+        ]),
+      ]);
+    } catch (failure) {
+      reportRequestError(failure, '项目台账导出失败');
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const columns = [
     { title: '项目名称', dataIndex: 'projectName', width: 306, render: (value, row) => <div className="project-ledger-name-cell">
@@ -105,37 +137,21 @@ export default function ProjectLedger() {
   return <>
     <div className="page-heading">
       <Typography.Title level={3}>项目台账</Typography.Title>
-      <Button type="primary" icon={<DownloadOutlined />} onClick={() => downloadExcel('项目台账.xlsx', [
-        ['项目名称', '事前审批单', '部门', '申请人', '状态', '申请金额', '已报销金额', '剩余可用金额'],
-        ...matches.map((row) => [
-          row.projectName || row.summary || '—',
-          preapprovalTitle(row) + '（' + preapprovalNumber(row) + '）',
-          row.department || row.departmentName || '—',
-          row.applicantName || '—',
-          projectStatus(row),
-          formatCnyAmount(projectAmount(row)),
-          formatCnyAmount(reimbursedAmount(row)),
-          formatCnyAmount(remainingAmount(row)),
-        ]),
-      ])}>导出</Button>
+      <Button type="primary" icon={<DownloadOutlined />} loading={exporting} onClick={exportLedger}>导出</Button>
     </div>
     <Card bordered={false} className="voucher-filter-card project-ledger-filter-card">
       <div className="voucher-filter-grid">
         <label>项目名称<Input value={draftFilters.projectName} placeholder="请输入项目名称" allowClear
           onChange={(event) => setDraftFilters((current) => ({ ...current, projectName: event.target.value }))} /></label>
-        <label>部门<Select value={draftFilters.department || undefined} placeholder="请选择部门" allowClear
-          onChange={(value) => setDraftFilters((current) => ({ ...current, department: value || '' }))}>
-          {departments.map((value) => <Option key={value} value={value}>{value}</Option>)}
-        </Select></label>
-        <label>申请人<Select value={draftFilters.applicant || undefined} placeholder="请选择申请人" allowClear
-          onChange={(value) => setDraftFilters((current) => ({ ...current, applicant: value || '' }))}>
-          {applicants.map((value) => <Option key={value} value={value}>{value}</Option>)}
-        </Select></label>
+        <label>部门<Input value={draftFilters.department} placeholder="请输入部门" allowClear
+          onChange={(event) => setDraftFilters((current) => ({ ...current, department: event.target.value }))} /></label>
+        <label>申请人<Input value={draftFilters.applicant} placeholder="请输入申请人" allowClear
+          onChange={(event) => setDraftFilters((current) => ({ ...current, applicant: event.target.value }))} /></label>
         <Button type="link" className="filter-more-button" icon={showMoreFilters ? <UpOutlined /> : <DownOutlined />}
           onClick={() => setShowMoreFilters((visible) => !visible)}>{showMoreFilters ? '收起筛选' : '更多筛选'}</Button>
         <Space className="voucher-filter-actions">
-          <Button type="primary" onClick={() => setFilters({ ...draftFilters })}>查询</Button>
-          <Button onClick={() => { setDraftFilters(EMPTY_FILTERS); setFilters(EMPTY_FILTERS); setShowMoreFilters(false); }}>重置</Button>
+          <Button type="primary" onClick={() => { setFilters({ ...draftFilters }); load(1, page.pageSize, draftFilters); }}>查询</Button>
+          <Button onClick={() => { setDraftFilters(EMPTY_FILTERS); setFilters(EMPTY_FILTERS); setShowMoreFilters(false); load(1, page.pageSize, EMPTY_FILTERS); }}>重置</Button>
         </Space>
         {showMoreFilters && <label>状态<Select value={draftFilters.status || undefined} placeholder="请选择状态" allowClear
           onChange={(value) => setDraftFilters((current) => ({ ...current, status: value || '' }))}>
@@ -146,7 +162,8 @@ export default function ProjectLedger() {
     <Card bordered={false} className="project-ledger-card">
       <div className="voucher-list-heading"><b>项目台账列表</b></div>
       <Table rowKey={(row) => row.preapprovalNo || row.documentNo || row.projectCode} dataSource={matches} columns={columns} loading={loading}
-        scroll={{ x: 1197 }} pagination={{ pageSize: 10, showTotal: (total) => '共 ' + total + ' 条' }} />
+        scroll={{ x: 1197 }} pagination={{ current: page.pageNum, pageSize: page.pageSize, total: page.total,
+          showTotal: (total) => '共 ' + total + ' 条', onChange: (pageNum, pageSize) => load(pageNum, pageSize, filters) }} />
     </Card>
 
     <Modal className="project-ledger-detail-modal" visible={!!selectedRow} width="min(1000px, 94vw)"
