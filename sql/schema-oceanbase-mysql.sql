@@ -694,13 +694,16 @@ CREATE TABLE IF NOT EXISTS feikong_voucher (
   document_id VARCHAR(64) NOT NULL COMMENT '来源单据唯一标识',
   document_no VARCHAR(64) NOT NULL COMMENT '来源单据编号',
   push_status VARCHAR(32) NOT NULL DEFAULT 'GENERATED' COMMENT '凭证推送状态',
+  payment_status VARCHAR(32) NOT NULL DEFAULT 'UNPAID' COMMENT '付款状态',
+  paid_at DATETIME(3) NULL COMMENT '付款成功时间',
   voucher_json JSON NOT NULL COMMENT '凭证及分录内容 JSON',
-  push_response_json JSON NULL COMMENT '外部系统推送响应 JSON',
+  push_response_json JSON NULL COMMENT 'U9 凭证推送响应 JSON',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '凭证记录创建时间',
   pushed_at DATETIME(3) NULL COMMENT '凭证成功推送时间',
   UNIQUE KEY uk_voucher_document (organization_id, document_type, document_id),
-  KEY idx_voucher_status (push_status, created_at)
-) COMMENT='凭证数据、推送状态和外部推送响应';
+  KEY idx_voucher_status (push_status, created_at),
+  KEY idx_voucher_payment_status (payment_status, created_at)
+) COMMENT='凭证数据、付款状态和 U9 推送信息';
 
 CREATE TABLE IF NOT EXISTS feikong_outbox_event (
   event_id VARCHAR(64) NOT NULL PRIMARY KEY COMMENT '集成事件唯一标识',

@@ -26,11 +26,23 @@ function departmentOf(row) {
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function statusOf(row) {
+  const paymentStatus = String(row.paymentStatus || '').toUpperCase();
+  if (paymentStatus === 'UNPAID' || row.status === '未付款') return '未付款';
   const value = row.pushStatus || row.state || row.status || '';
   if (['PUSHED', 'SUCCESS', 'COMPLETED'].includes(value)) return '已推送';
   if (['FAILED', 'PUSH_FAILED', 'ERROR'].includes(value)) return '推送失败';
   if (['GENERATED', 'PENDING', '待推送', '待推送 U9'].includes(value)) return '已生成';
   return value || '已生成';
+}
+
+function accountingPeriodOf(row) {
+  const value = row.paidAt;
+  return value ? String(value).replace('T', ' ').slice(0, 7) : '—';
+}
+
+function voucherDateOf(row) {
+  const value = row.voucherCreatedAt || row.createdAt || row.generatedAt;
+  return value ? String(value).replace('T', ' ').slice(0, 10) : '—';
 }
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
@@ -115,7 +127,6 @@ function StatusTag({ value }) {
 export function VoucherDetail({ row, editable = false, onChange, onAddWireFee, onRemoveWireFee }) {
   const lines = linesOf(row);
   const totals = totalsOf(row);
-  const voucherNo = row.voucherNo || row.internalVoucherNo || '—';
   const changeWireFeeAmount = (line, field, value) => {
     const pairId = line.wireFeePairId;
     const linkedField = field === 'debitAmount' ? 'creditAmount' : 'debitAmount';
@@ -155,14 +166,10 @@ export function VoucherDetail({ row, editable = false, onChange, onAddWireFee, o
   ];
   return <div className="voucher-detail-content">
     <Descriptions className="voucher-detail-descriptions" column={2} bordered size="small">
-      <Descriptions.Item label="记账期间">{row.accountingPeriod || row.voucherDate?.slice(0, 7) || '—'}</Descriptions.Item>
-      <Descriptions.Item label="凭证来源方式">{row.voucherSource || row.sourceMethod || '外部凭证'}</Descriptions.Item>
-      <Descriptions.Item label="凭证编号">{row.externalVoucherNo || '对方系统生成（不传）'}</Descriptions.Item>
-      <Descriptions.Item label="制单日期">{row.preparedAt || row.voucherDate || row.createdAt?.slice(0, 10) || '—'}</Descriptions.Item>
-      <Descriptions.Item label="系统内部编号">{voucherNo}</Descriptions.Item>
-      <Descriptions.Item label="附单据数">{row.attachmentCount ?? row.attachments?.length ?? 1}</Descriptions.Item>
-      <Descriptions.Item label="制单">{row.preparer || '财务核算'}</Descriptions.Item>
-      <Descriptions.Item label="审核">{row.reviewer || row.auditUser || '（待终审）'}</Descriptions.Item>
+      <Descriptions.Item label="账簿编码">{row.accountBookCode || '001'}</Descriptions.Item>
+      <Descriptions.Item label="凭证类型编码">{row.voucherTypeCode || '01'}</Descriptions.Item>
+      <Descriptions.Item label="记账会计期间">{accountingPeriodOf(row)}</Descriptions.Item>
+      <Descriptions.Item label="制单日期">{voucherDateOf(row)}</Descriptions.Item>
     </Descriptions>
 
     <section className="voucher-detail-section">
@@ -183,33 +190,6 @@ export function VoucherDetail({ row, editable = false, onChange, onAddWireFee, o
       </div>
     </section>
   </div>;
-}
-
-/** 实现此模块的界面或数据处理逻辑；关键参数：{ row }。 */
-export function VoucherEntriesPreview({ row }) {
-  const lines = linesOf(row);
-  const totals = totalsOf(row);
-  const columns = [
-    { title: '摘要', dataIndex: 'summary', width: 190, render: (value, line) => value || line.description || row.summary || '—' },
-    { title: '会计科目', width: 300, render: (_, line) => subjectDisplayNameOf(line) },
-    { title: '借方金额', align: 'right', width: 128, render: (_, line) => {
-      const value = line.debitAmount ?? line.debit;
-      return amountOf(value) ? formatCnyAmount(value) : '—';
-    } },
-    { title: '贷方金额', align: 'right', width: 128, render: (_, line) => {
-      const value = line.creditAmount ?? line.credit;
-      return amountOf(value) ? formatCnyAmount(value) : '—';
-    } },
-    { title: '会计编码', width: 235, render: (_, line) => accountingCodeOf(line) || '—' },
-    { title: '现金流名称', width: 230, render: (_, line) => cashFlowNameOf(line) || '—' },
-  ];
-
-  return <section className="voucher-detail-section">
-    {lines.length ? <Table className="voucher-entry-table" size="small" rowKey={(line, index) => line.id || String(index)}
-      columns={columns} dataSource={lines} pagination={false} scroll={{ x: 1211 }} />
-      : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无凭证分录" />}
-    {lines.length > 0 && <div className="voucher-entry-total"><span>合计</span><b>借方 {formatCnyAmount(totals.debit)}</b><b>贷方 {formatCnyAmount(totals.credit)}</b></div>}
-  </section>;
 }
 
 export default function Vouchers() {
@@ -379,14 +359,10 @@ export default function Vouchers() {
     { title: '部门', width: 144, render: (_, row) => departmentOf(row) },
     { title: '借方合计', align: 'right', width: 126, render: (_, row) => <b>{formatCnyAmount(totalsOf(row).debit)}</b> },
     { title: '贷方合计', align: 'right', width: 126, render: (_, row) => <b>{formatCnyAmount(totalsOf(row).credit)}</b> },
-    { title: '付款返回信息', width: 279, render: (_, row) => <div className="voucher-payment-cell">
-      <span>{row.paymentCompletedAt || row.payTime || row.paymentTime || '—'}　·　{row.paymentChannel || row.channel || '—'}</span>
-      <small>{row.bankName || row.bank || '—'}　流水号 {row.bankTransactionNo || row.tradeNo || '—'}</small>
-    </div> },
     { title: '状态', width: 99, render: (_, row) => <StatusTag value={statusOf(row)} /> },
     { title: '操作', key: 'action', width: 135, render: (_, row) => <Space className="table-actions voucher-row-actions" size={10}>
       <Button type="link" onClick={() => openVoucher(row)}>查看凭证</Button>
-      {statusOf(row) !== '已推送' && <Button type="link" loading={busyId === String(row.id ?? row.documentNo)} onClick={() => pushVoucher(row)}>推送U9</Button>}
+      {!['未付款', '已推送'].includes(statusOf(row)) && <Button type="link" loading={busyId === String(row.id ?? row.documentNo)} onClick={() => pushVoucher(row)}>推送U9</Button>}
     </Space> },
   ];
 
@@ -404,8 +380,8 @@ export default function Vouchers() {
           <Button type="primary" onClick={() => { setFilters({ ...draftFilters }); load(1, page.pageSize, draftFilters); }}>查询</Button>
           <Button onClick={() => { setDraftFilters(EMPTY_FILTERS); setFilters(EMPTY_FILTERS); load(1, page.pageSize, EMPTY_FILTERS); }}>重置</Button>
         </Space>
-        {showMoreFilters && <label>推送状态<Select value={draftFilters.status || undefined} placeholder="请选择推送状态" allowClear onChange={(value) => setDraftFilters((current) => ({ ...current, status: value || '' }))}>
-          {['已生成', '已推送', '推送失败'].map((value) => <Option key={value} value={value}>{value}</Option>)}
+        {showMoreFilters && <label>状态<Select value={draftFilters.status || undefined} placeholder="请选择状态" allowClear onChange={(value) => setDraftFilters((current) => ({ ...current, status: value || '' }))}>
+          {['未付款', '已生成', '已推送', '推送失败'].map((value) => <Option key={value} value={value}>{value}</Option>)}
         </Select></label>}
       </div>
     </Card>

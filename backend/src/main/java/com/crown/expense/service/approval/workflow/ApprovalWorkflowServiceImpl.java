@@ -144,6 +144,7 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
             documents.updateApprovalStatus(type, id, actor.organizationId(), type.equals("PREAPPROVAL") ? "EFFECTIVE" : "APPROVED");
             queries.setInstanceStatus("COMPLETED", task.instanceId());
             if (documents.latestPendingChange(type, id) != null) documents.resolvePendingChange(type, id, true);
+            if (!"PREAPPROVAL".equalsIgnoreCase(type)) finance.generateForApprovedDocument(type, id, actor);
         } else {
             queries.setInstanceStep(nextIndex, task.instanceId());
             createTasks(task.instanceId(), type, id, nextIndex, steps.get(nextIndex), actor);

@@ -84,10 +84,18 @@ public class FinanceServiceImpl implements FinanceService {
         return mapper.vouchers(actor.organizationId()).stream().map(record -> {
                     ObjectNode row = jsons.object(jsons.parse((String) record.get("voucherJson")));
                     String pushStatus = (String) record.get("pushStatus");
-                    row.put("id", (String) record.get("voucherId")); row.put("status", statusLabel(pushStatus));
+                    row.put("id", (String) record.get("voucherId"));
+                    row.put("status", statusLabel(pushStatus, String.valueOf(record.get("paymentStatus"))));
                     row.put("pushStatus", pushStatus);
+                    row.put("paymentStatus", String.valueOf(record.get("paymentStatus")));
+                    row.put("accountBookCode", "001");
+                    row.put("voucherTypeCode", "01");
                     Object pushedAt = record.get("pushedAt");
                     if (pushedAt != null) row.put("pushTime", pushedAt.toString().replace('T', ' '));
+                    Object paidAt = record.get("paidAt");
+                    if (paidAt != null) row.put("paidAt", paidAt.toString().replace('T', ' '));
+                    Object voucherCreatedAt = record.get("voucherCreatedAt");
+                    if (voucherCreatedAt != null) row.put("voucherCreatedAt", voucherCreatedAt.toString().replace('T', ' '));
                     return (JsonNode) row;
                 }).toList();
     }
@@ -102,9 +110,18 @@ public class FinanceServiceImpl implements FinanceService {
         List<JsonNode> rows = mapper.pageVouchers(actor.organizationId(), type, summary, department, status, safeSize, offset).stream().map(record -> {
             ObjectNode row = jsons.object(jsons.parse((String) record.get("voucherJson")));
             String pushStatus = (String) record.get("pushStatus");
-            row.put("id", (String) record.get("voucherId")); row.put("status", statusLabel(pushStatus)); row.put("pushStatus", pushStatus);
+            row.put("id", (String) record.get("voucherId"));
+            row.put("status", statusLabel(pushStatus, String.valueOf(record.get("paymentStatus"))));
+            row.put("pushStatus", pushStatus);
+            row.put("paymentStatus", String.valueOf(record.get("paymentStatus")));
+            row.put("accountBookCode", "001");
+            row.put("voucherTypeCode", "01");
             Object pushedAt = record.get("pushedAt");
             if (pushedAt != null) row.put("pushTime", pushedAt.toString().replace('T', ' '));
+            Object paidAt = record.get("paidAt");
+            if (paidAt != null) row.put("paidAt", paidAt.toString().replace('T', ' '));
+            Object voucherCreatedAt = record.get("voucherCreatedAt");
+            if (voucherCreatedAt != null) row.put("voucherCreatedAt", voucherCreatedAt.toString().replace('T', ' '));
             return (JsonNode) row;
         }).toList();
         return new PageResult<>(safePage, safeSize, total, rows);
@@ -163,6 +180,7 @@ public class FinanceServiceImpl implements FinanceService {
         if (rows.isEmpty()) throw ApiException.notFound("凭证不存在");
         java.util.Map<String,Object> row = rows.get(0);
         if ("PUSHED".equals(row.get("pushStatus").toString())) throw ApiException.conflict("凭证已推送");
+        if (!"PAID".equals(String.valueOf(row.get("paymentStatus")))) throw ApiException.conflict("单据尚未付款，暂不能推送 U9");
         JsonNode voucher = jsons.parse((String) row.get("voucherJson"));
         if (!voucher.path("wireFeeConfirmed").asBoolean(false) && !allowWithoutWireFee) {
             throw ApiException.conflict("电汇手续费尚未确认，请先确认或选择直接推送 U9");
@@ -380,7 +398,7 @@ public class FinanceServiceImpl implements FinanceService {
 
     @Transactional
     @Override
-    public void generateForSubmittedDocument(String type, String documentId, Actor actor) {
+    public void generateForApprovedDocument(String type, String documentId, Actor actor) {
         if ("PREAPPROVAL".equalsIgnoreCase(type)) return;
 
         JsonNode document = documents.findRaw(type, documentId);
@@ -395,9 +413,22 @@ public class FinanceServiceImpl implements FinanceService {
         String departmentCode = department == null ? "" : department.getCode();
         String departmentCategory = department == null ? "" : department.getCategory();
 
-        Staff currentStaff = staffService.getCurrent(actor);
+        String applicantId = document.path("applicantId").asText("");
+        Staff applicantStaff = applicantId.isBlank() ? null : staffService.get(applicantId, actor);
+        if (applicantStaff == null) {
+            String applicantName = document.path("applicantName").asText("");
+            if (!applicantName.isBlank()) {
+                List<Staff> matches = staffService.list(actor).stream()
+                        .filter(item -> applicantName.equals(item.getName()))
+                        .toList();
+                if (matches.size() == 1) applicantStaff = matches.get(0);
+            }
+        }
+        if (applicantStaff == null && (applicantId.isBlank() || applicantId.equals(actor.id()))) {
+            applicantStaff = staffService.getCurrent(actor);
+        }
         String employeeStaffId = firstNonBlank(formData.path("auxiliaryEmployeeStaffId").asText(""),
-                currentStaff == null ? "" : currentStaff.getId());
+                applicantStaff == null ? "" : applicantStaff.getId());
         String businessPersonStaffId = firstNonBlank(formData.path("auxiliaryBusinessPersonStaffId").asText(""),
                 formData.path("auxiliaryBusinessPersonId").asText(""));
         String supplierCode = formData.path("auxiliarySupplierCode").asText("");
@@ -477,8 +508,9 @@ public class FinanceServiceImpl implements FinanceService {
         voucher.put("summary", formData.path("summary").asText(document.path("summary").asText("")));
         voucher.put("department", departmentName);
         voucher.put("accountSetCode", accountSetCode);
+        voucher.put("accountBookCode", "001");
+        voucher.put("voucherTypeCode", "01");
         voucher.put("amount", debitTotal);
-        voucher.put("status", "已生成");
         voucher.put("wireFeeConfirmed", false);
         voucher.put("debitTotal", debitTotal);
         voucher.put("creditTotal", debitTotal);
@@ -712,10 +744,11 @@ public class FinanceServiceImpl implements FinanceService {
     }
 
     /** 执行业务处理；关键参数：status。 */
-    private String statusLabel(String status) {
+    private String statusLabel(String status, String paymentStatus) {
+        if ("UNPAID".equalsIgnoreCase(paymentStatus)) return "未付款";
         return switch (status) {
-            case "PUSHED" -> "已推送";
-            case "FAILED" -> "推送失败";
+            case "PUSHED", "SUCCESS", "COMPLETED" -> "已推送";
+            case "FAILED", "PUSH_FAILED", "ERROR" -> "推送失败";
             case "GENERATED", "PENDING" -> "已生成";
             default -> status;
         };

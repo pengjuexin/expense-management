@@ -6,7 +6,6 @@ import { CheckOutlined, DownOutlined, UpOutlined } from '@ant-design/icons';
 import { api, reportRequestError } from '../services/api';
 import { findConfigNode } from '../services/configSeed';
 import { formatCnyAmount } from '../formatters';
-import { VoucherEntriesPreview } from './Vouchers';
 
 const TYPE_NAME = { PREAPPROVAL: '事前审批', ADVANCE: '预付款', LOAN: '借支', REIMBURSEMENT: '报销' };
 const HIDDEN_FORM_FIELDS = new Set(['summary', 'amount', 'totalAmount', 'department', 'accountSetCode', 'expenseItems', 'invoiceItems', 'businessTypeName', 'sourcePreapprovalId', 'sourceAdvanceDocumentNo', 'offsetAmount', 'prepaymentOffsetAmount', 'prepaidOffsetAmount']);
@@ -178,11 +177,6 @@ function Approvals({ dispatch, location, history }) {
   const [returnTo, setReturnTo] = useState('start');
   const [returnNode, setReturnNode] = useState('');
   const detailRequestId = useRef(0);
-  const voucherRequestId = useRef(0);
-  const [voucherVisible, setVoucherVisible] = useState(false);
-  const [voucherLoading, setVoucherLoading] = useState(false);
-  const [voucherData, setVoucherData] = useState(null);
-  const [voucherError, setVoucherError] = useState('');
 
   useEffect(() => {
     let current = true;
@@ -281,14 +275,11 @@ function Approvals({ dispatch, location, history }) {
 
   useEffect(() => {
     detailRequestId.current += 1;
-    voucherRequestId.current += 1;
     setActiveTask(null);
     setApprovalDetail(null);
     setDetailLoading(false);
     setApprovalAction(null);
     setFlowTrackingVisible(false);
-    setVoucherVisible(false);
-    setVoucherLoading(false);
   }, [location?.pathname]);
 
   useEffect(() => {
@@ -337,45 +328,6 @@ function Approvals({ dispatch, location, history }) {
     } finally {
       setBusy(false);
     }
-  };
-
-  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
-  const openVoucher = async () => {
-    if (!activeTask || activeTask.documentType === 'PREAPPROVAL') return;
-    const requestId = ++voucherRequestId.current;
-    setVoucherVisible(true);
-    setVoucherLoading(true);
-    setVoucherData(null);
-    setVoucherError('');
-    try {
-      const result = await api.getVoucherPreview(activeTask.documentType, activeTask.documentId);
-      if (requestId !== voucherRequestId.current) return;
-      const preview = result?.voucher || result;
-      if (!preview || !(preview.lines || preview.entries || preview.details)) {
-        setVoucherError('暂无可预览的记账凭证');
-      } else {
-        setVoucherData({
-          ...activeTask,
-          ...preview,
-          documentNo: preview.documentNo || activeTask.documentNo,
-          documentType: preview.documentType || activeTask.documentType,
-          documentTypeName: preview.documentTypeName || activeTask.documentTypeName || TYPE_NAME[activeTask.documentType],
-          amount: preview.amount ?? activeTask.totalAmount,
-          totalAmount: preview.totalAmount ?? activeTask.totalAmount,
-        });
-      }
-    } catch (error) {
-      if (requestId === voucherRequestId.current) reportRequestError(error, '凭证加载失败');
-    } finally {
-      if (requestId === voucherRequestId.current) setVoucherLoading(false);
-    }
-  };
-
-  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
-  const closeVoucher = () => {
-    voucherRequestId.current += 1;
-    setVoucherVisible(false);
-    setVoucherLoading(false);
   };
 
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
@@ -501,12 +453,9 @@ function Approvals({ dispatch, location, history }) {
   const returnToSource = () => {
     if (busy) return;
     detailRequestId.current += 1;
-    voucherRequestId.current += 1;
     setActiveTask(null);
     setApprovalAction(null);
     setFlowTrackingVisible(false);
-    setVoucherVisible(false);
-    setVoucherLoading(false);
     if (returnPath) history?.push(returnPath);
   };
   const approvalDetailModal = <Modal className="approval-detail-modal" visible={!!activeTask}
@@ -586,8 +535,7 @@ function Approvals({ dispatch, location, history }) {
       <div className="approval-detail-footer">
         <span>当前节点：<b>{activeTask.nodeCode || '—'}</b></span>
         <Space>
-          {activeTask.documentType !== 'PREAPPROVAL' && <Button disabled={voucherLoading || detailLoading} onClick={openVoucher}>预览凭证</Button>}
-          <Button type="primary" disabled={detailLoading} onClick={() => setFlowTrackingVisible(true)}>流程跟踪</Button>
+          <Button disabled={detailLoading} onClick={() => setFlowTrackingVisible(true)}>流程跟踪</Button>
           {canTakeAction && <>
             <Button danger disabled={busy} onClick={() => openActionDialog('RETURN')}>退回</Button>
             <Button type="primary" disabled={busy} onClick={() => openActionDialog('APPROVE')}>通过</Button>
@@ -638,12 +586,6 @@ function Approvals({ dispatch, location, history }) {
           { title: '处理时间', dataIndex: 'time', width: 149 },
           { title: '处理意见', dataIndex: 'opinion', ellipsis: true, render: (value) => <Typography.Text title={value}>{value}</Typography.Text> },
         ]} />
-      </Modal>
-      <Modal className="voucher-detail-modal" visible={voucherVisible} title="凭证分录" width="min(1060px, 94vw)"
-        onCancel={closeVoucher} footer={<Button onClick={closeVoucher}>关闭</Button>} destroyOnClose
-        bodyStyle={{ maxHeight: 'calc(88vh - 100px)', overflowY: 'auto' }}>
-        {voucherError ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={voucherError} />
-          : <Spin spinning={voucherLoading}>{voucherData && <VoucherEntriesPreview row={voucherData} />}</Spin>}
       </Modal>
     </section>}
   </Modal>;

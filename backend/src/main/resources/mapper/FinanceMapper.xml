@@ -2,26 +2,33 @@
 <!-- 财务和凭证相关 SQL 映射。 -->
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.crown.expense.dao.finance.FinanceMapper">
-  <select id="vouchers" resultType="map">SELECT voucher_id AS voucherId,push_status AS pushStatus,voucher_json AS voucherJson,pushed_at AS pushedAt FROM feikong_voucher WHERE organization_id=#{organizationId} ORDER BY created_at DESC</select>
-  <sql id="voucherFilters">
-    <if test="type != null and type != ''">AND (JSON_UNQUOTE(JSON_EXTRACT(voucher_json,'$.documentTypeName')) LIKE CONCAT('%',#{type},'%') OR JSON_UNQUOTE(JSON_EXTRACT(voucher_json,'$.voucherType')) LIKE CONCAT('%',#{type},'%') OR JSON_UNQUOTE(JSON_EXTRACT(voucher_json,'$.bizType')) LIKE CONCAT('%',#{type},'%') OR JSON_UNQUOTE(JSON_EXTRACT(voucher_json,'$.approvalType')) LIKE CONCAT('%',#{type},'%'))</if>
-    <if test="summary != null and summary != ''">AND (JSON_UNQUOTE(JSON_EXTRACT(voucher_json,'$.summary')) LIKE CONCAT('%',#{summary},'%') OR JSON_UNQUOTE(JSON_EXTRACT(voucher_json,'$.title')) LIKE CONCAT('%',#{summary},'%'))</if>
-    <if test="department != null and department != ''">AND (JSON_UNQUOTE(JSON_EXTRACT(voucher_json,'$.department')) LIKE CONCAT('%',#{department},'%') OR JSON_UNQUOTE(JSON_EXTRACT(voucher_json,'$.departmentName')) LIKE CONCAT('%',#{department},'%') OR JSON_UNQUOTE(JSON_EXTRACT(voucher_json,'$.dept')) LIKE CONCAT('%',#{department},'%'))</if>
-    <if test="status == '已推送'">AND push_status='PUSHED'</if>
-    <if test="status == '推送失败'">AND push_status IN ('FAILED','PUSH_FAILED','ERROR')</if>
-    <if test="status == '已生成'">AND push_status IN ('GENERATED','PENDING')</if>
+  <sql id="approvedVoucherSource">
+    FROM feikong_voucher v
+    INNER JOIN feikong_document d ON d.organization_id=v.organization_id
+      AND d.document_type=v.document_type AND d.document_id=v.document_id
+    WHERE v.organization_id=#{organizationId} AND v.document_type&lt;&gt;'PREAPPROVAL' AND d.status='APPROVED'
   </sql>
-  <select id="countVouchers" resultType="long">SELECT COUNT(*) FROM feikong_voucher WHERE organization_id=#{organizationId}<include refid="voucherFilters"/></select>
-  <select id="pageVouchers" resultType="map">SELECT voucher_id AS voucherId,push_status AS pushStatus,voucher_json AS voucherJson,pushed_at AS pushedAt FROM feikong_voucher WHERE organization_id=#{organizationId}<include refid="voucherFilters"/> ORDER BY created_at DESC LIMIT #{limit} OFFSET #{offset}</select>
-  <select id="voucherForDocument" resultType="string">SELECT voucher_json FROM feikong_voucher WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId}</select>
-  <select id="voucherByIdOrNumber" resultType="map">SELECT voucher_id AS voucherId,push_status AS pushStatus,voucher_json AS voucherJson FROM feikong_voucher WHERE organization_id=#{organizationId} AND (voucher_id=#{id} OR document_no=#{id}) LIMIT 1</select>
+  <select id="vouchers" resultType="map">SELECT v.voucher_id AS voucherId,v.push_status AS pushStatus,v.payment_status AS paymentStatus,v.paid_at AS paidAt,v.voucher_json AS voucherJson,v.pushed_at AS pushedAt,v.created_at AS voucherCreatedAt <include refid="approvedVoucherSource"/> ORDER BY v.created_at DESC</select>
+  <sql id="voucherFilters">
+    <if test="type != null and type != ''">AND (JSON_UNQUOTE(JSON_EXTRACT(v.voucher_json,'$.documentTypeName')) LIKE CONCAT('%',#{type},'%') OR JSON_UNQUOTE(JSON_EXTRACT(v.voucher_json,'$.voucherType')) LIKE CONCAT('%',#{type},'%') OR JSON_UNQUOTE(JSON_EXTRACT(v.voucher_json,'$.bizType')) LIKE CONCAT('%',#{type},'%') OR JSON_UNQUOTE(JSON_EXTRACT(v.voucher_json,'$.approvalType')) LIKE CONCAT('%',#{type},'%'))</if>
+    <if test="summary != null and summary != ''">AND (JSON_UNQUOTE(JSON_EXTRACT(v.voucher_json,'$.summary')) LIKE CONCAT('%',#{summary},'%') OR JSON_UNQUOTE(JSON_EXTRACT(v.voucher_json,'$.title')) LIKE CONCAT('%',#{summary},'%'))</if>
+    <if test="department != null and department != ''">AND (JSON_UNQUOTE(JSON_EXTRACT(v.voucher_json,'$.department')) LIKE CONCAT('%',#{department},'%') OR JSON_UNQUOTE(JSON_EXTRACT(v.voucher_json,'$.departmentName')) LIKE CONCAT('%',#{department},'%') OR JSON_UNQUOTE(JSON_EXTRACT(v.voucher_json,'$.dept')) LIKE CONCAT('%',#{department},'%'))</if>
+    <if test="status == '未付款'">AND v.payment_status='UNPAID'</if>
+    <if test="status == '已推送'">AND v.payment_status='PAID' AND v.push_status IN ('PUSHED','SUCCESS','COMPLETED')</if>
+    <if test="status == '推送失败'">AND v.payment_status='PAID' AND v.push_status IN ('FAILED','PUSH_FAILED','ERROR')</if>
+    <if test="status == '已生成'">AND v.payment_status='PAID' AND v.push_status IN ('GENERATED','PENDING')</if>
+  </sql>
+  <select id="countVouchers" resultType="long">SELECT COUNT(*) <include refid="approvedVoucherSource"/><include refid="voucherFilters"/></select>
+  <select id="pageVouchers" resultType="map">SELECT v.voucher_id AS voucherId,v.push_status AS pushStatus,v.payment_status AS paymentStatus,v.paid_at AS paidAt,v.voucher_json AS voucherJson,v.pushed_at AS pushedAt,v.created_at AS voucherCreatedAt <include refid="approvedVoucherSource"/><include refid="voucherFilters"/> ORDER BY v.created_at DESC LIMIT #{limit} OFFSET #{offset}</select>
+  <select id="voucherForDocument" resultType="string">SELECT v.voucher_json <include refid="approvedVoucherSource"/> AND v.document_type=#{type} AND v.document_id=#{documentId}</select>
+  <select id="voucherByIdOrNumber" resultType="map">SELECT v.voucher_id AS voucherId,v.push_status AS pushStatus,v.payment_status AS paymentStatus,v.paid_at AS paidAt,v.voucher_json AS voucherJson,v.created_at AS voucherCreatedAt <include refid="approvedVoucherSource"/> AND (v.voucher_id=#{id} OR v.document_no=#{id}) LIMIT 1</select>
   <update id="updateVoucherJson">UPDATE feikong_voucher SET voucher_json=CAST(#{json} AS JSON) WHERE organization_id=#{organizationId} AND voucher_id=#{id} AND push_status&lt;&gt;'PUSHED'</update>
   <update id="markVoucherPushed">UPDATE feikong_voucher SET push_status='PUSHED',push_response_json=#{response},pushed_at=CURRENT_TIMESTAMP(3) WHERE voucher_id=#{id}</update>
   <select id="invoiceClaimCount" resultType="int">SELECT COUNT(*) FROM feikong_invoice_claim WHERE organization_id=#{organizationId} AND UPPER(invoice_no)=#{invoiceNo} AND document_id&lt;&gt;#{documentId}</select>
   <delete id="deleteInvoiceClaims">DELETE FROM feikong_invoice_claim WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId}</delete>
   <insert id="insertInvoiceClaim">INSERT INTO feikong_invoice_claim(organization_id,invoice_no,document_type,document_id,invoice_detail_id) VALUES(#{organizationId},#{invoiceNo},#{type},#{documentId},#{invoiceDetailId,jdbcType=VARCHAR})</insert>
   <select id="existingVoucherIds" resultType="string">SELECT voucher_id FROM feikong_voucher WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId}</select>
-  <insert id="saveVoucher">INSERT INTO feikong_voucher(voucher_id,organization_id,document_type,document_id,document_no,push_status,voucher_json) VALUES(#{id},#{organizationId},#{type},#{documentId},#{documentNo},'GENERATED',CAST(#{json} AS JSON)) ON DUPLICATE KEY UPDATE document_no=VALUES(document_no),voucher_json=VALUES(voucher_json),push_status=IF(push_status='PUSHED',push_status,'GENERATED')</insert>
+  <insert id="saveVoucher">INSERT INTO feikong_voucher(voucher_id,organization_id,document_type,document_id,document_no,push_status,payment_status,voucher_json) VALUES(#{id},#{organizationId},#{type},#{documentId},#{documentNo},'GENERATED','UNPAID',CAST(#{json} AS JSON)) ON DUPLICATE KEY UPDATE document_no=VALUES(document_no),voucher_json=VALUES(voucher_json),payment_status=IF(payment_status='PAID',payment_status,'UNPAID'),push_status=IF(push_status='PUSHED',push_status,'GENERATED')</insert>
   <insert id="insertAttachment">INSERT INTO feikong_attachment(attachment_id,organization_id,original_name,content_type,size_bytes,storage_key,uploaded_by) VALUES(#{id},#{organizationId},#{name},#{contentType},#{size},#{storageKey},#{actorId})</insert>
   <select id="attachment" resultType="map">SELECT original_name AS name,content_type AS contentType,storage_key AS storageKey FROM feikong_attachment WHERE attachment_id=#{id} AND organization_id=#{organizationId}</select>
 
