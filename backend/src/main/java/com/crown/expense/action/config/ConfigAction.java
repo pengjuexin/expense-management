@@ -59,10 +59,16 @@ public class ConfigAction {
         return ApiEnvelope.ok(Map.of("versionId", configService.activateCatalog(actor)));
     }
 
+    @PostMapping("/config/forms/{formId}/account-mappings")
+    public ApiEnvelope<JsonNode> createAccountMapping(@PathVariable String formId,
+                                                       @RequestBody JsonNode body, HttpServletRequest request) {
+        return ApiEnvelope.ok(configService.createAccountMapping(formId, body, actors.current(request)));
+    }
+
     @PutMapping("/config/forms/{formId}/account-mappings/{mappingId}")
-    public ApiEnvelope<JsonNode> saveAccountMapping(@PathVariable String formId, @PathVariable String mappingId,
-                                                     @RequestBody JsonNode body, HttpServletRequest request) {
-        return ApiEnvelope.ok(configService.saveAccountMapping(formId, mappingId, body, actors.current(request)));
+    public ApiEnvelope<JsonNode> updateAccountMapping(@PathVariable String formId, @PathVariable String mappingId,
+                                                       @RequestBody JsonNode body, HttpServletRequest request) {
+        return ApiEnvelope.ok(configService.updateAccountMapping(formId, mappingId, body, actors.current(request)));
     }
 
     @DeleteMapping("/config/forms/{formId}/account-mappings/{mappingId}")

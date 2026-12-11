@@ -119,7 +119,6 @@ export default function Rules() {
   const saveCatalogImmediately = async (next) => {
     clearTimeout(saveTimer.current);
     await api.saveConfigCatalog(next);
-    await api.activateConfigCatalog();
   };
 
   useEffect(() => {
@@ -164,6 +163,7 @@ export default function Rules() {
       await api.updateConfigCatalogNodeSettings(node.id, settings);
       setCatalog(updateNode(catalog, node.id, updater));
       setDirty(false);
+      return true;
     } catch (failure) { reportRequestError(failure, '节点设置保存失败'); }
     finally { setSavingConfig(false); }
   };
@@ -245,6 +245,7 @@ export default function Rules() {
     const target = findNodeById(catalog, targetId)?.node;
     if (!target) throw new Error('配置项不存在');
     clearTimeout(saveTimer.current);
+    if (dirty) { await saveCatalogImmediately(catalog); setDirty(false); }
     const isForm = kind === 'form';
     const configId = target.formId || target.id;
     const pointerKey = isForm ? 'formConfigId' : 'flowConfigId';
@@ -258,12 +259,7 @@ export default function Rules() {
       formDraft: undefined,
       flowDraft: undefined,
     }));
-    const revision = ++catalogRevision.current;
-    await saveCatalogImmediately(next);
-    if (revision === catalogRevision.current) {
-      setCatalog(next);
-      setDirty(false);
-    }
+    setCatalog(next);
   };
 
   /** 处理用户操作；关键参数：kind、inherit。 */
@@ -272,15 +268,12 @@ export default function Rules() {
     const pointerKey = kind === 'form' ? 'formConfigId' : 'flowConfigId';
     setSavingConfig(true);
     try {
-      const next = updateNode(catalog, node.id, (current) => ({
+      const saved = await persistNodeSettings({ [ownKey]: !inherit }, (current) => ({
         ...current,
         [ownKey]: !inherit,
         ...(inherit ? { [pointerKey]: null } : {}),
       }));
-      const revision = ++catalogRevision.current;
-      await saveCatalogImmediately(next);
-      if (revision === catalogRevision.current) { setCatalog(next); setDirty(false); }
-      message.success(inherit ? '已切换为继承上级配置' : '已切换为使用独立配置');
+      if (saved) message.success(inherit ? '已切换为继承上级配置' : '已切换为使用独立配置');
       } catch (failure) { reportRequestError(failure, '保存配置失败'); }
     finally { setSavingConfig(false); }
   };
@@ -562,6 +555,7 @@ export default function Rules() {
         catalogRevision.current += 1;
         setSavingConfig(true);
         try {
+          if (dirty) { await saveCatalogImmediately(catalog); setDirty(false); }
           await api.deleteAccountMapping(node.id, mapping.id || mapping.mappingId || mapping.subjectCode);
           setCatalog(nextCatalog);
           setDirty(false);
@@ -619,6 +613,7 @@ export default function Rules() {
       ...values,
       feeType: node.name,
       id: existing?.id || [node.id, values.departmentFeeCategory, values.subjectCode].join('-'),
+      sortOrder: existing?.sortOrder ?? mappings.length,
       subjectName: subject?.name || values.subjectName || existing?.subjectName || '',
       auxiliaryAccounting: values.auxiliaryAccounting || [],
     };
@@ -627,21 +622,14 @@ export default function Rules() {
       : mappings.map((item, index) => index === editingMappingIndex ? nextMapping : item);
     const nextCatalog = updateNode(catalog, node.id, (current) => ({ ...current, accountMappings: nextMappings }));
     const wasEditing = editingMappingIndex !== null;
-    clearTimeout(saveTimer.current);
-    catalogRevision.current += 1;
     setSavingConfig(true);
     try {
-      await api.saveAccountMapping(node.id, nextMapping.id, nextMapping);
+      if (dirty) { await saveCatalogImmediately(catalog); setDirty(false); }
+      if (wasEditing) await api.updateAccountMapping(node.id, nextMapping.id, nextMapping);
+      else await api.createAccountMapping(node.id, nextMapping);
       setCatalog(nextCatalog);
-      setDirty(false);
       closeMappingDialog();
       message.success(wasEditing ? '科目映射已更新' : '科目映射已添加');
-      try {
-        const refreshedCatalog = await api.getConfigCatalog();
-        setCatalog(refreshedCatalog || nextCatalog);
-      } catch (refreshFailure) {
-        reportRequestError(refreshFailure, '科目映射已保存，但页面刷新失败');
-      }
     } catch (failure) {
       reportRequestError(failure, '科目映射保存失败');
     } finally {
@@ -653,9 +641,13 @@ export default function Rules() {
 /** 实现此模块的界面或数据处理逻辑；关键参数：{ visible、value、family、isFolder、formId、templates、saving、onSave、onCancel、onSaveTemplate、onDeleteTemplate }。 */
 function FormDesigner({ visible, value, family, isFolder = false, formId, templates, saving, onSave, onCancel, onSaveTemplate, onDeleteTemplate }) {
   const preapproval = family === 'PREAPPROVAL' && !isFolder;
-  const [groups, setGroups] = useState(() => normalizeGroups(value, preapproval));
+  const designerIdSequence = useRef(0);
+  const createDesignerId = () => 'designer-field-' + (++designerIdSequence.current);
+  const [groups, setGroups] = useState(() => normalizeGroups(value, preapproval).map((group) => ({
+    ...group, fields: group.fields.map((item) => ({ ...item, __designerId: createDesignerId() })),
+  })));
   const [selectedGroup, setSelectedGroup] = useState(0);
-  const [selectedField, setSelectedField] = useState(() => normalizeGroups(value, preapproval)[0]?.fields?.[0]?.key || null);
+  const [selectedField, setSelectedField] = useState(() => groups[0]?.fields?.[0]?.__designerId || null);
   const [addGroupName, setAddGroupName] = useState('');
   const [groupDialog, setGroupDialog] = useState(false);
   const [previewVisible, setPreviewVisible] = useState(false);
@@ -676,9 +668,9 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
     return !templateFormId || templateFormId === formId;
   });
   const activeGroup = groups[selectedGroup];
-  const field = activeGroup?.fields.find((item) => item.key === selectedField);
+  const field = activeGroup?.fields.find((item) => item.__designerId === selectedField);
   const usedBusinessFields = new Set(groups.flatMap((group) => group.fields)
-    .filter((item) => item.key !== selectedField)
+    .filter((item) => item.__designerId !== selectedField)
     .map((item) => item.businessField)
     .filter(Boolean));
   const businessFieldOptions = businessFields
@@ -686,13 +678,13 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
     .map((item) => ({ value: item.businessFieldKey, label: item.fieldLabel + '（' + item.targetColumn + '）' }));
   /** 实现此模块的界面或数据处理逻辑；关键参数：key、nextValue。 */
   const updateField = (key, nextValue) => setGroups((current) => current.map((group, index) => index !== selectedGroup ? group : ({
-    ...group, fields: group.fields.map((item) => item.key === selectedField ? { ...item, [key]: nextValue } : item),
+    ...group, fields: group.fields.map((item) => item.__designerId === selectedField ? { ...item, [key]: nextValue } : item),
   })));
   /** 实现此模块的界面或数据处理逻辑；关键参数：type。 */
   const appendField = (type) => {
     if (!activeGroup) return;
-    const next = { key: 'field_' + Date.now().toString(36), label: componentTypes.find((item) => item[0] === type)?.[1] || '新字段', type, required: false, width: 12, placeholder: '', options: [], dataSource: 'static', dictionary: '费用类型' };
-    setGroups((current) => current.map((group, index) => index === selectedGroup ? { ...group, fields: [...group.fields, next] } : group)); setSelectedField(next.key);
+    const next = { __designerId: createDesignerId(), key: 'field_' + Date.now().toString(36), label: componentTypes.find((item) => item[0] === type)?.[1] || '新字段', type, required: false, width: 12, placeholder: '', options: [], dataSource: 'static', dictionary: '费用类型' };
+    setGroups((current) => current.map((group, index) => index === selectedGroup ? { ...group, fields: [...group.fields, next] } : group)); setSelectedField(next.__designerId);
   };
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const addGroup = () => { const name = addGroupName.trim(); if (!name) return; setGroups((current) => [...current, { id: idFor(name), name, fields: [] }]); setSelectedGroup(groups.length); setSelectedField(null); setGroupDialog(false); setAddGroupName(''); };
@@ -708,15 +700,18 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
   /** 实现此模块的界面或数据处理逻辑；关键参数：index。 */
   const removeGroup = (index) => { if (groups.length === 1) { message.warning('至少保留一个分组'); return; } setGroups((current) => current.filter((_, i) => i !== index)); setSelectedGroup(Math.max(0, index - 1)); setSelectedField(null); };
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
-  const removeField = () => { setGroups((current) => current.map((group, index) => index === selectedGroup ? { ...group, fields: group.fields.filter((item) => item.key !== selectedField) } : group)); setSelectedField(null); };
+  const removeField = () => { setGroups((current) => current.map((group, index) => index === selectedGroup ? { ...group, fields: group.fields.filter((item) => item.__designerId !== selectedField) } : group)); setSelectedField(null); };
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const commit = () => {
-    const fields = groups.flatMap((group) => group.fields);
+    const persistedGroups = groups.map((group) => ({
+      ...group, fields: group.fields.map(({ __designerId, ...item }) => item),
+    }));
+    const fields = persistedGroups.flatMap((group) => group.fields);
     const keys = fields.map((item) => item.key);
     if (fields.some((item) => !String(item.key || '').trim() || !String(item.label || '').trim())) { message.error('请填写字段名称和绑定字段'); return; }
     if (new Set(keys).size !== keys.length) { message.error('绑定字段不能重复'); return; }
     const mergedFields = new Map([...(value.schema?.fields || []), ...fields].map((item) => [item.key, item]));
-    onSave(normalizeForm({ ...value, groups, schema: { ...(value.schema || {}), fields: [...mergedFields.values()] } }, family));
+    onSave(normalizeForm({ ...value, groups: persistedGroups, schema: { ...(value.schema || {}), fields: [...mergedFields.values()] } }, family));
   };
   /** 实现此模块的界面或数据处理逻辑；关键参数：key、value。 */
   const setPreviewValue = (key, value) => setPreviewValues((current) => ({ ...current, [key]: value }));
@@ -756,24 +751,24 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
   /** 实现此模块的界面或数据处理逻辑；关键参数：template。 */
   const addTemplate = (template) => {
     const stamp = Date.now().toString(36);
-    const group = { id: idFor(template.name), name: template.name, fields: template.fields.map((item, index) => ({ ...item, key: (item.key || 'field_' + index) + '_' + stamp })) };
+    const group = { id: idFor(template.name), name: template.name, fields: template.fields.map((item, index) => ({ ...item, __designerId: createDesignerId(), key: (item.key || 'field_' + index) + '_' + stamp })) };
     setGroups((current) => [...current, group]); setSelectedGroup(groups.length); setSelectedField(null);
   };
   /** 转换或呈现数据；关键参数：group、index、preview。 */
   const renderGroupCard = (group, index, preview = false) => <div key={group.id} className={'form-group-card' + (!preview && selectedGroup === index ? ' active' : '')} onClick={preview ? undefined : () => { setSelectedGroup(index); setSelectedField(null); }}>
     <div className="form-group-heading"><Input value={group.name} disabled={preview} onClick={(event) => event.stopPropagation()} onChange={(event) => renameGroup(index, event.target.value)} />
       {!preview && <Space size={0} className="form-group-toolbar">
-          {preapproval && <Button type="link" size="small" disabled={!group.fields.length} onClick={(event) => { event.stopPropagation(); onSaveTemplate(group, formId); }}>另存为模板</Button>}
+          {preapproval && <Button type="link" size="small" disabled={!group.fields.length} onClick={(event) => { event.stopPropagation(); onSaveTemplate({ ...group, fields: group.fields.map(({ __designerId, ...item }) => item) }, formId); }}>另存为模板</Button>}
         <Button type="link" size="small" disabled={index === 0} icon={<ArrowUpOutlined />} onClick={(event) => { event.stopPropagation(); moveGroup(index, -1); }}>上移</Button>
         <Button type="link" size="small" disabled={index === groups.length - 1} icon={<ArrowDownOutlined />} onClick={(event) => { event.stopPropagation(); moveGroup(index, 1); }}>下移</Button>
         <Button type="link" size="small" danger icon={<DeleteOutlined />} onClick={(event) => { event.stopPropagation(); removeGroup(index); }}>删除</Button>
       </Space>}
     </div>
-    {group.fields.length ? <div className="form-group-fields-grid">{group.fields.map((item) => <div key={item.key}
-      className={'form-field-preview' + (!preview && selectedField === item.key && selectedGroup === index ? ' selected' : '')}
+    {group.fields.length ? <div className="form-group-fields-grid">{group.fields.map((item) => <div key={item.__designerId}
+      className={'form-field-preview' + (!preview && selectedField === item.__designerId && selectedGroup === index ? ' selected' : '')}
       style={{ gridColumn: 'span ' + (item.type === 'table' ? 12 : Math.max(1, Math.min(12, Math.round((Number(item.width) || 12) / 2)))) }}
-      onClick={preview ? (event) => event.stopPropagation() : (event) => { event.stopPropagation(); setSelectedGroup(index); setSelectedField(item.key); }} role={preview ? undefined : 'button'} tabIndex={preview ? undefined : 0}
-      onKeyDown={preview ? undefined : (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedGroup(index); setSelectedField(item.key); } }}>
+      onClick={preview ? (event) => event.stopPropagation() : (event) => { event.stopPropagation(); setSelectedGroup(index); setSelectedField(item.__designerId); }} role={preview ? undefined : 'button'} tabIndex={preview ? undefined : 0}
+      onKeyDown={preview ? undefined : (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedGroup(index); setSelectedField(item.__designerId); } }}>
       <label>{item.label}{item.required && <em>*</em>}</label>{previewControl(item, preview)}
     </div>)}</div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前分组还没有组件" />}
     {!preview && <div className="form-group-actions"><Dropdown trigger={['click']} overlay={<Menu onClick={({ key }) => { setSelectedGroup(index); appendField(key); }}>

@@ -83,6 +83,8 @@ public class ConfigServiceImpl implements ConfigService {
         if (requested == null || !requested.isObject()) throw ApiException.badRequest("节点设置必须是对象");
         Map<String, Object> values = new LinkedHashMap<>();
         putBooleanSetting(requested, values, "enabled");
+        putBooleanSetting(requested, values, "ownForm");
+        putBooleanSetting(requested, values, "ownFlow");
         putBooleanSetting(requested, values, "needInvoice");
         putBooleanSetting(requested, values, "needDetail");
         putBooleanSetting(requested, values, "needApplicationContent");
@@ -117,32 +119,58 @@ public class ConfigServiceImpl implements ConfigService {
 
     @Override
     @Transactional
-    public JsonNode saveAccountMapping(String formId, String mappingId, JsonNode mapping, Actor actor) {
+    public JsonNode createAccountMapping(String formId, JsonNode mapping, Actor actor) {
+        Map<String, Object> node = mappingNode(formId, mapping);
+        String mappingId = jsons.text(mapping, "id", null);
+        ObjectNode saved = normalizedMapping(mapping, mappingId, string(node, "node_name"));
+        mapper.insertAccountMapping(mappingRow(saved, formId, saved.path("sortOrder").asInt(0)));
+        return saved;
+    }
+
+    @Override
+    @Transactional
+    public JsonNode updateAccountMapping(String formId, String mappingId, JsonNode mapping, Actor actor) {
         if (mapping == null || !mapping.isObject()) throw ApiException.badRequest("科目映射内容不能为空");
-        JsonNode catalog = catalog(false);
-        Match match = find(catalog, formId, new ArrayList<>());
-        if (match == null || !"form".equals(match.node().path("kind").asText())) throw ApiException.notFound("单据表单不存在");
+        Map<String, Object> node = mapper.selectAccountMappingContext(formId, mappingId);
+        if (node == null || !"FORM".equalsIgnoreCase(string(node, "node_kind")))
+            throw ApiException.notFound("单据表单不存在");
+        if (node.get("mapping_id") == null)
+            throw ApiException.notFound("科目映射不存在");
+        validateMappingAuxiliary(mapping, node);
+        ObjectNode saved = normalizedMapping(mapping, mappingId, string(node, "node_name"));
+        mapper.updateAccountMapping(mappingRow(saved, formId, saved.path("sortOrder").asInt(0)));
+        return saved;
+    }
+
+    private Map<String, Object> mappingNode(String formId, JsonNode mapping) {
+        if (mapping == null || !mapping.isObject()) throw ApiException.badRequest("科目映射内容不能为空");
+        Map<String, Object> node = mapper.selectCatalogConfigNode(formId);
+        if (node == null || !"FORM".equalsIgnoreCase(string(node, "node_kind")))
+            throw ApiException.notFound("单据表单不存在");
+        validateMappingAuxiliary(mapping, node);
+        return node;
+    }
+
+    private void validateMappingAuxiliary(JsonNode mapping, Map<String, Object> node) {
         JsonNode auxiliary = mapping.path("auxiliaryAccounting").isArray()
                 ? mapping.path("auxiliaryAccounting") : mapping.path("auxiliary");
-        if (!match.node().path("other").path("needDetail").asBoolean(false)
+        if (!bool(node.get("need_payment_detail"))
                 && (hasAux(auxiliary, "银行账号") || hasAux(auxiliary, "银行卡"))) {
             throw ApiException.badRequest("请先在单据其他配置中开启关联付款，再勾选银行账号辅助核算");
         }
+    }
+
+    private ObjectNode normalizedMapping(JsonNode mapping, String mappingId, String formName) {
+        if (mappingId == null || mappingId.isBlank()) throw ApiException.badRequest("科目映射标识不能为空");
         ObjectNode saved = jsons.object(mapping);
         saved.put("id", mappingId);
-        saved.put("feeType", match.node().path("name").asText());
-        Map<String, Object> row = mappingRow(saved, formId, 0);
-        mapper.deleteAccountMapping(formId, mappingId);
-        mapper.insertAccountMapping(row);
+        saved.put("feeType", formName);
         return saved;
     }
 
     @Override
     @Transactional
     public void deleteAccountMapping(String formId, String mappingId, Actor actor) {
-        JsonNode catalog = catalog(false);
-        Match match = find(catalog, formId, new ArrayList<>());
-        if (match == null || !"form".equals(match.node().path("kind").asText())) throw ApiException.notFound("单据表单不存在");
         if (mapper.deleteAccountMapping(formId, mappingId) == 0) throw ApiException.notFound("科目映射不存在");
     }
 
@@ -264,6 +292,7 @@ public class ConfigServiceImpl implements ConfigService {
             item.put("departmentFeeCategory", value(row, "department_fee_category"));
             item.put("subjectCode", value(row, "subject_code"));
             item.put("subjectName", value(row, "subject_name"));
+            item.put("sortOrder", number(row.get("sort_order"), 0));
             ArrayNode auxiliary = item.putArray("auxiliaryAccounting");
             addAux(auxiliary, row, "auxiliary_supplier", "供应商");
             addAux(auxiliary, row, "auxiliary_department", "部门");
@@ -336,33 +365,34 @@ public class ConfigServiceImpl implements ConfigService {
     /** 表单读取：先读当前生效版本，再读系统默认版本。 */
     @Override
     public JsonNode form(String key, Long version) {
-        String resolved = resolveConfigKey(key, "form");
         if (version != null) {
             JsonNode typed = formByVersionId(version);
             if (typed != null) return typed;
             if (version == 1L) {
-                JsonNode system = formBySystem(key, resolved, familyOf(key));
+                ConfigResolution resolution = resolveConfiguration(key, "form");
+                JsonNode system = formBySystem(key, resolution.configKey(), resolution.family());
                 if (system != null) return system;
                 throw defaultsNotInitialized("form", key);
             }
             throw ApiException.notFound("指定的表单版本不存在");
         }
 
-        Long active = activeVersionId(key, "form");
+        ConfigResolution resolution = resolveConfiguration(key, "form");
+        Long active = resolution.versionId();
         JsonNode typed = active == null ? null : formByVersionId(active);
         if (typed != null) return typed;
-        JsonNode system = formBySystem(key, resolved, familyOf(key));
+        JsonNode system = formBySystem(key, resolution.configKey(), resolution.family());
         if (system != null) return system;
         throw defaultsNotInitialized("form", key);
     }
 
     @Override
     public JsonNode flow(String key) {
-        String resolved = resolveConfigKey(key, "flow");
-        Long active = activeVersionId(key, "flow");
+        ConfigResolution resolution = resolveConfiguration(key, "flow");
+        Long active = resolution.versionId();
         JsonNode typed = active == null ? null : flowByVersionId(active);
         if (typed != null) return typed;
-        JsonNode system = flowBySystem(key, resolved, familyOf(key));
+        JsonNode system = flowBySystem(key, resolution.configKey(), resolution.family());
         if (system != null) return system;
         throw defaultsNotInitialized("flow", key);
     }
@@ -630,50 +660,44 @@ public class ConfigServiceImpl implements ConfigService {
 
     @Override
     public String resolveConfigKey(String requested, String kind) {
-        JsonNode tree = catalog(true);
-        Match match = find(tree, requested, new ArrayList<>());
-        if (match == null) return requested;
-        if (!inheritsFromParent(match, kind)) {
-            return jsons.text(match.node(), "formId", match.node().path("id").asText(requested));
-        }
-        String ownField = "form".equals(kind) ? "ownForm" : "ownFlow";
-        for (int i = match.ancestors().size() - 2; i >= 0; i--) {
-            JsonNode ancestor = match.ancestors().get(i);
-            if (ancestor.path(ownField).asBoolean(false)) return jsons.text(ancestor, "formId", ancestor.path("id").asText(requested));
-        }
-        JsonNode root = match.ancestors().get(0);
-        return jsons.text(root, "formId", root.path("id").asText(requested));
+        return resolveConfiguration(requested, kind).configKey();
     }
 
-    private boolean inheritsFromParent(Match match, String kind) {
-        if (match == null || match.ancestors().size() <= 1) return false;
-        String ownField = "form".equals(kind) ? "ownForm" : "ownFlow";
-        if (match.node().hasNonNull(ownField)) return !match.node().path(ownField).asBoolean(false);
-        return false;
-    }
+    private ConfigResolution resolveConfiguration(String requested, String kind) {
+        List<Map<String, Object>> chain = new ArrayList<>();
+        String nodeId = requested;
+        while (nodeId != null && !nodeId.isBlank() && chain.size() < 64) {
+            Map<String, Object> row = mapper.selectCatalogConfigNode(nodeId);
+            if (row == null) break;
+            chain.add(row);
+            nodeId = string(row, "parent_node_id");
+        }
+        if (chain.isEmpty()) return new ConfigResolution(requested, null, requested);
 
-    private long activeVersionId(String requested, String kind) {
-        Match match = find(catalog(true), requested, new ArrayList<>());
-        String versionField = "form".equals(kind) ? "formConfigId" : "flowConfigId";
-        String ownField = "form".equals(kind) ? "ownForm" : "ownFlow";
-        if (match != null) {
-            boolean ownsConfig = match.node().path(ownField).asBoolean(true);
-            if (ownsConfig) {
-                // 使用独立配置时只认本节点指针；指针为空也不能误用父节点。
-                if (match.node().hasNonNull(versionField)) return match.node().path(versionField).asLong();
-            } else {
-                for (int i = match.ancestors().size() - 2; i >= 0; i--) {
-                    JsonNode ancestor = match.ancestors().get(i);
-                    if (ancestor.path(ownField).asBoolean(true) && ancestor.hasNonNull(versionField)) {
-                        return ancestor.path(versionField).asLong();
-                    }
-                }
+        String ownField = "form".equals(kind) ? "own_form" : "own_flow";
+        String versionField = "form".equals(kind) ? "form_config_id" : "flow_config_id";
+        Map<String, Object> current = chain.get(0);
+        boolean ownsCurrent = bool(current.get(ownField));
+        String configKey = string(current, "node_id");
+        Long versionId = ownsCurrent ? longValue(current.get(versionField)) : null;
+
+        if (!ownsCurrent) {
+            configKey = null;
+            for (int i = 1; i < chain.size(); i++) {
+                Map<String, Object> ancestor = chain.get(i);
+                if (!bool(ancestor.get(ownField))) continue;
+                if (configKey == null) configKey = string(ancestor, "node_id");
+                if (versionId == null) versionId = longValue(ancestor.get(versionField));
             }
+            if (configKey == null) configKey = string(chain.get(chain.size() - 1), "node_id");
         }
-        String configKey = resolveConfigKey(requested, kind);
-        Map<String, Object> system = mapper.selectSystemVersion(kind, configKey);
-        if (system == null) system = mapper.selectSystemVersion("form".equals(kind) ? "folder-form" : "flow", familyOf(requested));
-        return system == null ? 1L : longValue(system.get("versionId"));
+
+        String family = string(current, "document_family");
+        if (family == null || family.isBlank()) {
+            family = string(chain.get(chain.size() - 1), "document_family");
+            if (family == null || family.isBlank()) family = string(chain.get(chain.size() - 1), "node_id");
+        }
+        return new ConfigResolution(configKey == null ? requested : configKey, versionId, family);
     }
 
     @Override
@@ -740,6 +764,7 @@ public class ConfigServiceImpl implements ConfigService {
     }
 
     private record Match(JsonNode node, List<JsonNode> ancestors) { }
+    private record ConfigResolution(String configKey, Long versionId, String family) { }
 
     private Match find(JsonNode nodes, String id, List<JsonNode> ancestors) {
         if (nodes == null || !nodes.isArray()) return null;
@@ -751,16 +776,6 @@ public class ConfigServiceImpl implements ConfigService {
             if (child != null) return child;
         }
         return null;
-    }
-
-    private String familyOf(String id) {
-        Match match = find(catalog(true), id, new ArrayList<>());
-        if (match != null) {
-            String family = jsons.text(match.node(), "family", null);
-            if (family != null) return family;
-            return match.ancestors().get(0).path("id").asText();
-        }
-        return id;
     }
 
     private ApiException defaultsNotInitialized(String kind, String key) {

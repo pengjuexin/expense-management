@@ -25,7 +25,9 @@ public interface ConfigService {
     long activateCatalog(Actor actor);
 
     /** 保存单条科目映射，避免客户端提交整份配置目录。 */
-    JsonNode saveAccountMapping(String formId, String mappingId, JsonNode mapping, Actor actor);
+    JsonNode createAccountMapping(String formId, JsonNode mapping, Actor actor);
+
+    JsonNode updateAccountMapping(String formId, String mappingId, JsonNode mapping, Actor actor);
 
     /** 删除指定表单下的一条科目映射。 */
     void deleteAccountMapping(String formId, String mappingId, Actor actor);

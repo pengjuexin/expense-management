@@ -28,10 +28,31 @@
   <delete id="deleteCatalogNodes">DELETE FROM feikong_config_catalog_node</delete>
   <delete id="deleteNodePreapprovalForms">DELETE FROM feikong_config_node_preapproval_form WHERE node_id=#{nodeId}</delete>
   <select id="catalogNodeExists" resultType="int">SELECT COUNT(*) FROM feikong_config_catalog_node WHERE node_id=#{nodeId}</select>
+  <select id="selectCatalogConfigNode" resultType="map">
+    SELECT node_id, parent_node_id, node_name, node_kind, document_family,
+           form_config_id, flow_config_id, own_form, own_flow, need_payment_detail
+    FROM feikong_config_catalog_node WHERE node_id=#{nodeId}
+  </select>
+  <select id="selectAccountMappingContext" resultType="map">
+    SELECT n.node_id, n.node_name, n.node_kind, n.need_payment_detail,
+           m.mapping_id AS mapping_id
+    FROM feikong_config_catalog_node n
+    LEFT JOIN feikong_config_account_mapping m
+      ON m.form_node_id=n.node_id AND m.mapping_id=#{mappingId}
+    WHERE n.node_id=#{formId}
+  </select>
   <update id="updateCatalogNodeName">UPDATE feikong_config_catalog_node SET node_name=#{nodeName} WHERE node_id=#{nodeId}</update>
   <update id="updateCatalogNodeSettings">
     UPDATE feikong_config_catalog_node
     <set>
+      <if test="settings.ownForm != null">
+        own_form=#{settings.ownForm},
+        form_config_id=CASE WHEN #{settings.ownForm}=0 THEN NULL ELSE form_config_id END,
+      </if>
+      <if test="settings.ownFlow != null">
+        own_flow=#{settings.ownFlow},
+        flow_config_id=CASE WHEN #{settings.ownFlow}=0 THEN NULL ELSE flow_config_id END,
+      </if>
       <if test="settings.enabled != null">enabled=#{settings.enabled},</if>
       <if test="settings.needInvoice != null">need_invoice=#{settings.needInvoice},</if>
       <if test="settings.needDetail != null">need_payment_detail=#{settings.needDetail},</if>
@@ -42,6 +63,16 @@
     WHERE node_id=#{nodeId}
   </update>
   <delete id="deleteAccountMapping">DELETE FROM feikong_config_account_mapping WHERE form_node_id=#{formId} AND mapping_id=#{mappingId}</delete>
+  <update id="updateAccountMapping">
+    UPDATE feikong_config_account_mapping SET
+      account_set_code=#{mapping.accountSetCode}, department_fee_category=#{mapping.departmentFeeCategory},
+      subject_code=#{mapping.subjectCode}, subject_name=#{mapping.subjectName},
+      auxiliary_person=#{mapping.auxiliaryPerson}, auxiliary_department=#{mapping.auxiliaryDepartment},
+      auxiliary_project=#{mapping.auxiliaryProject}, auxiliary_supplier=#{mapping.auxiliarySupplier},
+      auxiliary_contract=#{mapping.auxiliaryContract}, auxiliary_bank_card=#{mapping.auxiliaryBankCard},
+      auxiliary_business_person=#{mapping.auxiliaryBusinessPerson}, sort_order=#{mapping.sortOrder}
+    WHERE form_node_id=#{mapping.formNodeId} AND mapping_id=#{mapping.mappingId}
+  </update>
   <insert id="insertCatalogNode">
     INSERT INTO feikong_config_catalog_node(
       node_id,parent_node_id,node_name,node_kind,document_family,form_config_id,flow_config_id,

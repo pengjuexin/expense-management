@@ -1317,7 +1317,7 @@ COMMIT;
   -- ===== 账簿科目五字段数据 =====
   -- 从《U9会计科目及辅助核算8.28.xlsx》第一张工作表导入五个科目字段；多项辅助核算使用 | 分隔。
   START TRANSACTION;
-  DELETE FROM feikong_ledger_subject;
+
   INSERT INTO feikong_ledger_subject(subject_code,subject_name,balance_direction,subject_attribute_name,available_auxiliary_accounting) VALUES
     ('1001','库存现金','借方余额','速动资产',''),
     ('100101','零用金','借方余额','速动资产',''),
@@ -1930,7 +1930,6 @@ START TRANSACTION;
 -- 账套
 
 -- 根节点（统一机构表，账套 parent 指向本节点）
-DELETE FROM feikong_resource_department WHERE organization_id = '1';
 INSERT INTO feikong_resource_department(org_id,organization_id,org_name,org_code,type_id,org_type_name,parent_id,status,remark,seq,remove_flag,created_by,updated_by) VALUES
 ('root','1','根节点','ROOT','ROOT','根节点',NULL,'S','',0,'N','seed-config-defaults','seed-config-defaults')
 ON DUPLICATE KEY UPDATE org_name=VALUES(org_name),org_code=VALUES(org_code),type_id='ROOT',org_type_name='根节点',parent_id=VALUES(parent_id),status=VALUES(status),remove_flag='N',updated_by=VALUES(updated_by),updated_at=CURRENT_TIMESTAMP(3);
@@ -2615,7 +2614,7 @@ INSERT INTO feikong_approval_instance(instance_id,organization_id,document_type,
 ('seed-instance-seed-voucher-036','1','ADVANCE','seed-voucher-036','engineering-advance',1,2,'COMPLETED','2026-11-01 09:00:00','2026-11-26 10:00:00')
 ON DUPLICATE KEY UPDATE flow_key=VALUES(flow_key),flow_version_id=VALUES(flow_version_id),current_step=VALUES(current_step),status=VALUES(status),created_at=VALUES(created_at),completed_at=VALUES(completed_at);
 -- 审批实例步骤快照（重新导入演示数据时先清理）
-DELETE FROM feikong_approval_instance_step WHERE instance_id LIKE 'seed-instance-%';
+
 INSERT INTO `feikong_approval_instance_step` (`step_id`, `instance_id`, `step_index`, `node_key`, `node_name`, `node_type`, `sign_rule`, `condition_logic`, `condition_matched`, `selected_role_key`, `selected_role_name`) VALUES ('0831f8ad-2808-4a4f-8f5a-fa2416f3b489','seed-instance-demo-approval-131',2,'seed-node-3','财务核算会计','APPROVER',NULL,NULL,NULL,'role-finance-accountant','财务核算会计');
 INSERT INTO `feikong_approval_instance_step` (`step_id`, `instance_id`, `step_index`, `node_key`, `node_name`, `node_type`, `sign_rule`, `condition_logic`, `condition_matched`, `selected_role_key`, `selected_role_name`) VALUES ('145c1fc5-fbe0-4f26-a03c-6507dbe8d6a1','seed-instance-demo-advance-021',0,'seed-node-1','店长审批','APPROVER',NULL,NULL,NULL,'role-store-manager','店长');
 INSERT INTO `feikong_approval_instance_step` (`step_id`, `instance_id`, `step_index`, `node_key`, `node_name`, `node_type`, `sign_rule`, `condition_logic`, `condition_matched`, `selected_role_key`, `selected_role_name`) VALUES ('1de94f86-a7cf-41eb-a295-ae47aeb48083','seed-instance-demo-approval-131',1,'seed-node-2','部门负责人','APPROVER',NULL,NULL,NULL,'role-department-head','部门负责人');
@@ -2704,8 +2703,6 @@ INSERT INTO feikong_approval_task(task_id,organization_id,instance_id,document_t
 ('seed-history-task-demo-approval-119-2','1','seed-instance-demo-approval-119','REIMBURSEMENT','demo-approval-119',0,'seed-history-node-1','店长审批','店长审批','demo.finance','财务总监','APPROVED','2026-11-14 09:02:00','2026-11-14 09:02:00')
 ON DUPLICATE KEY UPDATE instance_id=VALUES(instance_id),step_index=VALUES(step_index),node_id=VALUES(node_id),node_name=VALUES(node_name),assigned_role=VALUES(assigned_role),assigned_user_id=VALUES(assigned_user_id),assigned_user_name=VALUES(assigned_user_name),task_status=VALUES(task_status),arrived_at=VALUES(arrived_at),handled_at=VALUES(handled_at);
 -- 审批日志和抄送使用自增主键，重新导入演示数据前先清掉演示单据的旧记录，避免重复累积。
-DELETE FROM feikong_approval_log WHERE document_id LIKE 'demo-%' OR document_id LIKE 'seed-%';
-DELETE FROM feikong_approval_cc WHERE document_id LIKE 'demo-%' OR document_id LIKE 'seed-%';
 INSERT INTO feikong_approval_log(organization_id,instance_id,document_type,document_id,task_id,step_index,node_name,actor_id,actor_name,action_code,action_label,opinion,created_at) VALUES
 ('1','seed-instance-demo-pre-008','PREAPPROVAL','demo-pre-008',NULL,-1,'提单人','demo.applicant','王静','SUBMIT','提交申请','提交审批','2026-11-18 09:26:00'),
 ('1','seed-instance-demo-bx-124','REIMBURSEMENT','demo-bx-124',NULL,-1,'提单人','demo.applicant','陈琳','SUBMIT','提交申请','提交审批','2026-11-21 10:42:00'),
@@ -2792,20 +2789,7 @@ INSERT INTO feikong_config_catalog_node (node_id,parent_node_id,node_name,node_k
 ('generic-reimbursement','reimbursement-other','通用报销单','FORM','REIMBURSEMENT',NULL,NULL,2,1,'已发布',1,1,1,1,1,1,0)
 ON DUPLICATE KEY UPDATE parent_node_id=VALUES(parent_node_id),node_name=VALUES(node_name),node_kind=VALUES(node_kind),document_family=VALUES(document_family),form_config_id=VALUES(form_config_id),flow_config_id=VALUES(flow_config_id),sort_order=VALUES(sort_order),enabled=VALUES(enabled),publish_status=VALUES(publish_status),own_form=VALUES(own_form),own_flow=VALUES(own_flow),need_invoice=VALUES(need_invoice),need_payment_detail=VALUES(need_payment_detail),need_application_content=VALUES(need_application_content),require_preapproval=VALUES(require_preapproval),project_budget_control=VALUES(project_budget_control);
 -- 默认菜单指向本脚本写入的系统表单/流程版本；不依赖应用启动时的数据回填。
-UPDATE feikong_config_catalog_node n
-SET form_config_id=COALESCE(
-  (SELECT v.version_id FROM feikong_config_version v WHERE v.config_kind='form' AND v.config_key=n.node_id AND v.is_system=1 ORDER BY v.version_no DESC LIMIT 1),
-  (SELECT v.version_id FROM feikong_config_version v WHERE v.config_kind='folder-form' AND v.config_key=n.node_id AND v.is_system=1 ORDER BY v.version_no DESC LIMIT 1),
-  (SELECT v.version_id FROM feikong_config_version v WHERE v.config_kind='folder-form' AND v.config_key=n.document_family AND v.is_system=1 ORDER BY v.version_no DESC LIMIT 1),
-  (SELECT v.version_id FROM feikong_config_version v WHERE v.config_kind='folder-form' AND v.config_key='default' AND v.is_system=1 ORDER BY v.version_no DESC LIMIT 1)
-)
-WHERE n.own_form=1;
-UPDATE feikong_config_catalog_node n
-SET flow_config_id=COALESCE(
-  (SELECT v.version_id FROM feikong_config_version v WHERE v.config_kind='flow' AND v.config_key=n.node_id AND v.is_system=1 ORDER BY v.version_no DESC LIMIT 1),
-  (SELECT v.version_id FROM feikong_config_version v WHERE v.config_kind='flow' AND v.config_key=n.document_family AND v.is_system=1 ORDER BY v.version_no DESC LIMIT 1)
-)
-WHERE n.own_flow=1;
+
 
 INSERT INTO feikong_config_account_mapping (mapping_id,form_node_id,account_set_code,department_fee_category,subject_code,subject_name,auxiliary_person,auxiliary_department,auxiliary_project,auxiliary_supplier,auxiliary_contract,auxiliary_bank_card,auxiliary_business_person,sort_order) VALUES
 ('预付房租-SET-04-销售部门-112301','rent-advance','SET-04','销售部门','112301','房租',0,0,0,0,0,0,0,0),

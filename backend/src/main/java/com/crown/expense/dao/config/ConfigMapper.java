@@ -18,6 +18,10 @@ public interface ConfigMapper {
     int deleteCatalogNodes();
     int deleteNodePreapprovalForms(@Param("nodeId") String nodeId);
     int deleteAccountMapping(@Param("formId") String formId, @Param("mappingId") String mappingId);
+    Map<String, Object> selectCatalogConfigNode(@Param("nodeId") String nodeId);
+    Map<String, Object> selectAccountMappingContext(@Param("formId") String formId,
+                                                    @Param("mappingId") String mappingId);
+    int updateAccountMapping(@Param("mapping") Map<String, Object> mapping);
     int insertCatalogNode(@Param("node") Map<String, Object> node);
     int catalogNodeExists(@Param("nodeId") String nodeId);
     int updateCatalogNodeName(@Param("nodeId") String nodeId, @Param("nodeName") String nodeName);
