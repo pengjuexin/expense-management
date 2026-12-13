@@ -15,26 +15,34 @@ import Suppliers from './pages/Suppliers';
 import ProjectManagement from './pages/ProjectManagement';
 import Home from './pages/Home';
 import MainLayout from './components/MainLayout';
-import { groups } from './navigation';
+import { pageRoutes } from './pageRoutes';
 
-const titles = Object.fromEntries(groups.flatMap((group) => group.items));
+const PAGE_COMPONENTS = {
+  home: Home,
+  documents: (props) => <Documents {...props} key="documents" />,
+  preapprovals: (props) => <Documents {...props} key="preapprovals" preapprovalOnly />,
+  approvalsTodo: Approvals,
+  approvalsDone: Approvals,
+  approvalsHistory: Approvals,
+  vouchers: Vouchers,
+  projects: ProjectLedger,
+  leases: Leases,
+  staff: Staff,
+  suppliers: Suppliers,
+  projectManagement: ProjectManagement,
+  roles: Roles,
+  rules: Rules,
+};
+
 export default function RouterConfig({ history }) {
   return <ConfigProvider locale={zhCN}><Router history={history}>
     <MainLayout>
       <Switch>
-        <Route exact path="/" component={Home} />
-        <Route exact path="/documents" render={() => <Documents key="documents" />} />
-        <Route exact path="/preapprovals" render={() => <Documents key="preapprovals" preapprovalOnly />} />
         <Route exact path="/approvals/cc" render={() => <Redirect to="/approvals" />} />
-        <Route path="/approvals" component={Approvals} />
-        <Route exact path="/projects" component={ProjectLedger} />
-        <Route exact path="/leases" component={Leases} />
-        <Route exact path="/settings/rules" component={Rules} />
-        <Route exact path="/settings/staff" component={Staff} />
-        <Route exact path="/settings/roles" component={Roles} />
-        <Route exact path="/settings/suppliers" component={Suppliers} />
-        <Route exact path="/settings/projects" component={ProjectManagement} />
-        <Route exact path="/finance/vouchers" component={Vouchers} />
+        {pageRoutes.map(({ id, url, exact }) => {
+          const Page = PAGE_COMPONENTS[id];
+          return <Route key={id} exact={exact} path={url} render={(routeProps) => <Page {...routeProps} />} />;
+        })}
         <Route render={() => <Result status="404" title="页面不存在" extra={<Link to="/">返回首页</Link>} />} />
       </Switch>
     </MainLayout>

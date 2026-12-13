@@ -6,10 +6,11 @@ import { CheckOutlined, DownOutlined, UpOutlined } from '@ant-design/icons';
 import { api, reportRequestError } from '../services/api';
 import { findConfigNode } from '../services/configSeed';
 import { formatCnyAmount } from '../formatters';
+import { PAGE_URLS } from '../pageRoutes';
 
 const TYPE_NAME = { PREAPPROVAL: '事前审批', ADVANCE: '预付款', LOAN: '借支', REIMBURSEMENT: '报销' };
 const HIDDEN_FORM_FIELDS = new Set(['summary', 'amount', 'totalAmount', 'department', 'accountSetCode', 'expenseItems', 'invoiceItems', 'businessTypeName', 'sourcePreapprovalId', 'sourceAdvanceDocumentNo', 'offsetAmount', 'prepaymentOffsetAmount', 'prepaidOffsetAmount']);
-const TAB_PATHS = { todo: '/approvals', done: '/approvals/done', history: '/approvals/history' };
+const TAB_PATHS = { todo: PAGE_URLS.approvalsTodo, done: PAGE_URLS.approvalsDone, history: PAGE_URLS.approvalsHistory };
 const TAB_TITLES = { todo: '我的待办', done: '我的已办', history: '审批历史' };
 const EMPTY_APPROVAL_FILTERS = { documentNo: '', businessType: '', summary: '', applicant: '', status: '' };
 

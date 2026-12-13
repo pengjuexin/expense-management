@@ -2782,7 +2782,7 @@ INSERT INTO feikong_config_catalog_node (node_id,parent_node_id,node_name,node_k
 ('factory-renovation','reimbursement-engineering','工厂 装修改造','FORM','REIMBURSEMENT',NULL,NULL,2,1,'已发布',1,1,1,1,1,1,0),
 ('engineering-settlement','reimbursement-engineering','工程结算','FORM','REIMBURSEMENT',NULL,NULL,3,1,'已发布',1,1,1,1,1,1,0),
 ('reimbursement-rent','REIMBURSEMENT','租房费用报销','FOLDER','REIMBURSEMENT',NULL,NULL,2,1,NULL,1,1,0,0,1,0,0),
-('rent-invoice','reimbursement-rent','未租金回票','FORM','REIMBURSEMENT',NULL,NULL,0,1,'已发布',1,1,1,0,1,1,0),
+('rent-invoice','reimbursement-rent','租金回票','FORM','REIMBURSEMENT',NULL,NULL,0,1,'已发布',1,1,1,0,1,1,0),
 ('reimbursement-other','REIMBURSEMENT','其他','FOLDER','REIMBURSEMENT',NULL,NULL,3,1,NULL,1,1,0,0,1,0,0),
 ('social-refund','reimbursement-other','退员工多缴社保费用','FORM','REIMBURSEMENT',NULL,NULL,0,1,'已发布',1,1,1,1,1,0,0),
 ('injury-compensation','reimbursement-other','收到工伤赔偿款，及生育津贴','FORM','REIMBURSEMENT',NULL,NULL,1,1,'已发布',1,1,1,1,1,0,0),

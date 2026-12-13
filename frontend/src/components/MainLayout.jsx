@@ -19,7 +19,7 @@ function MainLayout({ children, location, dispatch, todoCount }) {
   }, [dispatch, location.pathname]);
   const sourcePath = location.state?.returnPath;
   const activePath = sourcePath === '/' ? sourcePath : location.pathname;
-  const activeGroup = groups.find((group) => group.items.some(([path]) => path === activePath));
+  const activeGroup = groups.find((group) => group.items.some((item) => item.url === activePath));
   return <div className="app-shell">
     <div className="prototype-top-strip" />
     <header className="prototype-header">
@@ -48,8 +48,8 @@ function MainLayout({ children, location, dispatch, todoCount }) {
           <span>{group.title}</span>
           {group.key === 'approval' && <i className="nav-count">{todoCount}</i>}
           <div className="prototype-flyout">
-            {group.items.map(([path, label]) => <Link key={path} to={path}
-              className={'prototype-flyout-item' + (path === activePath ? ' active' : '')}
+            {group.items.map(({ id, url, label }) => <Link key={id} to={url}
+              className={'prototype-flyout-item' + (url === activePath ? ' active' : '')}
               >{label}</Link>)}
           </div>
         </div>)}
