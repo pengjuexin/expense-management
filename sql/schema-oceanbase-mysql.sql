@@ -70,8 +70,16 @@ CREATE TABLE IF NOT EXISTS feikong_ledger_subject (
   available_auxiliary_accounting VARCHAR(255) NOT NULL DEFAULT '' COMMENT '可用辅助核算',
   balance_direction VARCHAR(32) NOT NULL COMMENT '科目余额方向',
   subject_attribute_name VARCHAR(255) NOT NULL DEFAULT '' COMMENT '标准科目属性名称',
+  subject_level VARCHAR(32) NOT NULL DEFAULT '' COMMENT '科目层级',
+  parent_subject_code VARCHAR(32) NOT NULL DEFAULT '' COMMENT '上级科目编码',
+  parent_subject_name VARCHAR(255) NOT NULL DEFAULT '' COMMENT '上级科目名称',
+  level1_subject_name VARCHAR(255) NOT NULL DEFAULT '' COMMENT '一级科目',
+  level2_subject_name VARCHAR(255) NOT NULL DEFAULT '' COMMENT '二级科目',
+  level3_subject_name VARCHAR(255) NOT NULL DEFAULT '' COMMENT '三级科目',
+  remark VARCHAR(255) NOT NULL DEFAULT '' COMMENT '备注',
+  subject_full_name VARCHAR(512) NOT NULL DEFAULT '' COMMENT '科目全称',
   KEY idx_ledger_subject_name (subject_name)
-) COMMENT='账簿科目表，数据来自 U9 账簿科目';
+) COMMENT='账簿科目表，数据来自 U9 账簿科目工作表';
 
 CREATE TABLE IF NOT EXISTS feikong_config_version (
   version_id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY COMMENT '配置版本全局主键',

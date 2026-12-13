@@ -3,6 +3,8 @@
  */
 package com.crown.expense.pojo.resource;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 public class ManagedProject {
     /** 项目唯一标识。 */
     private String id;
@@ -14,6 +16,7 @@ public class ManagedProject {
     private String organization;
     /** 项目经理姓名。 */
     private String manager;
+    private Long totalCount;
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
@@ -29,4 +32,6 @@ public class ManagedProject {
 
     public String getManager() { return manager; }
     public void setManager(String manager) { this.manager = manager; }
+    @JsonIgnore public Long getTotalCount() { return totalCount; }
+    public void setTotalCount(Long totalCount) { this.totalCount = totalCount; }
 }

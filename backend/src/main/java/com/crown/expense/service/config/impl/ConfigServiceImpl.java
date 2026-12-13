@@ -759,6 +759,14 @@ public class ConfigServiceImpl implements ConfigService {
             subject.put("availableAuxiliaryAccounting", String.valueOf(row.get("availableAuxiliaryAccounting")));
             subject.put("balanceDirection", String.valueOf(row.get("balanceDirection")));
             subject.put("subjectAttributeName", String.valueOf(row.get("subjectAttributeName")));
+            subject.put("subjectLevel", String.valueOf(row.get("subjectLevel")));
+            subject.put("parentSubjectCode", String.valueOf(row.get("parentSubjectCode")));
+            subject.put("parentSubjectName", String.valueOf(row.get("parentSubjectName")));
+            subject.put("level1SubjectName", String.valueOf(row.get("level1SubjectName")));
+            subject.put("level2SubjectName", String.valueOf(row.get("level2SubjectName")));
+            subject.put("level3SubjectName", String.valueOf(row.get("level3SubjectName")));
+            subject.put("remark", String.valueOf(row.get("remark")));
+            subject.put("subjectFullName", String.valueOf(row.get("subjectFullName")));
         }
         return result;
     }

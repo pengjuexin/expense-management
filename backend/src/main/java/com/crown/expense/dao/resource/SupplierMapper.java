@@ -15,7 +15,6 @@ public interface SupplierMapper {
     List<Supplier> selectAll(@Param("organizationId") String organizationId);
 
     /** 统计组织下符合条件的供应商数量。 */
-    long count(@Param("organizationId") String organizationId, @Param("keyword") String keyword);
 
     /** 检查同一组织内是否已有其他供应商使用该编码。 */
     long countByCode(@Param("organizationId") String organizationId, @Param("code") String code,

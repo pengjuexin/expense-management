@@ -3,6 +3,8 @@
  */
 package com.crown.expense.pojo.resource;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 public class Staff {
     /** 员工唯一标识。 */
     private String id;
@@ -22,6 +24,7 @@ public class Staff {
     private String orgName;
     /** 企业/法人名称（Mapper JOIN 所属账套机构 org_name 填充）。 */
     private String enterpriseName;
+    private Long totalCount;
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
@@ -49,4 +52,6 @@ public class Staff {
 
     public String getEnterpriseName() { return enterpriseName; }
     public void setEnterpriseName(String enterpriseName) { this.enterpriseName = enterpriseName; }
+    @JsonIgnore public Long getTotalCount() { return totalCount; }
+    public void setTotalCount(Long totalCount) { this.totalCount = totalCount; }
 }

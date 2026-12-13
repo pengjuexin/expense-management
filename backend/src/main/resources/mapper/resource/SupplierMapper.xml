@@ -14,17 +14,13 @@
     WHERE organization_id = #{organizationId}
     ORDER BY supplier_code
   </select>
-  <select id="count" resultType="long">
-    SELECT COUNT(*) FROM feikong_resource_supplier WHERE organization_id = #{organizationId}
-    <include refid="filters"/>
-  </select>
   <select id="countByCode" resultType="long">
     SELECT COUNT(*) FROM feikong_resource_supplier
     WHERE organization_id = #{organizationId} AND LOWER(TRIM(supplier_code)) = LOWER(TRIM(#{code}))
       AND supplier_id &lt;&gt; #{excludeId}
   </select>
   <select id="page" resultType="com.crown.expense.pojo.resource.Supplier">
-    SELECT <include refid="supplierColumns"/> FROM feikong_resource_supplier
+    SELECT <include refid="supplierColumns"/>, COUNT(*) OVER() AS totalCount FROM feikong_resource_supplier
     WHERE organization_id = #{organizationId}
     <include refid="filters"/>
     ORDER BY supplier_code LIMIT #{limit} OFFSET #{offset}

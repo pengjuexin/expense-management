@@ -105,9 +105,10 @@ public class FinanceServiceImpl implements FinanceService {
     public PageResult<JsonNode> pageVouchers(int pageNum, int pageSize, String type, String summary, String department, String status, Actor actor) {
         int safePage = Math.max(1, pageNum);
         int safeSize = Math.min(100, Math.max(1, pageSize));
-        long total = mapper.countVouchers(actor.organizationId(), type, summary, department, status);
         long offset = (long) (safePage - 1) * safeSize;
-        List<JsonNode> rows = mapper.pageVouchers(actor.organizationId(), type, summary, department, status, safeSize, offset).stream().map(record -> {
+        List<Map<String, Object>> records = mapper.pageVouchers(actor.organizationId(), type, summary, department, status, safeSize, offset);
+        long total = records.isEmpty() ? 0 : ((Number) records.get(0).get("totalCount")).longValue();
+        List<JsonNode> rows = records.stream().map(record -> {
             ObjectNode row = jsons.object(jsons.parse((String) record.get("voucherJson")));
             String pushStatus = (String) record.get("pushStatus");
             row.put("id", (String) record.get("voucherId"));

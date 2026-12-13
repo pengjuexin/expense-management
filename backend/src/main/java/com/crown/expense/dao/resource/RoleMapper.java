@@ -16,8 +16,6 @@ public interface RoleMapper {
     List<Role> selectRoles(@Param("organizationId") String organizationId);
 
     /** 统计组织下符合条件的角色数量。 */
-    long countRoles(@Param("organizationId") String organizationId, @Param("keyword") String keyword,
-                    @Param("status") String status);
 
     /** 分页查询组织下符合条件的角色。 */
     List<Role> pageRoles(@Param("organizationId") String organizationId, @Param("keyword") String keyword,
@@ -35,7 +33,6 @@ public interface RoleMapper {
 
     /** 查询角色下全部成员。 */
     List<RoleMember> selectMembers(@Param("organizationId") String organizationId, @Param("roleId") String roleId);
-    long countMembers(@Param("organizationId") String organizationId, @Param("roleId") String roleId, @Param("keyword") String keyword);
     List<RoleMember> pageMembers(@Param("organizationId") String organizationId, @Param("roleId") String roleId, @Param("keyword") String keyword,
                                  @Param("limit") int limit, @Param("offset") long offset);
     List<String> memberUserIds(@Param("organizationId") String organizationId, @Param("roleId") String roleId);

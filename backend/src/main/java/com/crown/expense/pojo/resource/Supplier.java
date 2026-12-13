@@ -3,6 +3,8 @@
  */
 package com.crown.expense.pojo.resource;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 public class Supplier {
     /** 供应商唯一标识。 */
     private String id;
@@ -22,6 +24,7 @@ public class Supplier {
     private String address;
     /** 语言。 */
     private String language;
+    private Long totalCount;
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
@@ -49,4 +52,6 @@ public class Supplier {
 
     public String getLanguage() { return language; }
     public void setLanguage(String language) { this.language = language; }
+    @JsonIgnore public Long getTotalCount() { return totalCount; }
+    public void setTotalCount(Long totalCount) { this.totalCount = totalCount; }
 }

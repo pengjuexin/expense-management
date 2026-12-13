@@ -49,14 +49,8 @@
     ORDER BY sort_order, lease_id
   </select>
 
-  <select id="count" resultType="long">
-    SELECT COUNT(*) FROM feikong_resource_lease
-    WHERE organization_id = #{organizationId}
-    <include refid="leaseFilters"/>
-  </select>
-
   <select id="page" resultType="map">
-    SELECT <include refid="leaseColumns"/>
+    SELECT <include refid="leaseColumns"/>, COUNT(*) OVER() AS totalCount
     FROM feikong_resource_lease
     WHERE organization_id = #{organizationId}
     <include refid="leaseFilters"/>

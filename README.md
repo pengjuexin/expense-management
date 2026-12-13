@@ -31,7 +31,7 @@ sql/schema-oceanbase-mysql.sql
 sql/insert-all-data.sql
 ```
 
-`schema-oceanbase-mysql.sql` 创建业务表；`insert-all-data.sql` 导入标准表单、审批流、分组模板、菜单、五字段账簿科目、基础资料和本地演示数据。需要重置数据库时执行 `sql/drop-all-tables.sql`，该脚本会删除 `my_app` 中全部表结构和数据。
+`schema-oceanbase-mysql.sql` 创建业务表；`insert-all-data.sql` 导入标准表单、审批流、分组模板、菜单、账簿科目 Excel 数据、基础资料和本地演示数据。旧数据库如果已有 `feikong_ledger_subject` 表、但缺少账簿科目扩展字段，应先执行 `sql/migration-ledger-subject-expand.sql`，再重启后端；不要为此重建或删除整库。需要重置数据库时才执行 `sql/drop-all-tables.sql`，该脚本会删除 `my_app` 中全部表结构和数据。
 
 如果只需要清除演示单据、审批、凭证、发票、附件和租赁数据，保留表单/流程配置与账套、部门、员工、角色、供应商、项目等基础资料，执行 `sql/clear-demo-data.sql`；同时清空 `backend/data/attachments` 下的演示附件文件。
 

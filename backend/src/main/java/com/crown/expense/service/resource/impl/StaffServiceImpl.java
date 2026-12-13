@@ -41,10 +41,10 @@ public class StaffServiceImpl implements StaffService {
                                   String accountSetCode, List<String> departmentIds, List<String> departmentNames, Actor actor) {
         int safePage = Math.max(1, pageNum);
         int safeSize = Math.min(100, Math.max(1, pageSize));
-        long total = mapper.count(actor.organizationId(), keyword, filterValue(status), filterValue(department), filterValue(accountSetCode), departmentIds, departmentNames);
         long offset = (long) (safePage - 1) * safeSize;
         List<Staff> records = mapper.page(actor.organizationId(), keyword, filterValue(status), filterValue(department), filterValue(accountSetCode),
                 departmentIds, departmentNames, safeSize, offset);
+        long total = records.isEmpty() ? 0 : records.get(0).getTotalCount();
         return new PageResult<>(safePage, safeSize, total, records);
     }
 

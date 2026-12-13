@@ -21,12 +21,8 @@
     WHERE organization_id = #{organizationId}
     ORDER BY role_id
   </select>
-  <select id="countRoles" resultType="long">
-    SELECT COUNT(*) FROM feikong_resource_role WHERE organization_id = #{organizationId}
-    <include refid="roleFilters"/>
-  </select>
   <select id="pageRoles" resultType="com.crown.expense.pojo.resource.Role">
-    SELECT <include refid="roleColumns"/> FROM feikong_resource_role
+    SELECT <include refid="roleColumns"/>, COUNT(*) OVER() AS totalCount FROM feikong_resource_role
     WHERE organization_id = #{organizationId}
     <include refid="roleFilters"/>
     ORDER BY role_id LIMIT #{limit} OFFSET #{offset}
@@ -54,11 +50,8 @@
   <sql id="memberFilters">
     <if test="keyword != null and keyword != ''">AND (member_name LIKE CONCAT('%',#{keyword},'%') OR department LIKE CONCAT('%',#{keyword},'%') OR position LIKE CONCAT('%',#{keyword},'%') OR mobile LIKE CONCAT('%',#{keyword},'%') OR certificate_no LIKE CONCAT('%',#{keyword},'%'))</if>
   </sql>
-  <select id="countMembers" resultType="long">
-    SELECT COUNT(*) FROM feikong_resource_role_member WHERE organization_id=#{organizationId} AND role_id=#{roleId}<include refid="memberFilters"/>
-  </select>
   <select id="pageMembers" resultType="com.crown.expense.pojo.resource.RoleMember">
-    SELECT <include refid="memberColumns"/> FROM feikong_resource_role_member
+    SELECT <include refid="memberColumns"/>, COUNT(*) OVER() AS totalCount FROM feikong_resource_role_member
     WHERE organization_id=#{organizationId} AND role_id=#{roleId}<include refid="memberFilters"/>
     ORDER BY role_member_id LIMIT #{limit} OFFSET #{offset}
   </select>

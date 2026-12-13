@@ -58,6 +58,8 @@ export default function ProjectLedger() {
   const [page, setPage] = useState({ pageNum: 1, pageSize: 10, total: 0 });
   const [loading, setLoading] = useState(true);
   const [selectedRow, setSelectedRow] = useState(null);
+  const [selectedDetail, setSelectedDetail] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
   const [draftFilters, setDraftFilters] = useState(EMPTY_FILTERS);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [showMoreFilters, setShowMoreFilters] = useState(false);
@@ -75,6 +77,17 @@ export default function ProjectLedger() {
     } finally { setLoading(false); }
   };
   useEffect(() => { load(1, page.pageSize, EMPTY_FILTERS); }, []);
+  useEffect(() => {
+    if (!selectedRow?.documentId) return undefined;
+    let active = true;
+    setSelectedDetail(null);
+    setDetailLoading(true);
+    api.getProjectLedgerDetail(selectedRow.documentId)
+      .then((detail) => { if (active) setSelectedDetail(detail); })
+      .catch((failure) => { if (active) reportRequestError(failure, '无法加载立项详情'); })
+      .finally(() => { if (active) setDetailLoading(false); });
+    return () => { active = false; };
+  }, [selectedRow]);
 
   const statuses = ['进行中', '已完成', '补充审批中'];
   const matches = rows;
@@ -124,14 +137,16 @@ export default function ProjectLedger() {
     { title: '操作', key: 'action', width: 108, render: (_, row) => <Button type="link" className="project-ledger-view-action" onClick={() => setSelectedRow(row)}>查看</Button> },
   ];
 
-  const selectedAmount = selectedRow ? projectAmount(selectedRow) : 0;
+  const detailDocument = selectedDetail?.document || {};
+  const detailForm = selectedDetail?.formData || detailDocument.formData || {};
+  const selectedAmount = selectedRow ? projectAmount(detailDocument.totalAmount ? { totalAmount: detailDocument.totalAmount } : selectedRow) : 0;
   const detailFields = selectedRow ? [
-    ['项目名称', selectedRow.projectName || selectedRow.summary || '—'],
-    ['项目类型', selectedRow.projectType || '—'],
-    ['预估含税金额', formatCnyAmount(selectedRow.estimatedTaxInclusiveAmount ?? selectedAmount)],
-    ['约定税率', selectedRow.agreedTaxRate || '—'],
-    ['约定发票类型', selectedRow.agreedInvoiceType || '—'],
-    ['立项金额', formatCnyAmount(selectedRow.projectAmount ?? selectedAmount)],
+    ['项目名称', detailForm.projectName || selectedRow.projectName || selectedRow.summary || '—'],
+    ['项目类型', detailForm.projectType || selectedRow.projectType || '—'],
+    ['预估含税金额', formatCnyAmount(detailForm.estimatedTaxInclusiveAmount ?? detailForm.estimate ?? selectedAmount)],
+    ['约定税率', detailForm.agreedTaxRate || detailForm.taxRate || '—'],
+    ['约定发票类型', detailForm.agreedInvoiceType || detailForm.invoiceType || '—'],
+    ['立项金额', formatCnyAmount(detailDocument.totalAmount ?? selectedRow.projectAmount ?? selectedAmount)],
   ] : [];
 
   return <>
@@ -177,7 +192,7 @@ export default function ProjectLedger() {
         <section className="project-ledger-detail-card">
           <div className="project-ledger-detail-heading"><b>事前审批信息</b><span>{preapprovalNumber(selectedRow)}</span></div>
           <div className="project-ledger-detail-rows">
-            {detailFields.map(([label, value]) => <div className="project-ledger-detail-row" key={label}>
+            {detailLoading ? <div className="project-ledger-detail-row"><span>正在加载详情…</span></div> : detailFields.map(([label, value]) => <div className="project-ledger-detail-row" key={label}>
               <label>{label}</label><span>{value}</span>
             </div>)}
           </div>

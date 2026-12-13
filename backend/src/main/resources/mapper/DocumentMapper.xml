@@ -61,12 +61,8 @@
     SELECT d.* FROM feikong_document d WHERE d.organization_id=#{organizationId} AND d.applicant_id=#{applicantId} AND d.deleted=0
     <include refid="documentFilters"/> ORDER BY d.created_at DESC
   </select>
-  <select id="countDocuments" resultType="long">
-    SELECT COUNT(*) FROM feikong_document d WHERE d.organization_id=#{organizationId} AND d.applicant_id=#{applicantId} AND d.deleted=0
-    <include refid="documentFilters"/>
-  </select>
   <select id="pageDocuments" resultType="map">
-    SELECT d.* FROM feikong_document d WHERE d.organization_id=#{organizationId} AND d.applicant_id=#{applicantId} AND d.deleted=0
+    SELECT d.*,COUNT(*) OVER() AS total_count FROM feikong_document d WHERE d.organization_id=#{organizationId} AND d.applicant_id=#{applicantId} AND d.deleted=0
     <include refid="documentFilters"/>
     ORDER BY d.created_at DESC LIMIT #{limit} OFFSET #{offset}
   </select>
@@ -98,7 +94,9 @@
       AND d.status IN ('APPROVED','PAID','COMPLETED')
   </select>
   <sql id="projectLedgerRows">
-    SELECT d.*, b.project_name AS project_name, COALESCE(r.reimbursed_amount,0) AS reimbursed_amount,
+    SELECT d.document_id,d.organization_id,d.document_type,d.document_no,d.form_id,d.business_type_id,
+      d.form_version_id,d.document_type_name,d.summary,d.status,d.applicant_id,d.applicant_name,d.department,
+      d.total_amount,d.submitted_at, b.project_name AS project_name, COALESCE(r.reimbursed_amount,0) AS reimbursed_amount,
       CASE WHEN d.status='CHANGE_PENDING' THEN '补充审批中'
         WHEN d.total_amount&gt;COALESCE(r.reimbursed_amount,0) THEN '进行中' ELSE '已完成' END AS project_status
     FROM feikong_document d
@@ -123,14 +121,22 @@
     <if test="applicant != null and applicant != ''">AND (p.applicant_name LIKE CONCAT('%',#{applicant},'%') OR p.applicant_id LIKE CONCAT('%',#{applicant},'%'))</if>
     <if test="status != null and status != ''">AND p.project_status=#{status}</if>
   </sql>
-  <select id="countProjectLedger" resultType="long">
-    SELECT COUNT(*) FROM (<include refid="projectLedgerRows"/>) p WHERE 1=1
-    <include refid="projectLedgerFilters"/>
-  </select>
   <select id="pageProjectLedger" resultType="map">
-    SELECT p.* FROM (<include refid="projectLedgerRows"/>) p WHERE 1=1
+    SELECT p.*, COUNT(*) OVER() AS total_count FROM (<include refid="projectLedgerRows"/>) p WHERE 1=1
     <include refid="projectLedgerFilters"/>
     ORDER BY p.submitted_at DESC, p.document_id LIMIT #{limit} OFFSET #{offset}
+  </select>
+  <select id="projectLedgerDetail" resultType="map">
+    SELECT d.document_id AS documentId,d.document_no AS documentNo,d.document_type_name AS documentTypeName,
+      d.status,d.total_amount AS totalAmount,b.project_name AS projectName,b.project_type AS projectType,
+      b.estimated_tax_inclusive_amount AS estimatedTaxInclusiveAmount,b.tax_rate_text AS taxRateText,
+      b.tax_rate AS taxRate,b.invoice_type AS invoiceType
+    FROM feikong_document d
+    LEFT JOIN feikong_document_business b
+      ON b.organization_id=d.organization_id AND b.document_type=d.document_type AND b.document_id=d.document_id
+    WHERE d.organization_id=#{organizationId} AND d.document_type='PREAPPROVAL'
+      AND d.document_id=#{documentId} AND d.deleted=0
+    LIMIT 1
   </select>
   <select id="latestPendingChange" resultType="map">
     SELECT change_id AS changeId, document_type AS documentType, document_id AS documentId,

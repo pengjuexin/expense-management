@@ -48,11 +48,26 @@ public class LeaseServiceImpl implements LeaseService {
                                      String contractNo, String status, String range, Actor actor) {
         int safePage = Math.max(1, pageNum);
         int safeSize = Math.min(100, Math.max(1, pageSize));
-        long total = mapper.count(actor.organizationId(), store, lessor, invoice, contractNo, status, range);
         long offset = (long) (safePage - 1) * safeSize;
-        List<JsonNode> rows = toJsonList(mapper.page(actor.organizationId(), store, lessor, invoice, contractNo,
-                status, range, safeSize, offset), actor.organizationId());
+        List<Map<String, Object>> records = mapper.page(actor.organizationId(), store, lessor, invoice, contractNo,
+                status, range, safeSize, offset);
+        long total = records.isEmpty() ? 0 : ((Number) records.get(0).get("totalCount")).longValue();
+        List<JsonNode> rows = records.stream().map(this::toListJson).toList();
         return new PageResult<>(safePage, safeSize, total, rows);
+    }
+
+    private JsonNode toListJson(Map<String, Object> row) {
+        ObjectNode item = jsons.fromMap(row);
+        item.remove("totalCount");
+        item.set("prepayments", jsons.mapper().createArrayNode());
+        item.set("historyContracts", jsons.mapper().createArrayNode());
+        item.set("files", jsons.mapper().createArrayNode());
+        item.set("renewals", jsons.mapper().createArrayNode());
+        item.set("invoiceProcesses", jsons.mapper().createArrayNode());
+        int daysRemaining = daysRemaining(text(row.get("endDate")));
+        item.put("daysRemaining", daysRemaining);
+        item.put("status", leaseStatus(text(row.get("contractStatus")), daysRemaining));
+        return item;
     }
 
     /** 查询数据；关键参数：id、actor。 */

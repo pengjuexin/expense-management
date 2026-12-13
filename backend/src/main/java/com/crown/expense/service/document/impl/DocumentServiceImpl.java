@@ -92,13 +92,15 @@ public class DocumentServiceImpl implements DocumentService {
         int safePageSize = Math.min(100, Math.max(1, pageSize));
         DocumentQuery normalized = query == null ? DocumentQuery.of(null) : query.normalizedType();
         if (normalized.type() != null) table(normalized.type());
-        long total = mapper.countDocuments(actor.organizationId(), actor.id(), normalized.type(),
-                normalized.documentNo(), normalized.businessType(), normalized.summary(), normalized.status());
         long offset = (long) (safePageNum - 1) * safePageSize;
-        List<JsonNode> rows = mapper.pageDocuments(actor.organizationId(), actor.id(), normalized.type(),
+        List<Map<String, Object>> records = mapper.pageDocuments(actor.organizationId(), actor.id(), normalized.type(),
                         normalized.documentNo(), normalized.businessType(), normalized.summary(), normalized.status(),
-                        safePageSize, offset)
-                .stream().map(this::row).toList();
+                        safePageSize, offset);
+        long total = records.isEmpty() ? 0 : decimalValue(value(records.get(0), "totalCount", "total_count")).longValue();
+        List<JsonNode> rows = records.stream().peek(record -> {
+            record.remove("totalCount");
+            record.remove("total_count");
+        }).map(this::row).toList();
         return new PageResult<>(safePageNum, safePageSize, total, rows);
     }
 
@@ -429,30 +431,67 @@ public class DocumentServiceImpl implements DocumentService {
                                                    String applicant, String status, Actor actor) {
         int safePage = Math.max(1, pageNum);
         int safeSize = Math.min(100, Math.max(1, pageSize));
-        long total = mapper.countProjectLedger(actor.organizationId(), preapprovalNo, projectName, department, applicant, status);
         long offset = (long) (safePage - 1) * safeSize;
-        List<JsonNode> rows = mapper.pageProjectLedger(actor.organizationId(), preapprovalNo, projectName, department, applicant, status, safeSize, offset)
-                .stream().map(record -> projectLedgerRow(record)).toList();
+        List<Map<String, Object>> records = mapper.pageProjectLedger(actor.organizationId(), preapprovalNo, projectName, department, applicant, status, safeSize, offset);
+        long total = records.isEmpty() ? 0 : decimalValue(value(records.get(0), "totalCount", "total_count")).longValue();
+        List<JsonNode> rows = records.stream().map(this::projectLedgerRow).toList();
         return new PageResult<>(safePage, safeSize, total, rows);
     }
 
+    @Override
+    public JsonNode projectLedgerDetail(String documentId, Actor actor) {
+        Map<String, Object> record = mapper.projectLedgerDetail(actor.organizationId(), documentId);
+        if (record == null) throw ApiException.notFound("项目台账记录不存在");
+        ObjectNode document = jsons.mapper().createObjectNode();
+        document.put("documentId", stringValue(record.get("documentId")));
+        document.put("documentNo", stringValue(record.get("documentNo")));
+        document.put("documentTypeName", stringValue(record.get("documentTypeName")));
+        document.put("status", stringValue(record.get("status")));
+        document.put("totalAmount", decimalValue(record.get("totalAmount")));
+        ObjectNode formData = jsons.mapper().createObjectNode();
+        put(formData, "projectName", record.get("projectName"));
+        put(formData, "projectType", record.get("projectType"));
+        put(formData, "estimatedTaxInclusiveAmount", record.get("estimatedTaxInclusiveAmount"));
+        Object taxRate = record.get("taxRateText") != null ? record.get("taxRateText") : record.get("taxRate");
+        put(formData, "taxRate", taxRate);
+        put(formData, "invoiceType", record.get("invoiceType"));
+        ObjectNode result = jsons.mapper().createObjectNode();
+        result.set("document", document);
+        result.set("formData", formData);
+        return result;
+    }
+
     private JsonNode projectLedgerRow(Map<String, Object> record) {
-        JsonNode doc = row(record, "PREAPPROVAL");
-        JsonNode form = doc.path("formData");
-        ObjectNode item = jsons.object(doc);
+        ObjectNode item = jsons.mapper().createObjectNode();
+        String id = stringValue(value(record, "documentId", "document_id"));
+        String documentNo = stringValue(value(record, "documentNo", "document_no"));
+        String name = stringValue(value(record, "projectName", "project_name"));
+        String summary = stringValue(value(record, "summary", "summary"));
+        if (name == null) name = "";
+        if (summary == null) summary = "";
+        BigDecimal budget = decimalValue(value(record, "totalAmount", "total_amount"));
         BigDecimal reimbursed = decimalValue(value(record, "reimbursedAmount", "reimbursed_amount"));
-        BigDecimal budget = doc.path("totalAmount").decimalValue();
+        item.put("id", id); item.put("documentId", id); item.put("documentType", "PREAPPROVAL");
+        item.put("documentNo", documentNo); item.put("preapprovalNo", documentNo);
+        item.put("preapprovalTitle", stringValue(value(record, "documentTypeName", "document_type_name")));
+        put(item, "organizationId", value(record, "organizationId", "organization_id"));
+        put(item, "formId", value(record, "formId", "form_id"));
+        put(item, "businessTypeId", value(record, "businessTypeId", "business_type_id"));
+        put(item, "applicantId", value(record, "applicantId", "applicant_id"));
+        put(item, "applicantName", value(record, "applicantName", "applicant_name"));
+        put(item, "department", value(record, "department", "department"));
+        put(item, "summary", summary);
+        put(item, "status", value(record, "projectStatus", "project_status"));
+        item.put("totalAmount", budget); item.put("formData", jsons.mapper().createObjectNode());
+        Object formVersion = value(record, "formVersionId", "form_version_id");
+        item.put("formVersionId", formVersion instanceof Number number ? number.longValue() : 0L);
         BigDecimal remaining = budget.subtract(reimbursed).max(BigDecimal.ZERO);
-        item.put("projectName", jsons.text(form, "projectName", jsons.text(form, "summary", doc.path("summary").asText())));
-        item.put("projectType", jsons.text(form, "projectType", doc.path("documentTypeName").asText()));
-        item.put("preapprovalNo", doc.path("documentNo").asText());
-        item.put("preapprovalTitle", doc.path("documentTypeName").asText());
+        item.put("projectName", name.isBlank() ? summary : name);
+        item.put("projectType", stringValue(value(record, "documentTypeName", "document_type_name")));
         item.put("applicationAmount", budget); item.put("projectAmount", budget); item.put("reimbursedAmount", reimbursed);
         item.put("availableAmount", remaining);
-        item.put("status", projectStatus(doc.path("status").asText(), remaining));
-        item.put("estimatedTaxInclusiveAmount", configuredAmount(doc, form, "预估含税金额", "estimate", budget));
-        item.put("agreedTaxRate", configuredText(doc, form, "约定税率", "taxRate"));
-        item.put("agreedInvoiceType", configuredText(doc, form, "约定发票类型", "invoiceType"));
+        Object submittedAt = value(record, "submittedAt", "submitted_at");
+        if (submittedAt != null) item.put("submittedAt", submittedAt.toString());
         return item;
     }
 

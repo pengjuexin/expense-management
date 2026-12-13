@@ -14,11 +14,6 @@ public interface StaffMapper {
     /** 查询组织下全部员工。 */
     List<Staff> selectAll(@Param("organizationId") String organizationId);
 
-    /** 统计组织下符合条件的员工数量。 */
-    long count(@Param("organizationId") String organizationId, @Param("keyword") String keyword,
-               @Param("status") String status, @Param("department") String department, @Param("accountSetCode") String accountSetCode,
-               @Param("departmentIds") List<String> departmentIds, @Param("departmentNames") List<String> departmentNames);
-
     /** 分页查询组织下符合条件的员工。 */
     List<Staff> page(@Param("organizationId") String organizationId, @Param("keyword") String keyword,
                      @Param("status") String status, @Param("department") String department, @Param("accountSetCode") String accountSetCode,

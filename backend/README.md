@@ -54,10 +54,10 @@ POST /api/documents/{type}/{id}/submit
 
 ```text
 ../sql/schema-oceanbase-mysql.sql
-../sql/insert-all-data.sql（标准表单、审批流、分组模板、菜单、五字段账簿科目、基础资料及本地演示数据）
+../sql/insert-all-data.sql（标准表单、审批流、分组模板、菜单、账簿科目 Excel 数据、基础资料及本地演示数据）
 ```
 
-按顺序执行建表脚本和初始化数据脚本。配置关系化表已经合并到 `../sql/schema-oceanbase-mysql.sql`，默认表单、审批流、分组模板、目录版本指针及标准科目数据由 `../sql/insert-all-data.sql` 直接写入各自关系表，后端不在启动时迁移或回填数据。全新数据库执行这两个脚本即可。需要重置时单独执行 `../sql/drop-all-tables.sql`；它会删除业务库中的全部表和数据。
+按顺序执行建表脚本和初始化数据脚本。配置关系化表已经合并到 `../sql/schema-oceanbase-mysql.sql`，默认表单、审批流、分组模板、目录版本指针及标准科目数据由 `../sql/insert-all-data.sql` 直接写入各自关系表，后端不在启动时迁移或回填数据。全新数据库执行这两个脚本即可。已有数据库若报 `Unknown column 'subject_level'`，说明账簿科目表结构落后于代码；在目标库执行一次 `../sql/migration-ledger-subject-expand.sql` 后重启后端。该迁移会补齐 Excel 科目字段并同步科目数据，不需要删除或重建数据库。需要重置时单独执行 `../sql/drop-all-tables.sql`；它会删除业务库中的全部表和数据。
 
 在 `backend/` 目录启动服务：
 
@@ -89,12 +89,12 @@ SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 - 四类单据统一写入 `feikong_document`，通过 `document_type`（`REIMBURSEMENT` / `PREAPPROVAL` / `ADVANCE` / `LOAN`）区分；`v_doc_index` 保留为兼容读视图。业务字段拆到 `feikong_document_business`，明细、付款、附件和未映射字段分别写入 `feikong_document_item`、`feikong_payment_detail`、`feikong_document_attachment`、`feikong_document_attribute`；状态、金额、申请人、账套、表单类型和版本仍保留为单据主表可索引字段。前端接口通过 typed 侧表组装 `formData`，并同时返回 `business` 对象和平铺业务字段。
 - `feikong_config_catalog_node` 保存业务管理的菜单/表单树及业务开关，`feikong_config_node_preapproval_form` 保存表单允许关联的事前审批类型；目录节点通过 `form_config_id` / `flow_config_id` 指向当前生效版本，继承节点留空并沿父节点解析。
 - `feikong_config_version` 是不可变版本头，`config_kind` 为 `form`、`folder-form` 或 `flow`，记录版本号、发布状态和系统默认标记。表单明细拆到 `feikong_form_group`、`feikong_form_field`、`feikong_form_field_option`、`feikong_form_field_column`、`feikong_form_version_setting`；流程明细拆到 `feikong_flow_node`、`feikong_flow_node_role`、`feikong_flow_condition`。版本头不再保存 JSON 快照，设计器接口按关系表组装嵌套 JSON；历史单据按 `form_version_id` 读取原版本。审批实例的实际节点、角色和条件快照保存在 `feikong_approval_instance_step`、`_step_role`、`_condition`。
-- `feikong_ledger_subject` 保存科目编码、名称、可用辅助核算、余额方向和科目属性，科目映射名称按编码层级在服务端拼接。标准表单、审批流和分组模板不再保存在 JSON 表中，由 `../sql/insert-all-data.sql` 直接写入关系表。
+- `feikong_ledger_subject` 保存《U9会计科目及辅助核算.xlsx》“账簿科目”工作表的 13 列科目数据；科目映射接口保留原有字段并一并返回层级、上级科目、各级名称、备注和科目全称。标准表单、审批流和分组模板不再保存在 JSON 表中，由 `../sql/insert-all-data.sql` 直接写入关系表。
 - `feikong_approval_task` 保存当前待办及处理结果，`feikong_approval_log` 保存按时间排列的操作轨迹。支持角色节点、条件节点和会签节点；流程节点角色和实例步骤角色的 `role_key` 统一保存 `feikong_resource_role.role_id`，角色名称只做快照；审批人实时按角色 ID 从 `feikong_resource_role_member` 读取，角色或成员调整统一在角色管理入口完成。
 - 基础资料全部拆到独立关系表：`feikong_resource_account_set`、`feikong_resource_department`、`feikong_resource_staff`、`feikong_resource_role`、`feikong_resource_role_member`、`feikong_resource_supplier`、`feikong_resource_managed_project` 和租赁相关表；遗留 `feikong_resource` 表已删除。
 - `feikong_invoice_claim` 在提交时登记发票号码，通过 `invoice_detail_id` 引用 `feikong_invoice_detail`，提供单据内重复检查和跨单据重复拦截。
  - `feikong_config_version` 是不可变版本头，`config_kind` 为 `form`、`folder-form` 或 `flow`，仅保存版本元数据，不存 JSON 快照；表单和流程明细分别存放在关系表中，设计器接口按关系表组装嵌套 JSON，历史单据按 `form_version_id` 读取原版本。审批实例的实际节点、角色和条件快照保存在 `feikong_approval_instance_step`、`_step_role`、`_condition`。
- - 默认菜单、表单、流程、模板和五字段账簿科目由 `../sql/insert-all-data.sql` 直接写入各自关系表；`feikong_config_default` 已废弃，后端不读取它，也不执行旧数据迁移。科目名称按编码层级在服务端拼接。
+ - 默认菜单、表单、流程、模板和账簿科目由 `../sql/insert-all-data.sql` 直接写入各自关系表；`feikong_config_default` 已废弃，后端不读取它，也不执行旧数据迁移。账簿科目接口保留现有拼接名称，并返回 Excel 中的科目全称等扩展字段。
  - `feikong_approval_task` 保存当前待办及处理结果，`feikong_approval_log` 保存按时间排列的操作轨迹。流程节点角色和实例步骤角色的 `role_key` 保存 `feikong_resource_role.role_id`，审批人实时按角色 ID 从 `feikong_resource_role_member` 读取。
  - 基础资料保存在独立关系表：`feikong_resource_account_set`、`feikong_resource_department`、`feikong_resource_staff`、`feikong_resource_role`、`feikong_resource_role_member`、`feikong_resource_supplier`、`feikong_resource_managed_project` 和租赁相关表；遗留 `feikong_resource` 表已删除。
  - `feikong_invoice_claim` 在提交时登记发票号码，通过 `invoice_detail_id` 引用 `feikong_invoice_detail`，提供单据内重复检查和跨单据重复拦截。

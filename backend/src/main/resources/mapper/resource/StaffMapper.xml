@@ -30,13 +30,8 @@
     WHERE s.organization_id = #{organizationId}
     ORDER BY s.emp_no, s.id
   </select>
-  <select id="count" resultType="long">
-    SELECT COUNT(*) <include refid="staffJoin"/>
-    WHERE s.organization_id = #{organizationId}
-    <include refid="filters"/>
-  </select>
   <select id="page" resultType="com.crown.expense.pojo.resource.Staff">
-    SELECT <include refid="staffColumns"/> <include refid="staffJoin"/>
+    SELECT <include refid="staffColumns"/>, COUNT(*) OVER() AS totalCount <include refid="staffJoin"/>
     WHERE s.organization_id = #{organizationId}
     <include refid="filters"/>
     ORDER BY s.emp_no, s.id LIMIT #{limit} OFFSET #{offset}

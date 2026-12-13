@@ -3,6 +3,7 @@
  */
 package com.crown.expense.pojo.resource;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -37,6 +38,7 @@ public class RoleMember {
     private String scopeType;
     /** 指定组织标识，逗号分隔（持久化列，不直接输出）。 */
     private String scopeDepartments;
+    private Long totalCount;
 
     /** 由持久化列组装管理范围对象。 */
     public RoleMemberScope getScope() {
@@ -108,4 +110,6 @@ public class RoleMember {
 
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+    @JsonIgnore public Long getTotalCount() { return totalCount; }
+    public void setTotalCount(Long totalCount) { this.totalCount = totalCount; }
 }

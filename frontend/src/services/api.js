@@ -52,6 +52,7 @@ export const api = {
     Object.keys(params).forEach((key) => params[key] !== undefined && params[key] !== null && params[key] !== '' && query.set(key, params[key]));
     return request('/project-ledger?' + query.toString());
   },
+  getProjectLedgerDetail: (documentId) => request('/project-ledger/' + encodeURIComponent(documentId)),
   listLeases: (params = {}) => request('/leases?' + new URLSearchParams(params).toString()),
   getLease: (id) => request('/leases/' + encodeURIComponent(id)),
   createLeaseRenewal: (id, payload) => request('/leases/' + encodeURIComponent(id) + '/renewals', {

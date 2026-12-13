@@ -245,19 +245,17 @@ public class ApprovalServiceImpl implements ApprovalService {
         int safeSize = Math.min(100, Math.max(1, pageSize));
         long offset = (long) (safePage - 1) * safeSize;
         List<Map<String, Object>> rows;
-        long total;
         if ("todo".equals(tab)) {
-            total = mapper.countTodoRows(actor.id(), actor.organizationId(), documentNo, businessType, summary, applicant, status);
             rows = mapper.pageTodoRows(actor.id(), actor.organizationId(), documentNo, businessType, summary, applicant, status, safeSize, offset);
         } else if ("done".equals(tab)) {
-            total = mapper.countDoneRows(actor.id(), actor.organizationId(), documentNo, businessType, summary, applicant, status);
             rows = mapper.pageDoneRows(actor.id(), actor.organizationId(), documentNo, businessType, summary, applicant, status, safeSize, offset);
         } else if ("history".equals(tab)) {
-            total = mapper.countHistoryRows(actor.id(), actor.organizationId(), documentNo, businessType, summary, applicant, status);
             rows = mapper.pageHistoryRows(actor.id(), actor.organizationId(), documentNo, businessType, summary, applicant, status, safeSize, offset);
         } else {
             throw ApiException.badRequest("未知审批列表类型");
         }
+        long total = rows.isEmpty() ? 0 : ((Number) rows.get(0).get("totalCount")).longValue();
+        rows.forEach(row -> { row.remove("totalCount"); row.remove("total_count"); });
         return new PageResult<>(safePage, safeSize, total, taskRows(rows));
     }
 

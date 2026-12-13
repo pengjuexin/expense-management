@@ -309,7 +309,11 @@
 
   <select id="ledgerSubjects" resultType="map">
     SELECT subject_code AS code,subject_name AS name,available_auxiliary_accounting AS availableAuxiliaryAccounting,
-           balance_direction AS balanceDirection,subject_attribute_name AS subjectAttributeName
+           balance_direction AS balanceDirection,subject_attribute_name AS subjectAttributeName,
+           subject_level AS subjectLevel,parent_subject_code AS parentSubjectCode,
+           parent_subject_name AS parentSubjectName,level1_subject_name AS level1SubjectName,
+           level2_subject_name AS level2SubjectName,level3_subject_name AS level3SubjectName,
+           remark AS remark,subject_full_name AS subjectFullName
     FROM feikong_ledger_subject ORDER BY subject_code
   </select>
 </mapper>

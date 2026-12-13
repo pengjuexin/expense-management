@@ -98,6 +98,11 @@ public class DocumentAction {
                 preapprovalNo, projectName, department, applicant, status, actors.current(request)));
     }
 
+    @GetMapping("/project-ledger/{documentId}")
+    public ApiEnvelope<JsonNode> projectLedgerDetail(@PathVariable String documentId, HttpServletRequest request) {
+        return ApiEnvelope.ok(documentService.projectLedgerDetail(documentId, actors.current(request)));
+    }
+
     @GetMapping("/approvals/{type}/{id}/history")
     /** 执行业务处理；关键参数：type、id、request。 */
     public ApiEnvelope<List<JsonNode>> approvalHistory(@PathVariable String type, @PathVariable String id, HttpServletRequest request) {

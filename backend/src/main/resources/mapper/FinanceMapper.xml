@@ -18,8 +18,7 @@
     <if test="status == '推送失败'">AND v.payment_status='PAID' AND v.push_status IN ('FAILED','PUSH_FAILED','ERROR')</if>
     <if test="status == '已生成'">AND v.payment_status='PAID' AND v.push_status IN ('GENERATED','PENDING')</if>
   </sql>
-  <select id="countVouchers" resultType="long">SELECT COUNT(*) <include refid="approvedVoucherSource"/><include refid="voucherFilters"/></select>
-  <select id="pageVouchers" resultType="map">SELECT v.voucher_id AS voucherId,v.push_status AS pushStatus,v.payment_status AS paymentStatus,v.paid_at AS paidAt,v.voucher_json AS voucherJson,v.pushed_at AS pushedAt,v.created_at AS voucherCreatedAt <include refid="approvedVoucherSource"/><include refid="voucherFilters"/> ORDER BY v.created_at DESC LIMIT #{limit} OFFSET #{offset}</select>
+  <select id="pageVouchers" resultType="map">SELECT v.voucher_id AS voucherId,v.push_status AS pushStatus,v.payment_status AS paymentStatus,v.paid_at AS paidAt,v.voucher_json AS voucherJson,v.pushed_at AS pushedAt,v.created_at AS voucherCreatedAt,COUNT(*) OVER() AS totalCount <include refid="approvedVoucherSource"/><include refid="voucherFilters"/> ORDER BY v.created_at DESC LIMIT #{limit} OFFSET #{offset}</select>
   <select id="voucherForDocument" resultType="string">SELECT v.voucher_json <include refid="approvedVoucherSource"/> AND v.document_type=#{type} AND v.document_id=#{documentId}</select>
   <select id="voucherByIdOrNumber" resultType="map">SELECT v.voucher_id AS voucherId,v.push_status AS pushStatus,v.payment_status AS paymentStatus,v.paid_at AS paidAt,v.voucher_json AS voucherJson,v.created_at AS voucherCreatedAt <include refid="approvedVoucherSource"/> AND (v.voucher_id=#{id} OR v.document_no=#{id}) LIMIT 1</select>
   <update id="updateVoucherJson">UPDATE feikong_voucher SET voucher_json=CAST(#{json} AS JSON) WHERE organization_id=#{organizationId} AND voucher_id=#{id} AND push_status&lt;&gt;'PUSHED'</update>

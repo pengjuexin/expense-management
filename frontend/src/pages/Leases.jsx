@@ -1,7 +1,7 @@
 /** 租赁管理页面。 */
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Alert, Button, Card, Descriptions, Input, InputNumber, Modal, Pagination, Select, Space, Table, Tag, Typography, message,
+  Alert, Button, Card, Descriptions, Input, InputNumber, Modal, Pagination, Select, Space, Spin, Table, Tag, Typography, message,
 } from 'antd';
 import { BellOutlined, DownloadOutlined, DownOutlined, UpOutlined } from '@ant-design/icons';
 import moment from 'moment';
@@ -295,6 +295,7 @@ export default function Leases() {
   const [filters, setFilters] = useState(EMPTY_LEASE_FILTERS);
   const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [detailRow, setDetailRow] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
   const [renewRow, setRenewRow] = useState(null);
   const [invoiceRow, setInvoiceRow] = useState(null);
   const [selectedPrepaymentNo, setSelectedPrepaymentNo] = useState('');
@@ -347,6 +348,14 @@ export default function Leases() {
 
   const filteredRows = rows;
 
+  const openLeaseDetail = async (row) => {
+    setDetailRow(row);
+    setDetailLoading(true);
+    try { setDetailRow(await api.getLease(row.id)); }
+    catch (failure) { reportRequestError(failure, '租房详情加载失败'); }
+    finally { setDetailLoading(false); }
+  };
+
   /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
   const openRenewal = (row) => {
     if (row.contractStatus === '已结清') {
@@ -359,19 +368,22 @@ export default function Leases() {
   };
 
   /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
-  const startInvoiceProcess = (row) => {
+  const startInvoiceProcess = async (row) => {
     if (row.invoiceReturnStatus === '是') {
       message.info('该租房记录已完成回票：' + row.storeName + '（' + row.contractNo + '）');
       return;
     }
-    const prepayments = row.prepayments || [];
+    let lease = row;
+    try { lease = await api.getLease(row.id); }
+    catch (failure) { reportRequestError(failure, '关联预付款加载失败'); return; }
+    const prepayments = lease.prepayments || [];
     if (!prepayments.length) {
       message.warning('该租房记录暂无可关联的已审批预付款单');
       return;
     }
     const matched = prepayments.find((item) => item.documentNo === row.prepaymentDocumentNo) || prepayments[0];
     setSelectedPrepaymentNo(matched.documentNo);
-    setInvoiceRow(row);
+    setInvoiceRow(lease);
   };
 
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
@@ -486,7 +498,7 @@ export default function Leases() {
     }
   };
   const columns = [
-    { title: '所属门店', dataIndex: 'storeName', width: 234, render: (value, row) => <Button type="link" className="lease-store-link" onClick={() => setDetailRow(row)}>{value}</Button> },
+    { title: '所属门店', dataIndex: 'storeName', width: 234, render: (value, row) => <Button type="link" className="lease-store-link" onClick={() => openLeaseDetail(row)}>{value}</Button> },
     { title: '租赁日期', width: 225, render: (_, row) => <div className="lease-date-cell">{dateRange(row)}<small>{termText(termMonths(row.startDate, row.endDate))}</small></div> },
     { title: '月租金', dataIndex: 'monthlyRent', width: 126, render: (value) => <b>{formatCnyAmount(value)}</b> },
     { title: '本期租金', width: 135, render: (_, row) => <b>{formatCnyAmount(numberOf(row.monthlyRent) * 12)}</b> },
@@ -498,7 +510,7 @@ export default function Leases() {
     { title: '是否回票', dataIndex: 'invoiceReturnStatus', width: 108, render: (value) => <InvoiceTag value={value} /> },
     { title: '状态', width: 126, render: (_, row) => <StatusTag row={row} /> },
     { title: '操作', key: 'action', width: 257, render: (_, row) => <Space className="lease-table-actions table-actions" size={10}>
-      <Button type="link" onClick={() => setDetailRow(row)}>查看</Button>
+      <Button type="link" onClick={() => openLeaseDetail(row)}>查看</Button>
       <Button type="link" onClick={() => openRenewal(row)}>发起续租</Button>
       <Button type="link" onClick={() => startInvoiceProcess(row)}>回票处理</Button>
     </Space> },
@@ -583,7 +595,7 @@ export default function Leases() {
     <Modal className="lease-detail-modal" title={detailRow ? detailRow.storeName + ' · 租房详情' : '租房详情'} visible={!!detailRow}
       width={1000} onCancel={() => setDetailRow(null)} footer={<Button onClick={() => setDetailRow(null)}>关闭</Button>}
       destroyOnClose bodyStyle={{ maxHeight: 'calc(88vh - 100px)', overflowY: 'auto' }}>
-      <LeaseDetail row={detailRow} />
+      {detailLoading ? <Spin /> : <LeaseDetail row={detailRow} />}
     </Modal>
 
     <Modal className="lease-renew-modal" title={renewRow ? '发起续租 · 续租租金情况' : '发起续租'} visible={!!renewRow}

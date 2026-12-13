@@ -47,9 +47,9 @@ public class RoleServiceImpl implements RoleService {
     public PageResult<Role> page(int pageNum, int pageSize, String keyword, String status, Actor actor) {
         int safePage = Math.max(1, pageNum);
         int safeSize = Math.min(100, Math.max(1, pageSize));
-        long total = mapper.countRoles(actor.organizationId(), keyword, filterValue(status));
         long offset = (long) (safePage - 1) * safeSize;
         List<Role> records = mapper.pageRoles(actor.organizationId(), keyword, filterValue(status), safeSize, offset);
+        long total = records.isEmpty() ? 0 : records.get(0).getTotalCount();
         return new PageResult<>(safePage, safeSize, total, records);
     }
 
@@ -89,9 +89,10 @@ public class RoleServiceImpl implements RoleService {
         if (mapper.selectRole(actor.organizationId(), roleId) == null) throw ApiException.notFound("角色不存在");
         int safePage = Math.max(1, pageNum);
         int safeSize = Math.min(100, Math.max(1, pageSize));
-        long total = mapper.countMembers(actor.organizationId(), roleId, filterValue(keyword));
         long offset = (long) (safePage - 1) * safeSize;
-        return new PageResult<>(safePage, safeSize, total, mapper.pageMembers(actor.organizationId(), roleId, filterValue(keyword), safeSize, offset));
+        List<RoleMember> records = mapper.pageMembers(actor.organizationId(), roleId, filterValue(keyword), safeSize, offset);
+        long total = records.isEmpty() ? 0 : records.get(0).getTotalCount();
+        return new PageResult<>(safePage, safeSize, total, records);
     }
 
     @Override

@@ -54,6 +54,7 @@ public interface DocumentService {
     /** 执行业务处理；关键参数：actor。 */
     List<JsonNode> projectLedger(Actor actor);
     PageResult<JsonNode> pageProjectLedger(int pageNum, int pageSize, String preapprovalNo, String projectName, String department, String applicant, String status, Actor actor);
+    JsonNode projectLedgerDetail(String documentId, Actor actor);
 
     /** 查询数据；关键参数：type、id。 */
     JsonNode findRaw(String type, String id);

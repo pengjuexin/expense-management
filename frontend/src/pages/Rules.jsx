@@ -1,6 +1,6 @@
 /** 单据、流程和关联事前审批配置页面。 */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Checkbox, Dropdown, Empty, Form, Input, InputNumber, Menu, Modal, Radio, Select, Space, Switch, Table, Tabs, Tag, Tree, Typography, message } from 'antd';
+import { Button, Card, Checkbox, Dropdown, Empty, Form, Input, InputNumber, Menu, Modal, Radio, Select, Slider, Space, Switch, Table, Tabs, Tag, Tree, Typography, message } from 'antd';
 import { ArrowDownOutlined, ArrowUpOutlined, BranchesOutlined, DeleteOutlined, DownOutlined, FileTextOutlined, FolderOpenOutlined, PaperClipOutlined, PlayCircleFilled, PlusOutlined, ProfileOutlined, SettingOutlined, TeamOutlined, UserOutlined } from '@ant-design/icons';
 import moment from 'moment';
 import { api, reportRequestError, request } from '../services/api';
@@ -669,6 +669,8 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
   });
   const activeGroup = groups[selectedGroup];
   const field = activeGroup?.fields.find((item) => item.__designerId === selectedField);
+  const selectedFieldIndex = activeGroup?.fields.findIndex((item) => item.__designerId === selectedField) ?? -1;
+  const selectedFieldWidth = Math.max(1, Math.min(24, Math.round(Number(field?.width) || 12)));
   const usedBusinessFields = new Set(groups.flatMap((group) => group.fields)
     .filter((item) => item.__designerId !== selectedField)
     .map((item) => item.businessField)
@@ -696,6 +698,21 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
     if (target < 0 || target >= groups.length) return;
     setGroups((current) => { const next = [...current]; [next[index], next[target]] = [next[target], next[index]]; return next; });
     setSelectedGroup(target);
+  };
+  /** 在当前分组内调整组件顺序；关键参数：groupIndex、fieldIndex、delta。 */
+  const moveField = (groupIndex, fieldIndex, delta) => {
+    const group = groups[groupIndex];
+    const target = fieldIndex + delta;
+    if (!group || target < 0 || target >= group.fields.length) return;
+    const fieldId = group.fields[fieldIndex].__designerId;
+    setGroups((current) => current.map((item, index) => {
+      if (index !== groupIndex) return item;
+      const fields = [...item.fields];
+      [fields[fieldIndex], fields[target]] = [fields[target], fields[fieldIndex]];
+      return { ...item, fields };
+    }));
+    setSelectedGroup(groupIndex);
+    setSelectedField(fieldId);
   };
   /** 实现此模块的界面或数据处理逻辑；关键参数：index。 */
   const removeGroup = (index) => { if (groups.length === 1) { message.warning('至少保留一个分组'); return; } setGroups((current) => current.filter((_, i) => i !== index)); setSelectedGroup(Math.max(0, index - 1)); setSelectedField(null); };
@@ -766,7 +783,7 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
     </div>
     {group.fields.length ? <div className="form-group-fields-grid">{group.fields.map((item) => <div key={item.__designerId}
       className={'form-field-preview' + (!preview && selectedField === item.__designerId && selectedGroup === index ? ' selected' : '')}
-      style={{ gridColumn: 'span ' + (item.type === 'table' ? 12 : Math.max(1, Math.min(12, Math.round((Number(item.width) || 12) / 2)))) }}
+      style={{ gridColumn: 'span ' + (item.type === 'table' ? 24 : Math.max(1, Math.min(24, Math.round(Number(item.width) || 12)))) }}
       onClick={preview ? (event) => event.stopPropagation() : (event) => { event.stopPropagation(); setSelectedGroup(index); setSelectedField(item.__designerId); }} role={preview ? undefined : 'button'} tabIndex={preview ? undefined : 0}
       onKeyDown={preview ? undefined : (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedGroup(index); setSelectedField(item.__designerId); } }}>
       <label>{item.label}{item.required && <em>*</em>}</label>{previewControl(item, preview)}
@@ -800,7 +817,8 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
           <div className="designer-hint">映射后单据直接写入对应 typed 业务列；留空则走字段级扩展表。</div>
           <label className="designer-label">控件类型</label><Select value={field.type} onChange={(value) => { updateField('type', value); if (['table', 'file'].includes(value)) updateField('businessField', undefined); }} options={componentTypes.map(([value, label]) => ({ value, label }))} />
           <label className="designer-label">字段类型</label><Select value={['amount', 'number'].includes(field.type) ? 'Number' : field.type === 'date' ? 'Date' : 'String'} options={['String', 'Number', 'Date', 'Boolean'].map((value) => ({ value }))} onChange={(value) => updateField('valueType', value)} />
-          <label className="designer-label">组件宽度（24 栅格）</label><InputNumber min={1} max={24} value={field.width || 12} onChange={(value) => updateField('width', Math.max(1, Math.min(24, Number(value) || 1)))} />
+          <label className="designer-label">组件宽度（24 栅格）</label>
+          <div className="designer-width-control"><Slider min={1} max={24} step={1} value={selectedFieldWidth} onChange={(value) => updateField('width', value)} /><span>{selectedFieldWidth}/24</span></div>
           <label className="designer-label">占位提示</label><Input value={field.placeholder || ''} onChange={(event) => updateField('placeholder', event.target.value)} />
           <Checkbox checked={!!field.required} onChange={(event) => updateField('required', event.target.checked)}>是否必填</Checkbox>
           {preapproval && <Checkbox checked={!!field.showWhenLinked} onChange={(event) => updateField('showWhenLinked', event.target.checked)}>关联立项时展示</Checkbox>}
@@ -810,7 +828,14 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
               : <><label className="designer-label">选项（用 / 分隔）</label><Input value={(field.options || []).join('/')} onChange={(event) => updateField('options', event.target.value.split('/').map((item) => item.trim()).filter(Boolean))} /></>}
           </>}
           {field.type === 'table' && <><label className="designer-label">表格列（用 / 分隔）</label><Input value={(field.columns || []).join('/')} onChange={(event) => updateField('columns', event.target.value.split('/').map((item) => item.trim()).filter(Boolean))} /></>}
-          <Button danger type="link" onClick={removeField}>删除组件</Button>
+          <div className="designer-field-position-actions">
+            <label className="designer-label">位置调节</label>
+            <div className="designer-field-position-row">
+              <Button disabled={selectedFieldIndex <= 0} onClick={() => moveField(selectedGroup, selectedFieldIndex, -1)}>上移</Button>
+              <Button disabled={selectedFieldIndex < 0 || selectedFieldIndex >= (activeGroup?.fields.length || 0) - 1} onClick={() => moveField(selectedGroup, selectedFieldIndex, 1)}>下移</Button>
+            </div>
+            <Button danger onClick={removeField}>删除</Button>
+          </div>
         </> : <><div className="designer-panel-title">组件属性</div><div className="designer-hint">选择表单中的组件以编辑属性</div></>}
         {preapproval && <div className="template-library"><div className="designer-panel-title">分组模板库</div><div className="designer-hint">选择模板，添加到表单分组的最后</div>
           {availableTemplates.map((template) => <div key={template.id} className="template-library-item">

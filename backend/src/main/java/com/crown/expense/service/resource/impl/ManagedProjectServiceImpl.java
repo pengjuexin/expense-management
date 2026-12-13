@@ -31,9 +31,9 @@ public class ManagedProjectServiceImpl implements ManagedProjectService {
     public PageResult<ManagedProject> page(int pageNum, int pageSize, String keyword, Actor actor) {
         int safePage = Math.max(1, pageNum);
         int safeSize = Math.min(100, Math.max(1, pageSize));
-        long total = mapper.count(actor.organizationId(), keyword);
         long offset = (long) (safePage - 1) * safeSize;
         List<ManagedProject> records = mapper.page(actor.organizationId(), keyword, safeSize, offset);
+        long total = records.isEmpty() ? 0 : records.get(0).getTotalCount();
         return new PageResult<>(safePage, safeSize, total, records);
     }
 

@@ -3,6 +3,7 @@
  */
 package com.crown.expense.pojo.resource;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.util.List;
 
 public class Role {
@@ -20,6 +21,7 @@ public class Role {
     private Integer memberCount;
     /** 角色成员列表。 */
     private List<RoleMember> members;
+    private Long totalCount;
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
@@ -41,4 +43,6 @@ public class Role {
 
     public List<RoleMember> getMembers() { return members; }
     public void setMembers(List<RoleMember> members) { this.members = members; }
+    @JsonIgnore public Long getTotalCount() { return totalCount; }
+    public void setTotalCount(Long totalCount) { this.totalCount = totalCount; }
 }
