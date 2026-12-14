@@ -11,6 +11,9 @@ import java.util.List;
 public interface ConfigService {
     /** 执行业务处理；关键参数：active。 */
     JsonNode catalog(boolean active);
+    JsonNode applicationCatalog();
+    JsonNode documentOptions(String nodeId, boolean includePreapprovalTypes);
+    JsonNode applicationForm(String nodeId);
 
     /** 创建或保存数据；关键参数：catalog、actor。 */
     JsonNode saveCatalog(JsonNode catalog, Actor actor);

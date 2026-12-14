@@ -22,6 +22,7 @@ public interface AccountSetService {
 
     /** 查询全部部门（扁平结构，含所属账套编码/名称）。 */
     List<Department> departments(Actor actor);
+    Map<String, Object> applicationDirectory(Actor actor);
 
     /** 组织架构同步结果：账套树、账套数与部门数。 */
     Map<String, Object> syncOrganizationTree(Actor actor);

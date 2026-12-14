@@ -146,9 +146,9 @@ public class DocumentServiceImpl implements DocumentService {
         String id = UUID.randomUUID().toString();
         String formId = jsons.text(payload, "formId", type);
         String businessTypeId = jsons.text(payload, "businessTypeId", formId);
-        JsonNode form = requireForm(formId);
-        long formVersion = resolvedFormVersion(payload, formId, form);
-        JsonNode validationForm = formVersion == jsons.number(form, "formVersionId", 1) ? form : configs.form(formId, formVersion);
+        boolean checkInvoice = requireDocumentOptions(formId).path("needInvoice").asBoolean();
+        JsonNode validationForm = resolveDraftForm(formId, payload);
+        long formVersion = payload.path("formVersionId").asLong(jsons.number(validationForm, "formVersionId", 1));
         String documentNo = nextDocumentNo(type);
         String summary = jsons.text(payload, "summary", jsons.text(formData, "summary", TYPE_NAMES.get(type)));
         String documentTypeName = jsons.text(formData, "businessTypeName", TYPE_NAMES.get(type));
@@ -157,12 +157,12 @@ public class DocumentServiceImpl implements DocumentService {
         String accountSet = jsons.text(payload, "accountSetCode", "");
         validateAccountSet(accountSet, actor);
         validateFormValues(validationForm, formData, false);
-        validateInvoiceRows(formId, formData);
-        BigDecimal amount = amountFor(formId, formData);
+        validateInvoiceRows(checkInvoice, formData);
+        BigDecimal amount = amountFor(checkInvoice, formData);
         mapper.insertDocument(type, id, actor.organizationId(), documentNo, formId, businessTypeId, formVersion,
                 documentTypeName, summary, accountSet, actor.id(), actor.name(), jsons.text(formData, "department", null), amount);
         typedStore.save(type, id, actor.organizationId(), formId, formVersion, formData);
-        if (invoiceCheckEnabled(formId)) {
+        if (checkInvoice) {
             // 保存发票与申请单的关联，查验结果初始为 PENDING。
             invoiceDetails.syncAfterSave(actor.organizationId(), type, id, invoiceRows(formData));
         }
@@ -174,16 +174,16 @@ public class DocumentServiceImpl implements DocumentService {
     @Override
     public JsonNode update(String type, String id, JsonNode payload, Actor actor) {
         table(type);
-        JsonNode existing = findRaw(type, id);
+        JsonNode existing = lockDocument(type, id, actor);
         assertOwner(existing, actor);
         String status = existing.path("status").asText();
         if (!List.of("DRAFT", "RETURNED").contains(status)) throw ApiException.conflict("当前状态不允许编辑");
         JsonNode formData = payload.path("formData");
         validateFormDataShape(formData);
         String formId = jsons.text(payload, "formId", existing.path("formId").asText());
-        JsonNode form = requireForm(formId);
-        long formVersion = resolvedFormVersion(payload, formId, form);
-        JsonNode validationForm = formVersion == jsons.number(form, "formVersionId", 1) ? form : configs.form(formId, formVersion);
+        boolean checkInvoice = requireDocumentOptions(formId).path("needInvoice").asBoolean();
+        JsonNode validationForm = resolveDraftForm(formId, payload);
+        long formVersion = payload.path("formVersionId").asLong(jsons.number(validationForm, "formVersionId", 1));
         String summary = jsons.text(payload, "summary", jsons.text(formData, "summary", existing.path("summary").asText()));
         String documentTypeName = jsons.text(formData, "businessTypeName", existing.path("documentTypeName").asText(TYPE_NAMES.get(type)));
         String accountSet = jsons.text(payload, "accountSetCode", existing.path("accountSetCode").asText());
@@ -191,12 +191,12 @@ public class DocumentServiceImpl implements DocumentService {
         validateDocumentTypeName(documentTypeName);
         validateAccountSet(accountSet, actor);
         validateFormValues(validationForm, formData, false);
-        validateInvoiceRows(formId, formData);
+        validateInvoiceRows(checkInvoice, formData);
         mapper.updateDocument(formId, jsons.text(payload, "businessTypeId", formId), formVersion,
                 documentTypeName, summary, accountSet, jsons.text(formData, "department", null),
-                amountFor(formId, formData), id);
+                amountFor(checkInvoice, formData), id);
         typedStore.save(type, id, actor.organizationId(), formId, formVersion, formData);
-        if (invoiceCheckEnabled(formId)) {
+        if (checkInvoice) {
             // 发票号码被删除或关键信息变更时，同步失效/清理原查验结果。
             invoiceDetails.syncAfterSave(actor.organizationId(), type, id, invoiceRows(formData));
         }
@@ -219,21 +219,38 @@ public class DocumentServiceImpl implements DocumentService {
     /** 提交业务数据；关键参数：type、id、actor。 */
     @Override
     public JsonNode submit(String type, String id, Actor actor) {
-        table(type); JsonNode existing = findRaw(type, id); assertOwner(existing, actor);
+        return submitSaved(type, lockDocument(type, id, actor), actor);
+    }
+
+    @Override
+    @Transactional
+    public JsonNode submitSaved(String type, JsonNode existing, Actor actor) {
+        assertOwner(existing, actor);
+        String id = existing.path("documentId").asText();
         String status = existing.path("status").asText();
         if (!List.of("DRAFT", "RETURNED").contains(status)) throw ApiException.conflict("当前状态不能提交");
         JsonNode form = configs.form(existing.path("formId").asText(), existing.path("formVersionId").asLong(1));
         validateFormValues(form, existing.path("formData"), true);
         String formId = existing.path("formId").asText();
-        validateInvoiceRows(formId, existing.path("formData"));
-        validatePreapprovalAndBudget(existing);
-        if (invoiceCheckEnabled(formId)) {
+        JsonNode options = configs.documentOptions(formId, true);
+        if (options == null) options = jsons.mapper().createObjectNode();
+        boolean checkInvoice = options.path("needInvoice").asBoolean();
+        validateInvoiceRows(checkInvoice, existing.path("formData"));
+        validatePreapprovalAndBudget(existing, options, checkInvoice);
+        if (checkInvoice) {
             // 未查验通过、查验结果与当前发票不一致或已被其他单据使用的，禁止提交审核。
             invoiceDetails.assertVerified(actor.organizationId(), type, id, invoiceRows(existing.path("formData")));
         }
-        mapper.markSubmitted(id);
+        if (mapper.markSubmitted(type, id, actor.organizationId(), status) != 1) {
+            throw ApiException.conflict("单据状态已变化，请刷新后重试");
+        }
         log.info("单据提交 type={} documentNo={} id={} actor={}", type, existing.path("documentNo").asText(), id, actor.id());
-        return findRaw(type, id);
+        Map<String, Object> header = mapper.findById(type, id);
+        ObjectNode submitted = existing.deepCopy();
+        submitted.put("status", "PENDING_APPROVAL");
+        submitted.put("updatedAt", formatTimestamp(value(header, "updatedAt", "updated_at")));
+        submitted.put("submittedAt", formatTimestamp(value(header, "submittedAt", "submitted_at")));
+        return submitted;
     }
 
     @Transactional
@@ -513,6 +530,28 @@ public class DocumentServiceImpl implements DocumentService {
         return doc;
     }
 
+    @Override
+    public void assertCanVerifyInvoices(String type, String id, Actor actor) {
+        table(type);
+        Map<String, Object> record = mapper.findById(type, id);
+        if (record == null) throw ApiException.notFound("单据不存在");
+        if (!actor.organizationId().equals(stringValue(value(record, "organizationId", "organization_id")))
+                || !actor.id().equals(stringValue(value(record, "applicantId", "applicant_id")))) {
+            throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "仅申请人可以查验此单据的发票");
+        }
+        String status = stringValue(value(record, "status", "status"));
+        if (!"DRAFT".equals(status) && !"RETURNED".equals(status)) {
+            throw ApiException.conflict("当前单据状态不允许查验发票");
+        }
+    }
+
+    private JsonNode lockDocument(String type, String id, Actor actor) {
+        table(type);
+        Map<String, Object> record = mapper.lockById(type, id, actor.organizationId());
+        if (record == null) throw ApiException.notFound("单据不存在");
+        return row(record, type);
+    }
+
     /** 查询数据；关键参数：type、documentNo、organizationId。 */
     @Override
     public JsonNode findByDocumentNo(String type, String documentNo, String organizationId) {
@@ -666,7 +705,11 @@ public class DocumentServiceImpl implements DocumentService {
 
     /** 计算单据汇总金额；启用发票校验时取发票明细合计，否则取申请金额。 */
     private BigDecimal amountFor(String formId, JsonNode formData) {
-        if (invoiceCheckEnabled(formId)) {
+        return amountFor(invoiceCheckEnabled(formId), formData);
+    }
+
+    private BigDecimal amountFor(boolean checkInvoice, JsonNode formData) {
+        if (checkInvoice) {
             JsonNode rows = invoiceRows(formData);
             BigDecimal sum = BigDecimal.ZERO;
             if (rows.isArray()) for (JsonNode row : rows) sum = sum.add(jsons.decimal(row, "amount", BigDecimal.ZERO));
@@ -677,8 +720,8 @@ public class DocumentServiceImpl implements DocumentService {
 
     /** 是否启用发票校验：以报销表单自身配置为准。 */
     private boolean invoiceCheckEnabled(String formId) {
-        JsonNode node = findConfigNode(configs.catalog(true), formId);
-        return node != null && node.path("other").path("needInvoice").asBoolean(false);
+        JsonNode options = configs.documentOptions(formId, false);
+        return options != null && options.path("needInvoice").asBoolean(false);
     }
 
     /** 执行业务处理；关键参数：formData。 */
@@ -822,7 +865,11 @@ public class DocumentServiceImpl implements DocumentService {
 
     /** 校验发票明细金额，防止负数和超大金额绕过申请总额校验。 */
     private void validateInvoiceRows(String formId, JsonNode formData) {
-        if (!invoiceCheckEnabled(formId)) return;
+        validateInvoiceRows(invoiceCheckEnabled(formId), formData);
+    }
+
+    private void validateInvoiceRows(boolean checkInvoice, JsonNode formData) {
+        if (!checkInvoice) return;
         JsonNode rows = invoiceRows(formData);
         if (!rows.isArray()) return;
         for (JsonNode row : rows) {
@@ -837,37 +884,26 @@ public class DocumentServiceImpl implements DocumentService {
 
     /** 读取表单配置；不存在或尚未初始化时返回 400 而非 503。 */
     private JsonNode requireForm(String formId) {
-        if (findConfigNode(configs.catalog(true), formId) == null) {
-            throw ApiException.badRequest("表单配置不存在：" + formId);
-        }
+        requireDocumentOptions(formId);
+        return resolveDraftForm(formId, null);
+    }
+
+    private JsonNode requireDocumentOptions(String formId) {
+        JsonNode options = configs.documentOptions(formId, false);
+        if (options == null) throw ApiException.badRequest("表单配置不存在：" + formId);
+        return options;
+    }
+
+    private JsonNode resolveDraftForm(String formId, JsonNode payload) {
+        long version = payload == null ? Long.MIN_VALUE : payload.path("formVersionId").asLong(Long.MIN_VALUE);
         try {
-            return configs.form(formId, null);
+            return configs.form(formId, version == Long.MIN_VALUE ? null : version);
         } catch (ApiException exception) {
             if (exception.getStatus() == org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE) {
                 throw ApiException.badRequest("表单尚未配置：" + formId);
             }
             throw exception;
         }
-    }
-
-    /** 解析本次使用的表单版本；显式传入的版本必须真实存在。 */
-    private long resolvedFormVersion(JsonNode payload, String formId, JsonNode form) {
-        long fallback = jsons.number(form, "formVersionId", 1);
-        if (!payload.hasNonNull("formVersionId")) return fallback;
-        long version = payload.path("formVersionId").asLong(fallback);
-        configs.form(formId, version);
-        return version;
-    }
-
-    /** 查询数据；关键参数：nodes、id。 */
-    private JsonNode findConfigNode(JsonNode nodes, String id) {
-        if (!nodes.isArray()) return null;
-        for (JsonNode node : nodes) {
-            if (id.equals(node.path("id").asText()) || id.equals(node.path("formId").asText())) return node;
-            JsonNode child = findConfigNode(node.path("children"), id);
-            if (child != null) return child;
-        }
-        return null;
     }
 
     /** 执行业务处理；关键参数：status、remaining。 */
@@ -910,41 +946,41 @@ public class DocumentServiceImpl implements DocumentService {
     }
 
     /** 执行业务处理；关键参数：document。 */
-    private void validatePreapprovalAndBudget(JsonNode document) {
-        String formId = document.path("formId").asText();
-        JsonNode config = findConfigNode(configs.catalog(true), formId);
-        JsonNode other = config == null ? jsons.mapper().createObjectNode() : config.path("other");
+    private void validatePreapprovalAndBudget(JsonNode document, JsonNode other, boolean checkInvoice) {
         if (!other.path("requirePreapproval").asBoolean(false)) return;
 
         String preapprovalNo = jsons.text(document.path("formData"), "sourcePreapprovalId", "");
         if (preapprovalNo.isBlank()) throw ApiException.badRequest("请选择已生效的关联事前审批单");
-        JsonNode source = findByDocumentNo("PREAPPROVAL", preapprovalNo, document.path("organizationId").asText("1"));
+        Map<String, Object> source = mapper.findByDocumentNo("PREAPPROVAL", preapprovalNo, document.path("organizationId").asText("1"));
+        if (source == null) throw ApiException.notFound("未找到对应单据");
         JsonNode allowedTypes = other.path("preapprovalFormIds");
-        String sourceFormId = source.path("formId").asText();
+        String sourceFormId = stringValue(value(source, "formId", "form_id"));
         boolean allowed = false;
         if (allowedTypes.isArray()) {
             for (JsonNode allowedType : allowedTypes) {
-                if (sourceFormId.equals(allowedType.asText())) {
+                if (allowedType.asText().equals(sourceFormId)) {
                     allowed = true;
                     break;
                 }
             }
         }
         if (!allowed) throw ApiException.badRequest("关联的事前审批类型不符合当前表单配置");
-        String sourceStatus = source.path("status").asText();
+        String sourceStatus = stringValue(value(source, "status", "status"));
+        if (sourceStatus == null) sourceStatus = "";
         if ("CHANGE_PENDING".equals(sourceStatus) && other.path("projectBudgetControl").asBoolean(false))
             throw ApiException.conflict("关联立项的补充审批处理中，请待审批通过后再提交本单");
         if (!List.of("EFFECTIVE", "CHANGED", "APPROVED").contains(sourceStatus))
             throw ApiException.badRequest("请选择已生效的关联事前审批单");
         if (!other.path("projectBudgetControl").asBoolean(false)) return;
 
-        BigDecimal limit = source.path("totalAmount").decimalValue();
-        if (limit.signum() <= 0) limit = extractAmount(source.path("formData"));
+        Object total = value(source, "totalAmount", "total_amount");
+        BigDecimal limit = total instanceof Number number ? new BigDecimal(number.toString()) : BigDecimal.ZERO;
+        if (limit.signum() <= 0) limit = extractAmount(row(source, "PREAPPROVAL").path("formData"));
         BigDecimal applied = document.path("totalAmount").decimalValue();
-        if (invoiceCheckEnabled(formId)) {
+        if (checkInvoice) {
             JsonNode rows = invoiceRows(document.path("formData"));
             if (!rows.isArray() || rows.isEmpty()) throw ApiException.badRequest("请至少添加一条发票校验明细");
-            applied = amountFor(formId, document.path("formData"));
+            applied = amountFor(true, document.path("formData"));
         }
         if (limit.signum() <= 0) throw ApiException.conflict("未读取到关联事前审批的立项金额，无法完成预算校验");
         if (applied.subtract(limit).compareTo(new BigDecimal("0.01")) > 0)

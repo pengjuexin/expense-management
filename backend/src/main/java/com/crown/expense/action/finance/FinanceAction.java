@@ -87,6 +87,11 @@ public class FinanceAction {
         return ApiEnvelope.ok(finance.verifyInvoice(body, actors.current(request)));
     }
 
+    @PostMapping("/finance/invoices/verify-batch")
+    public ApiEnvelope<JsonNode> verifyInvoices(@RequestBody JsonNode body, HttpServletRequest request) {
+        return ApiEnvelope.ok(finance.verifyInvoices(body, actors.current(request)));
+    }
+
     @PostMapping("/finance/invoices/recognize")
     /** 执行业务处理；关键参数：body、request。 */
     public ApiEnvelope<JsonNode> recognizeInvoice(@RequestBody JsonNode body, HttpServletRequest request) {

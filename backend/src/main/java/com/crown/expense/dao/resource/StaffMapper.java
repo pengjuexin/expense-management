@@ -22,6 +22,7 @@ public interface StaffMapper {
 
     /** 查询单个员工。 */
     Staff selectOne(@Param("organizationId") String organizationId, @Param("id") String id);
+    List<Staff> selectByExactName(@Param("organizationId") String organizationId, @Param("name") String name);
 
     /** 新增或更新员工。 */
     int upsert(@Param("staff") Staff staff, @Param("organizationId") String organizationId,

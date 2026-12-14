@@ -28,6 +28,11 @@ public class SupplierServiceImpl implements SupplierService {
     }
 
     @Override
+    public List<Supplier> options(Actor actor) {
+        return mapper.selectOptions(actor.organizationId());
+    }
+
+    @Override
     public PageResult<Supplier> page(int pageNum, int pageSize, String keyword, Actor actor) {
         int safePage = Math.max(1, pageNum);
         int safeSize = Math.min(100, Math.max(1, pageSize));

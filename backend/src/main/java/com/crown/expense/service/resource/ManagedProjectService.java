@@ -10,6 +10,7 @@ import com.crown.expense.security.Actor;
 import java.util.List;
 
 public interface ManagedProjectService {
+    List<ManagedProject> options(Actor actor);
     /** 查询组织下全部项目。 */
     List<ManagedProject> list(Actor actor);
 

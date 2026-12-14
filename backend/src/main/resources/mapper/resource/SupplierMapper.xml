@@ -25,6 +25,12 @@
     <include refid="filters"/>
     ORDER BY supplier_code LIMIT #{limit} OFFSET #{offset}
   </select>
+  <select id="selectOptions" resultType="com.crown.expense.pojo.resource.Supplier">
+    SELECT supplier_code AS code, supplier_name AS name
+    FROM feikong_resource_supplier
+    WHERE organization_id = #{organizationId}
+    ORDER BY supplier_code LIMIT 100
+  </select>
   <select id="selectOne" resultType="com.crown.expense.pojo.resource.Supplier">
     SELECT <include refid="supplierColumns"/> FROM feikong_resource_supplier
     WHERE organization_id = #{organizationId} AND supplier_id = #{id}

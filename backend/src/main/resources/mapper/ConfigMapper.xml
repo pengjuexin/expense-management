@@ -11,7 +11,7 @@
     FROM feikong_config_catalog_node
     ORDER BY parent_node_id, sort_order, node_id
   </select>
-  <select id="selectAccountMappings" resultType="map">
+  <sql id="accountMappingRows">
     SELECT mapping.mapping_id, mapping.form_node_id, mapping.account_set_code,
            mapping.department_fee_category, mapping.subject_code,
            COALESCE(NULLIF(subject.subject_full_name, ''), mapping.subject_name) AS subject_name,
@@ -20,12 +20,26 @@
            mapping.auxiliary_bank_card, mapping.auxiliary_business_person, mapping.sort_order
     FROM feikong_config_account_mapping mapping
     LEFT JOIN feikong_ledger_subject subject ON subject.subject_code = mapping.subject_code
+  </sql>
+  <select id="selectAccountMappings" resultType="map">
+    <include refid="accountMappingRows"/>
     ORDER BY mapping.form_node_id, mapping.sort_order, mapping.mapping_id
+  </select>
+  <select id="selectNodeAccountMappings" resultType="map">
+    <include refid="accountMappingRows"/>
+    WHERE mapping.form_node_id=#{nodeId}
+    ORDER BY mapping.sort_order, mapping.mapping_id
   </select>
   <select id="selectPreapprovalForms" resultType="map">
     SELECT node_id AS nodeId, preapproval_node_id AS preapprovalNodeId, sort_order AS sortOrder
     FROM feikong_config_node_preapproval_form
     ORDER BY node_id, sort_order, preapproval_node_id
+  </select>
+  <select id="selectNodePreapprovalForms" resultType="map">
+    SELECT node_id AS nodeId, preapproval_node_id AS preapprovalNodeId, sort_order AS sortOrder
+    FROM feikong_config_node_preapproval_form
+    WHERE node_id=#{nodeId}
+    ORDER BY sort_order, preapproval_node_id
   </select>
   <delete id="deletePreapprovalForms">DELETE FROM feikong_config_node_preapproval_form</delete>
   <delete id="deleteCatalogNodes">DELETE FROM feikong_config_catalog_node</delete>
@@ -33,7 +47,8 @@
   <select id="catalogNodeExists" resultType="int">SELECT COUNT(*) FROM feikong_config_catalog_node WHERE node_id=#{nodeId}</select>
   <select id="selectCatalogConfigNode" resultType="map">
     SELECT node_id, parent_node_id, node_name, node_kind, document_family,
-           form_config_id, flow_config_id, own_form, own_flow, need_payment_detail
+           form_config_id, flow_config_id, own_form, own_flow, enabled, publish_status,
+           need_invoice, need_payment_detail, need_application_content, require_preapproval, project_budget_control
     FROM feikong_config_catalog_node WHERE node_id=#{nodeId}
   </select>
   <select id="selectAccountMappingContext" resultType="map">

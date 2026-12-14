@@ -139,10 +139,10 @@ public class InvoiceDetailServiceImpl implements InvoiceDetailService {
             if (!InvoiceDetailService.sameInvoice(detail, row)) {
                 throw ApiException.conflict("发票信息已变更，请重新查验：" + invoiceNo);
             }
-            InvoiceDetail other = findPassedByInvoiceNo(organizationId, invoiceNo, documentId);
-            if (other != null) {
-                throw ApiException.conflict("发票已被其他单据查验通过，不能重复使用：" + invoiceNo);
-            }
+        }
+        String other = mapper.findOtherPassedInvoice(organizationId, documentId, new ArrayList<>(seen));
+        if (other != null) {
+            throw ApiException.conflict("发票已被其他单据查验通过，不能重复使用：" + other);
         }
     }
 

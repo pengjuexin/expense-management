@@ -24,7 +24,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatus;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,7 +33,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -189,18 +189,35 @@ public class FinanceServiceImpl implements FinanceService {
         if (!invoice.isObject() || invoice.size() == 0) throw ApiException.badRequest("请提供一张发票");
         String documentId = jsons.text(body, "documentId", "").trim();
         String documentType = jsons.text(body, "documentType", "REIMBURSEMENT").trim().toUpperCase();
-        if (!documentId.isBlank()) {
-            documents.table(documentType);
-            JsonNode document = documents.findRaw(documentType, documentId);
-            if (!actor.organizationId().equals(document.path("organizationId").asText())
-                    || !actor.id().equals(document.path("applicantId").asText())) {
-                throw new ApiException(HttpStatus.FORBIDDEN, "仅申请人可以查验此单据的发票");
-            }
-            if (!List.of("DRAFT", "RETURNED").contains(document.path("status").asText())) {
-                throw ApiException.conflict("当前单据状态不允许查验发票");
-            }
-        }
+        if (!documentId.isBlank()) documents.assertCanVerifyInvoices(documentType, documentId, actor);
+        return verifyInvoiceRow(documentType, documentId, invoice, actor);
+    }
 
+    @Override
+    @Transactional
+    public JsonNode verifyInvoices(JsonNode body, Actor actor) {
+        String documentId = jsons.text(body, "documentId", "").trim();
+        String type = jsons.text(body, "documentType", "REIMBURSEMENT").trim().toUpperCase();
+        JsonNode invoices = body.path("invoices");
+        if (documentId.isBlank() || !invoices.isArray() || invoices.isEmpty() || invoices.size() > 20) {
+            throw ApiException.badRequest("批量查验需要单据 ID，每批支持 1 至 20 张发票");
+        }
+        Set<String> numbers = new java.util.HashSet<>();
+        for (JsonNode invoice : invoices) {
+            if (!invoice.isObject() || invoice.isEmpty()) throw ApiException.badRequest("发票信息不能为空");
+            String number = InvoiceDetailService.row(invoice).invoiceNo();
+            if (!number.isBlank() && !numbers.add(number)) throw ApiException.badRequest("批次内发票号码重复：" + number);
+        }
+        documents.assertCanVerifyInvoices(type, documentId, actor);
+        ObjectNode response = jsons.mapper().createObjectNode();
+        var results = response.putArray("results");
+        for (JsonNode invoice : invoices) {
+            results.add(verifyInvoiceRow(type, documentId, invoice, actor));
+        }
+        return response;
+    }
+
+    private JsonNode verifyInvoiceRow(String documentType, String documentId, JsonNode invoice, Actor actor) {
         InvoiceDetailService.InvoiceRow row = InvoiceDetailService.row(invoice);
         String error = validateInvoiceRow(row);
         boolean valid = false;
@@ -336,28 +353,37 @@ public class FinanceServiceImpl implements FinanceService {
     @Transactional
     @Override
     /** 执行业务处理；关键参数：type、documentId、actor。 */
-    public void claimInvoices(String type, String documentId, Actor actor) {
-        JsonNode document = documents.findRaw(type, documentId);
-        JsonNode rows = document.path("formData").path("expenseItems");
-        if (!rows.isArray()) rows = document.path("formData").path("invoiceItems");
+    public void claimInvoices(String type, String documentId, JsonNode formData, Actor actor) {
+        JsonNode rows = formData.path("expenseItems");
+        if (!rows.isArray()) rows = formData.path("invoiceItems");
         if (!rows.isArray() || rows.isEmpty()) { releaseInvoices(type, documentId, actor); return; }
-        Set<String> inserted = new HashSet<>();
+        Map<String, String> numbers = new LinkedHashMap<>();
         for (JsonNode invoice : rows) {
             String invoiceNo = jsons.text(invoice, "invoiceNo", "").trim();
             if (invoiceNo.isBlank()) continue;
-            if (!inserted.add(invoiceNo.toUpperCase())) throw ApiException.conflict("单据内发票号码重复：" + invoiceNo);
-            Integer count = mapper.invoiceClaimCount(actor.organizationId(), invoiceNo.toUpperCase(), documentId);
-            if (count != null && count > 0) throw ApiException.conflict("发票已被其他单据使用：" + invoiceNo);
+            String normalized = InvoiceDetailService.normalizeInvoiceNo(invoiceNo);
+            if (numbers.putIfAbsent(normalized, invoiceNo) != null) {
+                throw ApiException.conflict("单据内发票号码重复：" + invoiceNo);
+            }
         }
+        if (numbers.isEmpty()) {
+            releaseInvoices(type, documentId, actor);
+            return;
+        }
+        String claimed = mapper.findClaimedInvoice(actor.organizationId(), documentId, new ArrayList<>(numbers.keySet()));
+        if (claimed != null) throw ApiException.conflict("发票已被其他单据使用：" + claimed);
+
+        Map<String, String> detailIds = new HashMap<>();
+        for (InvoiceDetailService.InvoiceDetail detail : invoiceDetails.byDocument(actor.organizationId(), type, documentId)) {
+            detailIds.put(InvoiceDetailService.normalizeInvoiceNo(detail.invoiceNo()), detail.invoiceDetailId());
+        }
+        Map<String, String> claims = new LinkedHashMap<>();
+        numbers.forEach((normalized, original) -> claims.put(original, detailIds.get(normalized)));
         mapper.deleteInvoiceClaims(actor.organizationId(), type, documentId);
-        inserted.clear();
-        for (JsonNode invoice : rows) {
-            String invoiceNo = jsons.text(invoice, "invoiceNo", "").trim();
-            if (invoiceNo.isBlank() || !inserted.add(invoiceNo.toUpperCase())) continue;
-            InvoiceDetailService.InvoiceDetail detail = invoiceDetails.findByDocumentAndInvoiceNo(
-                    actor.organizationId(), type, documentId, invoiceNo);
-            mapper.insertInvoiceClaim(actor.organizationId(), invoiceNo, type, documentId,
-                    detail == null ? null : detail.invoiceDetailId());
+        try {
+            mapper.insertInvoiceClaims(actor.organizationId(), type, documentId, claims);
+        } catch (DuplicateKeyException ex) {
+            throw ApiException.conflict("发票已被其他单据使用，请重新核对发票号码");
         }
     }
 

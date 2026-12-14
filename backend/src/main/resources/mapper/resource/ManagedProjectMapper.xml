@@ -25,6 +25,12 @@
     <include refid="filters"/>
     ORDER BY project_code LIMIT #{limit} OFFSET #{offset}
   </select>
+  <select id="selectOptions" resultType="com.crown.expense.pojo.resource.ManagedProject">
+    SELECT project_code AS code, project_name AS name
+    FROM feikong_resource_managed_project
+    WHERE organization_id = #{organizationId}
+    ORDER BY project_code LIMIT 100
+  </select>
   <select id="selectOne" resultType="com.crown.expense.pojo.resource.ManagedProject">
     SELECT <include refid="projectColumns"/> FROM feikong_resource_managed_project
     WHERE organization_id = #{organizationId} AND managed_project_id = #{id}

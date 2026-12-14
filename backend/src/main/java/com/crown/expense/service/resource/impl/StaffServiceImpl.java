@@ -58,9 +58,7 @@ public class StaffServiceImpl implements StaffService {
         Staff byId = mapper.selectOne(actor.organizationId(), actor.id());
         if (byId != null) return byId;
         if (actor.name() == null || actor.name().isBlank()) return null;
-        List<Staff> nameMatches = mapper.selectAll(actor.organizationId()).stream()
-                .filter(staff -> actor.name().equals(staff.getName()))
-                .toList();
+        List<Staff> nameMatches = mapper.selectByExactName(actor.organizationId(), actor.name());
         return nameMatches.size() == 1 ? nameMatches.get(0) : null;
     }
 

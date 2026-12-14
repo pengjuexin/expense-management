@@ -3,6 +3,7 @@
  */
 package com.crown.expense.dao.approval;
 
+import com.crown.expense.pojo.approval.ApprovalStep;
 import org.apache.ibatis.annotations.Mapper;
 
 import org.apache.ibatis.annotations.Param;
@@ -12,19 +13,10 @@ import java.util.Map;
 @Mapper
 public interface ApprovalMapper {
     int insertInstance(@Param("instanceId") String instanceId, @Param("organizationId") String organizationId, @Param("type") String type, @Param("documentId") String documentId, @Param("flowKey") String flowKey, @Param("flowVersionId") long flowVersionId);
-    int deleteStepsByInstance(@Param("instanceId") String instanceId);
     int deleteStepsByDocument(@Param("type") String type, @Param("documentId") String documentId);
-    int insertStep(@Param("stepId") String stepId, @Param("instanceId") String instanceId, @Param("stepIndex") int stepIndex,
-                   @Param("nodeKey") String nodeKey, @Param("nodeName") String nodeName, @Param("nodeType") String nodeType,
-                   @Param("signRule") String signRule, @Param("conditionLogic") String conditionLogic,
-                   @Param("conditionMatched") Boolean conditionMatched, @Param("selectedRoleKey") String selectedRoleKey,
-                   @Param("selectedRoleName") String selectedRoleName);
-    int insertStepRole(@Param("stepId") String stepId, @Param("roleKey") String roleKey,
-                       @Param("roleName") String roleName, @Param("roleKind") String roleKind, @Param("sortOrder") int sortOrder);
-    int insertStepCondition(@Param("stepId") String stepId, @Param("fieldCode") String fieldCode,
-                            @Param("fieldLabel") String fieldLabel, @Param("operatorCode") String operatorCode,
-                            @Param("compareValue") String compareValue, @Param("actualValue") String actualValue,
-                            @Param("matched") boolean matched, @Param("sortOrder") int sortOrder);
+    int insertSteps(@Param("instanceId") String instanceId, @Param("steps") List<ApprovalStep> steps);
+    int insertStepRoles(@Param("rows") List<Map<String, Object>> rows);
+    int insertStepConditions(@Param("rows") List<Map<String, Object>> rows);
     List<Map<String, Object>> selectStepsByInstance(@Param("instanceId") String instanceId);
     List<Map<String, Object>> selectStepsByInstanceIds(@Param("instanceIds") List<String> instanceIds);
     List<Map<String, Object>> selectStepRolesByStepIds(@Param("stepIds") List<String> stepIds);

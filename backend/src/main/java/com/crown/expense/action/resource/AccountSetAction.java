@@ -52,6 +52,11 @@ public class AccountSetAction {
         return ApiEnvelope.ok(accountSets.syncOrganizationTree(actors.current(request)));
     }
 
+    @GetMapping("/directory/application-options")
+    public ApiEnvelope<Map<String, Object>> applicationDirectory(HttpServletRequest request) {
+        return ApiEnvelope.ok(accountSets.applicationDirectory(actors.current(request)));
+    }
+
     @GetMapping("/directory/departments")
     /** 查询全部部门扁平列表（含所属账套）。 */
     public ApiEnvelope<List<Department>> departments(HttpServletRequest request) {

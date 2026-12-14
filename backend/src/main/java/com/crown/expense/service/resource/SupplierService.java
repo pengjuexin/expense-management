@@ -10,6 +10,7 @@ import com.crown.expense.security.Actor;
 import java.util.List;
 
 public interface SupplierService {
+    List<Supplier> options(Actor actor);
     /** 查询组织下全部供应商。 */
     List<Supplier> list(Actor actor);
 

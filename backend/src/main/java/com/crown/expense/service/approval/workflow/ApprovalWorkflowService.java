@@ -9,6 +9,6 @@ public interface ApprovalWorkflowService {
  PageResult<JsonNode> page(String tab, int pageNum, int pageSize, String documentNo, String businessType,
                            String summary, String applicant, String status, Actor actor);
  List<JsonNode> history(String type, String id, Actor actor);
- void start(String type, String documentId, Actor actor);
+ void start(String type, String documentId, JsonNode document, Actor actor);
  JsonNode act(String type, String id, JsonNode body, Actor actor);
 }

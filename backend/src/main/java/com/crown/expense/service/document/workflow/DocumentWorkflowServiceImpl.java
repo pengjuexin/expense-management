@@ -67,17 +67,28 @@ public class DocumentWorkflowServiceImpl implements DocumentWorkflowService {
     @Transactional
     /** 提交业务数据；关键参数：type、id、actor。 */
     public JsonNode submit(String type, String id, Actor actor) {
-        documents.submit(type, id, actor);
-        finance.claimInvoices(type, id, actor);
-        approvals.start(type, id, actor);
-        return documents.findRaw(type, id);
+        return startApproval(type, documents.submit(type, id, actor), actor);
+    }
+
+    @Override
+    @Transactional
+    public JsonNode saveAndSubmit(String type, String id, JsonNode body, Actor actor) {
+        JsonNode saved = id == null ? documents.create(type, body, actor) : documents.update(type, id, body, actor);
+        return startApproval(type, documents.submitSaved(type, saved, actor), actor);
+    }
+
+    private JsonNode startApproval(String type, JsonNode document, Actor actor) {
+        String id = document.path("documentId").asText();
+        finance.claimInvoices(type, id, document.path("formData"), actor);
+        approvals.start(type, id, document, actor);
+        return document;
     }
 
     @Transactional
     /** 执行业务处理；关键参数：type、id、body、actor。 */
     public JsonNode requestChange(String type, String id, JsonNode body, Actor actor) {
-        documents.requestChange(type, id, body, actor);
-        approvals.start(type, id, actor);
-        return documents.findRaw(type, id);
+        JsonNode document = documents.requestChange(type, id, body, actor);
+        approvals.start(type, id, document, actor);
+        return document;
     }
 }

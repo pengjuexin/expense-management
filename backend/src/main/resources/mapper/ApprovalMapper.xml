@@ -7,30 +7,36 @@
     VALUES(#{instanceId},#{organizationId},#{type},#{documentId},#{flowKey},#{flowVersionId},0,'ACTIVE')
     ON DUPLICATE KEY UPDATE instance_id=VALUES(instance_id),organization_id=VALUES(organization_id),flow_key=VALUES(flow_key),flow_version_id=VALUES(flow_version_id),current_step=0,status='ACTIVE',created_at=CURRENT_TIMESTAMP(3),completed_at=NULL
   </insert>
-  <delete id="deleteStepsByInstance">
-    DELETE FROM feikong_approval_instance_step WHERE instance_id=#{instanceId}
-  </delete>
   <delete id="deleteStepsByDocument">
     DELETE s FROM feikong_approval_instance_step s
     JOIN feikong_approval_instance i ON i.instance_id=s.instance_id
     WHERE i.document_type=#{type} AND i.document_id=#{documentId}
   </delete>
-  <insert id="insertStep">
+  <insert id="insertSteps">
     INSERT INTO feikong_approval_instance_step(step_id,instance_id,step_index,node_key,node_name,node_type,
       sign_rule,condition_logic,condition_matched,selected_role_key,selected_role_name)
-    VALUES(#{stepId},#{instanceId},#{stepIndex},#{nodeKey},#{nodeName},#{nodeType},
-      #{signRule,jdbcType=VARCHAR},#{conditionLogic,jdbcType=VARCHAR},
-      #{conditionMatched,jdbcType=BOOLEAN},#{selectedRoleKey,jdbcType=VARCHAR},#{selectedRoleName,jdbcType=VARCHAR})
+    VALUES
+    <foreach collection="steps" item="step" separator=",">
+      (#{step.stepId},#{instanceId},#{step.stepIndex},#{step.nodeKey},#{step.nodeName},#{step.nodeType},
+       #{step.signRule,jdbcType=VARCHAR},#{step.conditionLogic,jdbcType=VARCHAR},
+       #{step.conditionMatched,jdbcType=BOOLEAN},#{step.selectedRoleKey,jdbcType=VARCHAR},#{step.selectedRoleName,jdbcType=VARCHAR})
+    </foreach>
   </insert>
-  <insert id="insertStepRole">
+  <insert id="insertStepRoles">
     INSERT INTO feikong_approval_instance_step_role(step_id,role_key,role_name_snapshot,role_kind,sort_order)
-    VALUES(#{stepId},#{roleKey},#{roleName},#{roleKind},#{sortOrder})
+    VALUES
+    <foreach collection="rows" item="row" separator=",">
+      (#{row.stepId},#{row.role.roleKey},#{row.role.roleName},#{row.role.roleKind},#{row.role.sortOrder})
+    </foreach>
   </insert>
-  <insert id="insertStepCondition">
+  <insert id="insertStepConditions">
     INSERT INTO feikong_approval_instance_condition(step_id,field_code,field_label_snapshot,operator_code,
       compare_value,actual_value,matched,sort_order)
-    VALUES(#{stepId},#{fieldCode},#{fieldLabel},#{operatorCode},#{compareValue},
-      #{actualValue,jdbcType=VARCHAR},#{matched},#{sortOrder})
+    VALUES
+    <foreach collection="rows" item="row" separator=",">
+      (#{row.stepId},#{row.condition.fieldCode},#{row.condition.fieldLabel},#{row.condition.operatorCode},#{row.condition.compareValue},
+       #{row.condition.actualValue,jdbcType=VARCHAR},#{row.condition.matched},#{row.condition.sortOrder})
+    </foreach>
   </insert>
   <select id="selectStepsByInstance" resultType="map">
     SELECT step_id AS stepId,instance_id AS instanceId,step_index AS stepIndex,node_key AS nodeKey,

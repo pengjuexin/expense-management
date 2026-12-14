@@ -25,6 +25,9 @@ public interface InvoiceDetailMapper {
                                           @Param("invoiceNo") String invoiceNo,
                                           @Param("documentId") String documentId);
 
+    String findOtherPassedInvoice(@Param("organizationId") String organizationId, @Param("documentId") String documentId,
+                                  @Param("invoiceNos") List<String> invoiceNos);
+
     int deleteById(@Param("invoiceDetailId") String invoiceDetailId);
 
     int deleteByDocument(@Param("organizationId") String organizationId,

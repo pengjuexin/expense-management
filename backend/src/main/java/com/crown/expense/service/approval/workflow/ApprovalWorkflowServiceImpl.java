@@ -62,8 +62,7 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
     public List<JsonNode> history(String type, String id, Actor actor) { return queries.history(type, id, actor); }
     @Transactional
     /** 执行业务处理；关键参数：type、documentId、actor。 */
-    public void start(String type, String documentId, Actor actor) {
-        JsonNode document = documents.findRaw(type, documentId);
+    public void start(String type, String documentId, JsonNode document, Actor actor) {
         JsonNode flow = configs.flow(document.path("formId").asText(document.path("businessTypeId").asText(type)));
         List<ApprovalStep> steps = buildSteps(flow.path("nodes"), document);
         if (steps.isEmpty()) throw ApiException.conflict("审批流程没有可执行的审批节点");

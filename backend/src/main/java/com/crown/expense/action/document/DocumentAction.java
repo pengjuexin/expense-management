@@ -81,6 +81,17 @@ public class DocumentAction {
         return ApiEnvelope.ok(documentService.submit(type.toUpperCase(), id, actors.current(request)));
     }
 
+    @PostMapping("/documents/{type}/save-and-submit")
+    public ApiEnvelope<JsonNode> createAndSubmit(@PathVariable String type, @RequestBody JsonNode body, HttpServletRequest request) {
+        return ApiEnvelope.ok(documentService.saveAndSubmit(type.toUpperCase(), null, body, actors.current(request)));
+    }
+
+    @PostMapping("/documents/{type}/{id}/save-and-submit")
+    public ApiEnvelope<JsonNode> updateAndSubmit(@PathVariable String type, @PathVariable String id,
+                                                 @RequestBody JsonNode body, HttpServletRequest request) {
+        return ApiEnvelope.ok(documentService.saveAndSubmit(type.toUpperCase(), id, body, actors.current(request)));
+    }
+
     @PostMapping("/documents/{type}/{id}/changes")
     /** 执行业务处理；关键参数：type、id、body、request。 */
     public ApiEnvelope<JsonNode> requestChange(@PathVariable String type, @PathVariable String id, @RequestBody JsonNode body, HttpServletRequest request) {

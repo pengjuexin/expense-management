@@ -72,6 +72,11 @@ export const api = {
   getBusinessFields: () => request('/config/business-fields'),
   getLedgerSubjects: () => request('/config/ledger-subjects'),
   getPublishedConfigCatalog: () => request('/config/catalog/tree/active'),
+  getApplicationCatalog: () => request('/config/application/catalog'),
+  getApplicationForm: (nodeId) => request('/config/application/forms/' + encodeURIComponent(nodeId)),
+  getApplicationDirectory: () => request('/directory/application-options'),
+  listApplicationProjects: () => request('/directory/application-options/projects'),
+  listApplicationSuppliers: () => request('/directory/application-options/suppliers'),
   listConfigTemplates: () => request('/config/templates'),
   saveConfigTemplates: (templates) => request('/config/templates', { method: 'PUT', body: JSON.stringify(templates) }),
   uploadAttachment: async (file) => {
@@ -88,6 +93,9 @@ export const api = {
     method: 'POST', body: JSON.stringify({ attachmentIds }),
   }),
   verifyInvoice: (data) => request('/finance/invoices/verify-one', {
+    method: 'POST', body: JSON.stringify(data),
+  }),
+  verifyInvoiceBatch: (data) => request('/finance/invoices/verify-batch', {
     method: 'POST', body: JSON.stringify(data),
   }),
   saveConfigCatalog: (catalog) => request('/config/catalog/tree', { method: 'PUT', body: JSON.stringify(catalog) }),
@@ -143,6 +151,9 @@ export const api = {
     request('/documents/' + type + '/' + id, { method: 'DELETE' }),
   submitDocument: (type, id) =>
     request('/documents/' + type + '/' + id + '/submit', { method: 'POST' }),
+  saveAndSubmitDocument: (type, id, payload) =>
+    request('/documents/' + type + (id ? '/' + encodeURIComponent(id) : '') + '/save-and-submit',
+      { method: 'POST', body: JSON.stringify(payload) }),
   requestPreapprovalChange: (type, id, payload) =>
     request('/documents/' + type + '/' + id + '/changes', { method: 'POST', body: JSON.stringify(payload) }),
   listTodos: (params = { pageNum: 1, pageSize: 10 }) => request('/approvals/todo?' + new URLSearchParams(params).toString()),

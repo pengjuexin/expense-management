@@ -80,9 +80,22 @@ public class AccountSetServiceImpl implements AccountSetService {
 
     @Override
     public List<Department> departments(Actor actor) {
-        String organizationId = actor.organizationId();
-        List<Department> orgs = mapper.selectOrgs(organizationId);
+        List<Department> orgs = mapper.selectOrgs(actor.organizationId());
+        return departments(orgs, index(orgs));
+    }
+
+    @Override
+    public Map<String, Object> applicationDirectory(Actor actor) {
+        List<Department> orgs = mapper.selectDirectoryOrgs(actor.organizationId());
         Map<String, Department> byId = index(orgs);
+        List<AccountSet> accounts = orgs.stream()
+                .filter(org -> isAccountSet(org, byId))
+                .map(this::toAccountSet)
+                .toList();
+        return Map.of("accounts", accounts, "departments", departments(orgs, byId));
+    }
+
+    private List<Department> departments(List<Department> orgs, Map<String, Department> byId) {
         Map<String, Department> accountById = new HashMap<>();
         for (Department org : orgs) {
             if (isAccountSet(org, byId)) accountById.put(org.getId(), org);

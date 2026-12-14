@@ -53,12 +53,46 @@ public class ConfigServiceImpl implements ConfigService {
     @Override
     @Transactional
     public JsonNode catalog(boolean active) {
+        return buildCatalog(catalogNodes(), mapper.selectAccountMappings(), mapper.selectPreapprovalForms());
+    }
+
+    @Override
+    public JsonNode applicationCatalog() {
+        return buildCatalog(catalogNodes(), List.of(), List.of());
+    }
+
+    @Override
+    public JsonNode documentOptions(String nodeId, boolean includePreapprovalTypes) {
+        Map<String, Object> row = mapper.selectCatalogConfigNode(nodeId);
+        if (row == null) return null;
+        List<Map<String, Object>> allowed = includePreapprovalTypes && bool(row.get("require_preapproval"))
+                ? mapper.selectNodePreapprovalForms(nodeId) : List.of();
+        return buildCatalog(List.of(row), List.of(), allowed).get(0).path("other");
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public JsonNode applicationForm(String nodeId) {
+        Map<String, Object> row = mapper.selectCatalogConfigNode(nodeId);
+        if (row == null || !"FORM".equals(value(row, "node_kind")) || !bool(row.get("enabled"))) {
+            throw ApiException.notFound("表单不存在或已停用");
+        }
+        List<Map<String, Object>> allowed = bool(row.get("require_preapproval"))
+                ? mapper.selectNodePreapprovalForms(nodeId) : List.of();
+        JsonNode node = buildCatalog(List.of(row), mapper.selectNodeAccountMappings(nodeId), allowed).get(0);
+        ObjectNode result = jsons.mapper().createObjectNode();
+        result.set("node", node);
+        result.set("form", activeForm(nodeId, resolveConfiguration(nodeId, "form", row)));
+        return result;
+    }
+
+    private List<Map<String, Object>> catalogNodes() {
         List<Map<String, Object>> rows = mapper.selectCatalogNodes();
         if (rows.isEmpty()) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
                     "业务菜单未初始化，请执行 sql/insert-all-data.sql");
         }
-        return buildCatalog(rows, mapper.selectAccountMappings(), mapper.selectPreapprovalForms());
+        return rows;
     }
 
     @Transactional
@@ -377,7 +411,10 @@ public class ConfigServiceImpl implements ConfigService {
             throw ApiException.notFound("指定的表单版本不存在");
         }
 
-        ConfigResolution resolution = resolveConfiguration(key, "form");
+        return activeForm(key, resolveConfiguration(key, "form"));
+    }
+
+    private JsonNode activeForm(String key, ConfigResolution resolution) {
         Long active = resolution.versionId();
         JsonNode typed = active == null ? null : formByVersionId(active);
         if (typed != null) return typed;
@@ -664,38 +701,36 @@ public class ConfigServiceImpl implements ConfigService {
     }
 
     private ConfigResolution resolveConfiguration(String requested, String kind) {
-        List<Map<String, Object>> chain = new ArrayList<>();
-        String nodeId = requested;
-        while (nodeId != null && !nodeId.isBlank() && chain.size() < 64) {
-            Map<String, Object> row = mapper.selectCatalogConfigNode(nodeId);
-            if (row == null) break;
-            chain.add(row);
-            nodeId = string(row, "parent_node_id");
-        }
-        if (chain.isEmpty()) return new ConfigResolution(requested, null, requested);
+        return resolveConfiguration(requested, kind, mapper.selectCatalogConfigNode(requested));
+    }
 
+    private ConfigResolution resolveConfiguration(String requested, String kind, Map<String, Object> current) {
+        if (current == null) return new ConfigResolution(requested, null, requested);
         String ownField = "form".equals(kind) ? "own_form" : "own_flow";
         String versionField = "form".equals(kind) ? "form_config_id" : "flow_config_id";
-        Map<String, Object> current = chain.get(0);
         boolean ownsCurrent = bool(current.get(ownField));
-        String configKey = string(current, "node_id");
+        String configKey = ownsCurrent ? string(current, "node_id") : null;
         Long versionId = ownsCurrent ? longValue(current.get(versionField)) : null;
-
-        if (!ownsCurrent) {
-            configKey = null;
-            for (int i = 1; i < chain.size(); i++) {
-                Map<String, Object> ancestor = chain.get(i);
-                if (!bool(ancestor.get(ownField))) continue;
-                if (configKey == null) configKey = string(ancestor, "node_id");
-                if (versionId == null) versionId = longValue(ancestor.get(versionField));
-            }
-            if (configKey == null) configKey = string(chain.get(chain.size() - 1), "node_id");
-        }
-
         String family = string(current, "document_family");
-        if (family == null || family.isBlank()) {
-            family = string(chain.get(chain.size() - 1), "document_family");
-            if (family == null || family.isBlank()) family = string(chain.get(chain.size() - 1), "node_id");
+        boolean knownFamily = family != null && !family.isBlank();
+        Map<String, Object> last = current;
+
+        for (int depth = 1; depth < 64; depth++) {
+            if (knownFamily && (ownsCurrent || versionId != null)) break;
+            String parentId = string(last, "parent_node_id");
+            if (parentId == null || parentId.isBlank()) break;
+            Map<String, Object> parent = mapper.selectCatalogConfigNode(parentId);
+            if (parent == null) break;
+            last = parent;
+            if (!ownsCurrent && bool(parent.get(ownField))) {
+                if (configKey == null) configKey = string(parent, "node_id");
+                if (versionId == null) versionId = longValue(parent.get(versionField));
+            }
+        }
+        if (configKey == null) configKey = string(last, "node_id");
+        if (!knownFamily) {
+            family = string(last, "document_family");
+            if (family == null || family.isBlank()) family = string(last, "node_id");
         }
         return new ConfigResolution(configKey == null ? requested : configKey, versionId, family);
     }

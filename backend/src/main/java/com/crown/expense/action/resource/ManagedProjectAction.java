@@ -35,6 +35,11 @@ public class ManagedProjectAction {
         return ApiEnvelope.ok(projectService.page(pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize, keyword, actor));
     }
 
+    @GetMapping("/directory/application-options/projects")
+    public ApiEnvelope<?> options(HttpServletRequest request) {
+        return ApiEnvelope.ok(projectService.options(actors.current(request)));
+    }
+
     @PostMapping("/settings/projects")
     /** 新增项目；关键参数：body、request。 */
     public ApiEnvelope<ManagedProject> createProject(@RequestBody ManagedProject body, HttpServletRequest request) {

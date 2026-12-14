@@ -23,9 +23,10 @@ public interface FinanceMapper {
     int markVoucherPushed(@Param("id") String id);
     int invoiceClaimCount(@Param("organizationId") String organizationId, @Param("invoiceNo") String invoiceNo, @Param("documentId") String documentId);
     int deleteInvoiceClaims(@Param("organizationId") String organizationId, @Param("type") String type, @Param("documentId") String documentId);
-    int insertInvoiceClaim(@Param("organizationId") String organizationId, @Param("invoiceNo") String invoiceNo,
-                           @Param("type") String type, @Param("documentId") String documentId,
-                           @Param("invoiceDetailId") String invoiceDetailId);
+    String findClaimedInvoice(@Param("organizationId") String organizationId, @Param("documentId") String documentId,
+                              @Param("invoiceNos") List<String> invoiceNos);
+    int insertInvoiceClaims(@Param("organizationId") String organizationId, @Param("type") String type,
+                            @Param("documentId") String documentId, @Param("claims") Map<String, String> claims);
     List<String> existingVoucherIds(@Param("organizationId") String organizationId, @Param("type") String type, @Param("documentId") String documentId);
     int saveVoucher(@Param("voucher") Map<String,Object> voucher);
     int insertAttachment(@Param("id") String id, @Param("organizationId") String organizationId, @Param("name") String name, @Param("contentType") String contentType, @Param("size") long size, @Param("storageKey") String storageKey, @Param("actorId") String actorId);

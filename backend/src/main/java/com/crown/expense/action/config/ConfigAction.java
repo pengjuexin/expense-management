@@ -34,6 +34,18 @@ public class ConfigAction {
     /** 执行业务处理；关键参数：request。 */
     public ApiEnvelope<JsonNode> activeCatalog(HttpServletRequest request) { actors.current(request); return ApiEnvelope.ok(configService.catalog(true)); }
 
+    @GetMapping("/config/application/catalog")
+    public ApiEnvelope<JsonNode> applicationCatalog(HttpServletRequest request) {
+        actors.current(request);
+        return ApiEnvelope.ok(configService.applicationCatalog());
+    }
+
+    @GetMapping("/config/application/forms/{nodeId}")
+    public ApiEnvelope<JsonNode> applicationForm(@PathVariable String nodeId, HttpServletRequest request) {
+        actors.current(request);
+        return ApiEnvelope.ok(configService.applicationForm(nodeId));
+    }
+
     @PutMapping({"/config/catalog/tree", "/config/catalog"})
     /** 创建或保存数据；关键参数：body、request。 */
     public ApiEnvelope<JsonNode> saveCatalog(@RequestBody JsonNode body, HttpServletRequest request) {

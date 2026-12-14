@@ -17,6 +17,7 @@ public interface AccountSetMapper {
 
     /** 查询组织下全部未删除机构节点（含根节点/账套/部门）。 */
     List<Department> selectOrgs(@Param("organizationId") String organizationId);
+    List<Department> selectDirectoryOrgs(@Param("organizationId") String organizationId);
 
     /** 新增或更新机构节点。 */
     int upsertOrg(@Param("org") Department org, @Param("organizationId") String organizationId,

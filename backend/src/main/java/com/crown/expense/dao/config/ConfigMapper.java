@@ -14,6 +14,8 @@ public interface ConfigMapper {
     List<Map<String, Object>> selectCatalogNodes();
     List<Map<String, Object>> selectAccountMappings();
     List<Map<String, Object>> selectPreapprovalForms();
+    List<Map<String, Object>> selectNodeAccountMappings(@Param("nodeId") String nodeId);
+    List<Map<String, Object>> selectNodePreapprovalForms(@Param("nodeId") String nodeId);
     int deletePreapprovalForms();
     int deleteCatalogNodes();
     int deleteNodePreapprovalForms(@Param("nodeId") String nodeId);

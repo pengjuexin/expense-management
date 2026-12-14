@@ -22,7 +22,10 @@
   </update>
   <update id="softDelete">UPDATE feikong_document SET deleted=1,updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id}</update>
   <delete id="deleteInvoiceClaims">DELETE FROM feikong_invoice_claim WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{id}</delete>
-  <update id="markSubmitted">UPDATE feikong_document SET status='PENDING_APPROVAL',submitted_at=CURRENT_TIMESTAMP(3),updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id}</update>
+  <update id="markSubmitted">
+    UPDATE feikong_document SET status='PENDING_APPROVAL',submitted_at=CURRENT_TIMESTAMP(3),updated_at=CURRENT_TIMESTAMP(3)
+    WHERE document_id=#{id} AND document_type=#{type} AND organization_id=#{organizationId} AND status=#{status} AND deleted=0
+  </update>
   <update id="markChangePending">UPDATE feikong_document SET status='CHANGE_PENDING',change_request=1,change_reason=#{reason},updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id} AND document_type='PREAPPROVAL'</update>
   <insert id="insertChange" parameterType="map">
     INSERT INTO feikong_document_change(change_id,document_type,document_id,form_id,business_type_id,
@@ -75,6 +78,11 @@
   </select>
   <select id="allByType" resultType="map">SELECT * FROM feikong_document WHERE document_type=#{type} AND organization_id=#{organizationId} AND deleted=0 ORDER BY created_at DESC</select>
   <select id="findById" resultType="map">SELECT * FROM feikong_document WHERE document_type=#{type} AND document_id=#{id} AND deleted=0</select>
+  <select id="lockById" resultType="map">
+    SELECT * FROM feikong_document
+    WHERE document_type=#{type} AND document_id=#{id} AND organization_id=#{organizationId} AND deleted=0
+    FOR UPDATE
+  </select>
   <select id="findByDocumentNo" resultType="map">SELECT * FROM feikong_document WHERE document_type=#{type} AND document_no=#{documentNo} AND organization_id=#{organizationId} AND deleted=0</select>
   <select id="approvalHistory" resultType="map">
     SELECT node_name,actor_id,actor_name,action_code,action_label,opinion,created_at FROM feikong_approval_log

@@ -41,20 +41,20 @@ public class ApprovalServiceImpl implements ApprovalService {
     /** 用关系化步骤替换实例当前步骤快照。 */
     @Override
     public void replaceSteps(String instanceId, List<ApprovalStep> steps) {
-        mapper.deleteStepsByInstance(instanceId);
+        if (steps.isEmpty()) return;
+        mapper.insertSteps(instanceId, steps);
+        List<Map<String, Object>> roles = new ArrayList<>();
+        List<Map<String, Object>> conditions = new ArrayList<>();
         for (ApprovalStep step : steps) {
-            mapper.insertStep(step.getStepId(), instanceId, step.getStepIndex(), step.getNodeKey(), step.getNodeName(),
-                    step.getNodeType(), step.getSignRule(), step.getConditionLogic(), step.getConditionMatched(),
-                    step.getSelectedRoleKey(), step.getSelectedRoleName());
             for (ApprovalStep.Role role : step.getRoles()) {
-                mapper.insertStepRole(step.getStepId(), role.getRoleKey(), role.getRoleName(), role.getRoleKind(), role.getSortOrder());
+                roles.add(Map.of("stepId", step.getStepId(), "role", role));
             }
             for (ApprovalStep.Condition condition : step.getConditions()) {
-                mapper.insertStepCondition(step.getStepId(), condition.getFieldCode(), condition.getFieldLabel(),
-                        condition.getOperatorCode(), condition.getCompareValue(), condition.getActualValue(),
-                        condition.isMatched(), condition.getSortOrder());
+                conditions.add(Map.of("stepId", step.getStepId(), "condition", condition));
             }
         }
+        if (!roles.isEmpty()) mapper.insertStepRoles(roles);
+        if (!conditions.isEmpty()) mapper.insertStepConditions(conditions);
     }
 
     /** 清理单据上一轮审批实例的步骤快照。 */

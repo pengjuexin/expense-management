@@ -41,6 +41,14 @@
     LIMIT 1
   </select>
 
+  <select id="findOtherPassedInvoice" resultType="string">
+    SELECT invoice_no FROM feikong_invoice_detail
+    WHERE organization_id=#{organizationId} AND document_id&lt;&gt;#{documentId} AND verify_status='PASSED'
+      AND UPPER(invoice_no) IN
+      <foreach collection="invoiceNos" item="number" open="(" separator="," close=")">#{number}</foreach>
+    LIMIT 1
+  </select>
+
   <delete id="deleteById">DELETE FROM feikong_invoice_detail WHERE invoice_detail_id=#{invoiceDetailId}</delete>
 
   <delete id="deleteByDocument">

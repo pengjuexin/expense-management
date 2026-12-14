@@ -11,6 +11,7 @@ import java.util.List;
 
 @Mapper
 public interface SupplierMapper {
+    List<Supplier> selectOptions(@Param("organizationId") String organizationId);
     /** 查询组织下全部供应商。 */
     List<Supplier> selectAll(@Param("organizationId") String organizationId);
 

@@ -26,6 +26,12 @@
     WHERE d.organization_id = #{organizationId}
     ORDER BY d.parent_id, d.seq, d.org_code
   </select>
+  <select id="selectDirectoryOrgs" resultType="com.crown.expense.pojo.resource.Department">
+    SELECT org_id AS id, org_name AS name, org_code AS code, parent_id AS parentId, status
+    FROM feikong_resource_department
+    WHERE organization_id = #{organizationId}
+    ORDER BY parent_id, seq, org_code
+  </select>
   <insert id="upsertOrg">
     INSERT INTO feikong_resource_department(org_id, organization_id, org_name, org_code, enterprise_id,
       parent_id, manager, manager_name, status, remark, seq, category,

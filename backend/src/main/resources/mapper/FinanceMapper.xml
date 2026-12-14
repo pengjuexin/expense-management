@@ -38,7 +38,19 @@
   <update id="markVoucherPushed">UPDATE feikong_voucher SET push_status='PUSHED',pushed_at=CURRENT_TIMESTAMP(3) WHERE voucher_id=#{id}</update>
   <select id="invoiceClaimCount" resultType="int">SELECT COUNT(*) FROM feikong_invoice_claim WHERE organization_id=#{organizationId} AND UPPER(invoice_no)=#{invoiceNo} AND document_id&lt;&gt;#{documentId}</select>
   <delete id="deleteInvoiceClaims">DELETE FROM feikong_invoice_claim WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId}</delete>
-  <insert id="insertInvoiceClaim">INSERT INTO feikong_invoice_claim(organization_id,invoice_no,document_type,document_id,invoice_detail_id) VALUES(#{organizationId},#{invoiceNo},#{type},#{documentId},#{invoiceDetailId,jdbcType=VARCHAR})</insert>
+  <select id="findClaimedInvoice" resultType="string">
+    SELECT invoice_no FROM feikong_invoice_claim
+    WHERE organization_id=#{organizationId} AND document_id&lt;&gt;#{documentId} AND UPPER(invoice_no) IN
+    <foreach collection="invoiceNos" item="number" open="(" separator="," close=")">#{number}</foreach>
+    LIMIT 1
+  </select>
+  <insert id="insertInvoiceClaims">
+    INSERT INTO feikong_invoice_claim(organization_id,invoice_no,document_type,document_id,invoice_detail_id)
+    VALUES
+    <foreach collection="claims" index="number" item="detailId" separator=",">
+      (#{organizationId},#{number},#{type},#{documentId},#{detailId,jdbcType=VARCHAR})
+    </foreach>
+  </insert>
   <select id="existingVoucherIds" resultType="string">SELECT voucher_id FROM feikong_voucher WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId}</select>
   <insert id="saveVoucher">
     INSERT INTO feikong_voucher(

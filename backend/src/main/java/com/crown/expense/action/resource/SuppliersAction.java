@@ -35,6 +35,11 @@ public class SuppliersAction {
         return ApiEnvelope.ok(supplierService.page(pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize, keyword, actor));
     }
 
+    @GetMapping("/directory/application-options/suppliers")
+    public ApiEnvelope<?> options(HttpServletRequest request) {
+        return ApiEnvelope.ok(supplierService.options(actors.current(request)));
+    }
+
     @PostMapping("/settings/suppliers")
     /** 新增供应商；关键参数：body、request。 */
     public ApiEnvelope<Supplier> createSupplier(@RequestBody Supplier body, HttpServletRequest request) {

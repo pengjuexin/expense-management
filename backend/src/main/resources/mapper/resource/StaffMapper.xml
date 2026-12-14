@@ -40,6 +40,12 @@
     SELECT <include refid="staffColumns"/> <include refid="staffJoin"/>
     WHERE s.organization_id = #{organizationId} AND s.id = #{id}
   </select>
+  <select id="selectByExactName" resultType="com.crown.expense.pojo.resource.Staff">
+    SELECT <include refid="staffColumns"/> <include refid="staffJoin"/>
+    WHERE s.organization_id = #{organizationId} AND s.name = #{name}
+      AND BINARY s.name = BINARY #{name}
+    LIMIT 2
+  </select>
   <insert id="upsert">
     INSERT INTO feikong_resource_staff(id, organization_id, comp_id, name, org_id, emp_no, emp_sts,
       created_by, updated_by, sync_time)

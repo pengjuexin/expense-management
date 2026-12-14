@@ -20,7 +20,8 @@ public interface DocumentMapper {
     int updateDocument(@Param("formId") String formId, @Param("businessTypeId") String businessTypeId, @Param("formVersion") long formVersion, @Param("documentTypeName") String documentTypeName, @Param("summary") String summary, @Param("accountSet") String accountSet, @Param("department") String department, @Param("amount") BigDecimal amount, @Param("id") String id);
     int softDelete(@Param("id") String id);
     int deleteInvoiceClaims(@Param("organizationId") String organizationId, @Param("type") String type, @Param("id") String id);
-    int markSubmitted(@Param("id") String id);
+    int markSubmitted(@Param("type") String type, @Param("id") String id,
+                      @Param("organizationId") String organizationId, @Param("status") String status);
     int markChangePending(@Param("reason") String reason, @Param("id") String id);
     int insertChange(Map<String, Object> change);
     int insertChangeField(Map<String, Object> field);
@@ -35,6 +36,7 @@ public interface DocumentMapper {
     List<Map<String, Object>> allByType(@Param("type") String type, @Param("organizationId") String organizationId);
     Map<String, Object> findById(@Param("type") String type, @Param("id") String id);
     Map<String, Object> findByDocumentNo(@Param("type") String type, @Param("documentNo") String documentNo, @Param("organizationId") String organizationId);
+    Map<String, Object> lockById(@Param("type") String type, @Param("id") String id, @Param("organizationId") String organizationId);
     List<Map<String, Object>> approvalHistory(@Param("organizationId") String organizationId, @Param("type") String type, @Param("id") String id);
     List<Map<String, Object>> preapprovalOptions(@Param("organizationId") String organizationId);
     List<Map<String, Object>> projectReimbursements(@Param("organizationId") String organizationId);

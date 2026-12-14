@@ -25,6 +25,7 @@ public interface FinanceService {
 
     /** 单张发票查验；批量场景由调用方并发发起多次单张查验。 */
     JsonNode verifyInvoice(JsonNode body, Actor actor);
+    JsonNode verifyInvoices(JsonNode body, Actor actor);
 
     /** 执行业务处理；关键参数：body、actor。 */
     JsonNode recognizeInvoice(JsonNode body, Actor actor);
@@ -36,7 +37,7 @@ public interface FinanceService {
     JsonNode refreshInvoiceOcr(JsonNode body, Actor actor);
 
     /** 执行业务处理；关键参数：type、documentId、actor。 */
-    void claimInvoices(String type, String documentId, Actor actor);
+    void claimInvoices(String type, String documentId, JsonNode formData, Actor actor);
 
     /** 执行业务处理；关键参数：type、documentId、actor。 */
     void releaseInvoices(String type, String documentId, Actor actor);

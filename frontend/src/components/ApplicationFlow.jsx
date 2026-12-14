@@ -433,7 +433,7 @@ async function resolvePreapprovalBudget(documentNo, options = [], refresh = fals
   let budgetAmount = numericValue(option?.budgetAmount) || preapprovalAmount(option);
   let document = null;
   let formData = null;
-  if (refresh || !documentId || !budgetAmount) {
+  if (!documentId) {
     const result = await api.listDocuments({ type: 'PREAPPROVAL', documentNo, pageNum: 1, pageSize: 1 }).catch(() => null);
     const documents = result?.records || [];
     document = (documents || []).find((item) => item.documentNo === documentNo) || null;
@@ -523,6 +523,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const [roleOptions, setRoleOptions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const submitInFlight = useRef(false);
   const [readOnly, setReadOnly] = useState(false);
   const [changeMode, setChangeMode] = useState(false);
   const [changeReason, setChangeReason] = useState('');
@@ -532,6 +533,9 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const [feeRows, setFeeRows] = useState([]);
   const feeRowsRef = useRef([]);
   const ocrQueryRef = useRef(false);
+  const flowRequest = useRef(0);
+  const catalogInFlight = useRef(null);
+  const loadedOptions = useRef(new Set());
   const [selectedInvoiceIds, setSelectedInvoiceIds] = useState([]);
   const [paymentRows, setPaymentRows] = useState([emptyPaymentRow()]);
   const [invoiceDiffReason, setInvoiceDiffReason] = useState('');
@@ -550,6 +554,12 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
 
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const resetFlow = () => {
+    flowRequest.current += 1;
+    loadedOptions.current.clear();
+    setLoading(false);
+    setProjectOptions([]);
+    setSupplierOptions([]);
+    setStaffOptions([]);
     setCategoryOpen(false);
     setTypeOpen(false);
     setPageOpen(false);
@@ -579,16 +589,16 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
 
   /** 读取或请求数据；无输入参数。 */
   const loadSetup = async () => {
-    const [tree, books, departmentsList, roleList, projectsResult, suppliersResult, staffList, currentStaffRow] = await Promise.all([
+    const [tree, directory, roleList, projectsResult, suppliersResult, staffList, currentStaffRow] = await Promise.all([
       api.getPublishedConfigCatalog().catch(() => api.getConfigCatalog()),
-      api.listAccountSets().catch(() => []),
-      api.listDepartments().catch(() => []),
+      api.getApplicationDirectory().catch(() => ({ accounts: [], departments: [] })),
       api.listRoleOptions().catch(() => []),
       api.listManagedProjects({ pageNum: 1, pageSize: 100, status: '启用' }).catch(() => ({ records: [] })),
       api.listSuppliers({ pageNum: 1, pageSize: 100, status: '启用' }).catch(() => ({ records: [] })),
       api.listStaffOptions().catch(() => []),
       api.getCurrentStaff().catch(() => null),
     ]);
+    const { accounts: books, departments: departmentsList } = directory;
     const projects = projectsResult?.records || [];
     const suppliers = suppliersResult?.records || [];
     setCatalog(tree || []); setAccountSets(books || []); setDepartments(departmentsList || []); setRoleOptions(roleList || []);
@@ -600,10 +610,20 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const open = async () => {
     resetFlow();
-    let setup;
-    try { setup = await loadSetup(); }
-    catch (error) { reportRequestError(error, '读取单据配置失败'); return; }
-    const categories = categoryOptions(setup.tree);
+    const requestId = flowRequest.current;
+    let tree;
+    try {
+      if (!catalogInFlight.current) {
+        catalogInFlight.current = api.getApplicationCatalog().finally(() => { catalogInFlight.current = null; });
+      }
+      tree = await catalogInFlight.current;
+    } catch (error) {
+      if (requestId === flowRequest.current) reportRequestError(error, '读取单据配置失败');
+      return;
+    }
+    if (requestId !== flowRequest.current) return;
+    setCatalog(tree || []);
+    const categories = categoryOptions(tree);
     if (preapprovalOnly) {
       const only = categories.find((item) => item.key === 'PREAPPROVAL');
       if (!only) { message.info('当前没有可发起的事前审批表单'); return; }
@@ -697,53 +717,74 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   };
 
   /** 读取或请求数据；关键参数：item、existing。 */
-  const loadForm = async (item, existing = null) => {
+  const loadForm = async (item) => {
+    const requestId = flowRequest.current;
     setSelection(item);
-    setEditDocument(existing);
     setPageOpen(true);
     onPageChange?.(true);
     setLoading(true);
     try {
-      const formId = existing?.formId || item.formId || item.key;
-      let formConfig = existing
-        ? await api.getFormVersion(formId, existing.formVersionId)
-        : await api.getForm(formId);
-      const needsPreapproval = item.key !== 'PREAPPROVAL' && item.other?.requirePreapproval === true;
-      if (formConfig.schema?.fields?.some((field) => field.key === 'sourcePreapprovalId') || needsPreapproval) {
-        try {
-          const options = filterPreapprovalOptions(await loadPreapprovalOptions(), item.other, catalog);
-          formConfig = withPreapprovalOptions(formConfig, options, needsPreapproval);
-        } catch (_) {
-          formConfig = withPreapprovalOptions(formConfig, [], needsPreapproval);
-        }
+      const [{ node, form: activeForm }, directory] = await Promise.all([
+        api.getApplicationForm(item.formId || item.id),
+        api.getApplicationDirectory(),
+      ]);
+      if (requestId !== flowRequest.current) return;
+      const selected = { ...item, label: node.name, other: node.other, accountMappings: node.accountMappings };
+      const auxiliary = new Set((selected.accountMappings || []).flatMap((mapping) => mapping.auxiliaryAccounting || mapping.auxiliary || []));
+      const needsRoles = (activeForm.schema?.fields || []).some((field) =>
+        field.type === 'select' && field.dataSource === 'dictionary' && field.dictionary === '角色');
+      const requiresPreapproval = selected.key !== 'PREAPPROVAL' && selected.other?.requirePreapproval === true;
+      const [roles, current, preapprovals] = await Promise.all([
+        needsRoles ? api.listRoleOptions() : [],
+        selected.key !== 'PREAPPROVAL' && auxiliary.has('员工') ? api.getCurrentStaff() : null,
+        requiresPreapproval ? loadPreapprovalOptions().catch(() => []) : [],
+      ]);
+      if (requestId !== flowRequest.current) return;
+      const formConfig = requiresPreapproval
+        ? withPreapprovalOptions(activeForm, filterPreapprovalOptions(preapprovals, selected.other, catalog), true)
+        : activeForm;
+      const books = directory.accounts || [];
+      const formDepartments = directory.departments || [];
+      const code = books.find((account) => account.enabled !== false)?.code
+        || (process.env.NODE_ENV === 'development' ? 'SET-01' : '');
+      setAccountSets(books);
+      setDepartments(formDepartments);
+      setAccountSetCode(code);
+      setDepartment(formDepartments.find((department) => department.accountSetCode === code)?.name || formDepartments[0]?.name || '');
+      setRoleOptions(roles || []);
+      setCurrentStaff(current);
+      if (['REIMBURSEMENT', 'ADVANCE', 'LOAN'].includes(selected.key) && selected.other?.needInvoice === true) {
+        setPaymentRows([{ ...emptyPaymentRow(), amount: 0 }]);
       }
+      setSelection(selected);
       setConfig(formConfig);
-      const nextAccountSetCode = existing?.accountSetCode || accountSets.find((account) => account.enabled !== false)?.code || (process.env.NODE_ENV === 'development' ? 'SET-01' : '');
-      setAccountSetCode(nextAccountSetCode);
-      const currentData = existing?.formData || {};
-      setDepartment(currentData.department || departments.find((item) => item.accountSetCode === nextAccountSetCode)?.name || departments[0]?.name || '');
-      setSelectedPreapprovalId(currentData.sourcePreapprovalId || '');
-      form.setFieldsValue(hydrateDateFields(currentData, formConfig.schema?.fields));
-      const loadedInvoiceRows = normalizeInvoiceRows(currentData.expenseItems || currentData.invoiceItems);
-      const loadedPaymentRows = normalizePaymentRows(currentData);
-      if (['REIMBURSEMENT', 'ADVANCE', 'LOAN'].includes(item.key) && item.other?.needInvoice === true && loadedPaymentRows.length === 1) {
-        loadedPaymentRows[0].amount = loadedInvoiceRows.reduce((sum, row) => sum + numericValue(row.amount), 0);
-      }
-      setFeeRows(loadedInvoiceRows);
-      setPaymentRows(loadedPaymentRows);
-      setInvoiceDiffReason(currentData.invoiceDifferenceReason || '');
-      const amountField = formConfig.schema?.fields?.find((field) => ['amount', 'totalAmount'].includes(field.key));
-      setApplicationAmount(numericValue(currentData[amountField?.key]));
-      setPageOpen(true);
-      onPageChange?.(true);
     } catch (error) {
-      reportRequestError(error, '读取表单失败');
+      if (requestId === flowRequest.current) {
+        setPageOpen(false);
+        setTypeOpen(true);
+        onPageChange?.(false);
+        reportRequestError(error, '读取表单失败');
+      }
     } finally {
-      setLoading(false);
+      if (requestId === flowRequest.current) setLoading(false);
     }
   };
 
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
+  const loadDropdownOptions = async (key, load, setOptions, errorMessage) => {
+    if (editDocument || loadedOptions.current.has(key)) return;
+    loadedOptions.current.add(key);
+    const requestId = flowRequest.current;
+    try {
+      const result = await load();
+      if (requestId === flowRequest.current) setOptions(result?.records || result || []);
+    } catch (error) {
+      if (requestId !== flowRequest.current) return;
+      loadedOptions.current.delete(key);
+      reportRequestError(error, errorMessage);
+    }
+  };
+
   const confirmType = () => {
     if (!root || !root.types[typeIndex]) return;
     const item = root.types[typeIndex];
@@ -800,7 +841,10 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         if (sourcePreapprovalId) {
           let budget;
           try {
-            budget = await resolvePreapprovalBudget(sourcePreapprovalId, sourceField?.options || [], true);
+            const options = sourceField?.options || [];
+            budget = budgetControlEnabled
+              ? await resolvePreapprovalBudget(sourcePreapprovalId, options, true)
+              : options.find((item) => item.value === sourcePreapprovalId || item.documentNo === sourcePreapprovalId);
           } catch (error) {
             if (budgetControlEnabled) {
               reportRequestError(error, '无法读取关联立项额度，请稍后重试');
@@ -893,6 +937,8 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       const type = editDocument?.documentType || selection.key;
       if (changeMode) {
         await api.requestPreapprovalChange(type, editDocument.documentId, { ...payload, changeReason: changeReason.trim() });
+      } else if (submitForApproval && !invoiceCheckEnabled) {
+        await api.saveAndSubmitDocument(type, editDocument?.documentId, payload);
       } else {
         // 发票查验结果需要关联到具体申请单：先保存草稿拿到 documentId，再查验，通过后才提交审批。
         const saved = editDocument
@@ -900,7 +946,17 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
           : await api.createDocument(type, payload);
         if (!editDocument) setEditDocument({ ...saved, documentType: type });
         if (submitForApproval && invoiceCheckEnabled) {
-          const verificationResults = await verifyInvoiceRows(populatedInvoiceRows, saved.documentId);
+          const invoices = buildInvoicePayload(populatedInvoiceRows);
+          const verificationResults = [];
+          for (let index = 0; index < invoices.length; index += 20) {
+            const batch = await api.verifyInvoiceBatch({
+              documentType: type,
+              documentId: saved.documentId,
+              invoices: invoices.slice(index, index + 20),
+            });
+            verificationResults.push(...batch.results);
+          }
+          updateInvoiceRows(mergeInvoiceResults(feeRowsRef.current || [], { results: verificationResults }));
           if (!verificationResults.every((result) => result.valid !== false)) {
             message.error(invoiceVerificationMessage({ results: verificationResults }));
             return;
@@ -920,11 +976,15 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
 
   /** 读取或请求数据；无输入参数。 */
   const requestSubmit = async () => {
+    if (submitInFlight.current) return;
+    submitInFlight.current = true;
     try {
       await form.validateFields();
       await save(true);
     } catch (error) {
       if (error?.errorFields) message.warning('请完善标有 * 的必填项');
+    } finally {
+      submitInFlight.current = false;
     }
   };
 
@@ -1468,18 +1528,27 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
           {needsProjectCode && <div className="report-field"><label className="required">项目编码</label>
             <Form.Item name="auxiliaryProjectCode" noStyle rules={[{ required: true, message: '请选择项目编码' }]}>
               <Select disabled={readOnly} showSearch optionFilterProp="label" placeholder="请选择项目编码"
+                onDropdownVisibleChange={(visible) => {
+                  if (visible) loadDropdownOptions('projects', api.listApplicationProjects, setProjectOptions, '读取项目选项失败');
+                }}
                 options={projectOptions.map((item) => ({ value: item.code, label: `${item.code} · ${item.name}` }))} />
             </Form.Item>
           </div>}
           {needsSupplierCode && <div className="report-field"><label className="required">供应商编码</label>
             <Form.Item name="auxiliarySupplierCode" noStyle rules={[{ required: true, message: '请选择供应商编码' }]}>
               <Select disabled={readOnly} showSearch optionFilterProp="label" placeholder="请选择供应商编码"
+                onDropdownVisibleChange={(visible) => {
+                  if (visible) loadDropdownOptions('suppliers', api.listApplicationSuppliers, setSupplierOptions, '读取供应商选项失败');
+                }}
                 options={supplierOptions.map((item) => ({ value: item.code, label: `${item.code} · ${item.name}` }))} />
             </Form.Item>
           </div>}
           {needsBusinessPerson && <div className="report-field report-field-half"><label className="required">业务员</label>
             <Form.Item name="auxiliaryBusinessPersonId" noStyle rules={[{ required: true, message: '请选择业务员' }]}>
               <Select disabled={readOnly} showSearch optionFilterProp="label" placeholder="请选择业务员"
+                onDropdownVisibleChange={(visible) => {
+                  if (visible) loadDropdownOptions('staff', api.listStaffOptions, setStaffOptions, '读取业务员选项失败');
+                }}
                 options={staffOptions.map((item) => {
                   const staffId = item.id || item.staffId || '';
                   const name = item.name || item.staffName || '';

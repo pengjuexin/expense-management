@@ -11,6 +11,7 @@ import java.util.List;
 
 @Mapper
 public interface ManagedProjectMapper {
+    List<ManagedProject> selectOptions(@Param("organizationId") String organizationId);
     /** 查询组织下全部项目。 */
     List<ManagedProject> selectAll(@Param("organizationId") String organizationId);
 

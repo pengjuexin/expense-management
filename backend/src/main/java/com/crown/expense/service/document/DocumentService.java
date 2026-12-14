@@ -38,6 +38,7 @@ public interface DocumentService {
 
     /** 提交业务数据；关键参数：type、id、actor。 */
     JsonNode submit(String type, String id, Actor actor);
+    JsonNode submitSaved(String type, JsonNode document, Actor actor);
 
     /** 执行业务处理；关键参数：type、id、payload、actor。 */
     JsonNode requestChange(String type, String id, JsonNode payload, Actor actor);
@@ -58,6 +59,7 @@ public interface DocumentService {
 
     /** 查询数据；关键参数：type、id。 */
     JsonNode findRaw(String type, String id);
+    void assertCanVerifyInvoices(String type, String id, Actor actor);
 
     /** 查询数据；关键参数：type、documentNo、organizationId。 */
     JsonNode findByDocumentNo(String type, String documentNo, String organizationId);
