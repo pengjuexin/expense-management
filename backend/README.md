@@ -99,7 +99,7 @@ SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
  - 基础资料保存在独立关系表：`feikong_resource_account_set`、`feikong_resource_department`、`feikong_resource_staff`、`feikong_resource_role`、`feikong_resource_role_member`、`feikong_resource_supplier`、`feikong_resource_managed_project` 和租赁相关表；遗留 `feikong_resource` 表已删除。
  - `feikong_invoice_claim` 在提交时登记发票号码，通过 `invoice_detail_id` 引用 `feikong_invoice_detail`，提供单据内重复检查和跨单据重复拦截。
 - `feikong_invoice_detail` 保存发票与申请单的关联、发票要素和查验结果（`PENDING`/`PASSED`/`FAILED`），仅保留查验结果与简短说明，不保存查验接口完整报文。提交审核前必须存在 `PASSED` 结果；发票号码（大写）用于跨单据重复查验/报销判重。
-- `feikong_voucher` 保存由财务凭证规则服务生成的凭证载荷；`feikong_outbox_event` 为后续 SofaMQ/银行/U9 等异步集成预留事务消息表。
+- `feikong_voucher` 将凭证头信息分别保存在字段中，凭证分录保存在 `entries_json`；`feikong_outbox_event` 为后续 SofaMQ/银行/U9 等异步集成预留事务消息表。
 
 ## 已覆盖的前端接口
 
@@ -123,7 +123,7 @@ SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 - 发票查验配置：`INVOICE_VERIFY_USER_NAME`、`INVOICE_VERIFY_TAXPAYER_ID`、`INVOICE_VERIFY_AUTHORIZATION_CODE`、`INVOICE_VERIFY_REGISTRATION_CODE` 为令牌和签名必填项；`INVOICE_VERIFY_ENCRYPT_CODE` 支持 `2`（CA 标准加密，需要 CA 动态库）、`3`（CA 通用加密）、`5`（SM2 加密，默认）；`INVOICE_VERIFY_ZIP_CODE` 默认 `2`（GZip）。SM2 通过 `INVOICE_VERIFY_SM2_PUBLIC_KEY`、`INVOICE_VERIFY_SM2_PRIVATE_KEY` 配置十六进制密钥；CA 通过 `INVOICE_VERIFY_CA_SERVER_CERT_PATH`、`INVOICE_VERIFY_CA_CLIENT_PFX_PATH`、`INVOICE_VERIFY_CA_CLIENT_PFX_PASSWORD`、`INVOICE_VERIFY_CA_DLL_PATH` 配置证书、私钥和动态库。网关和令牌地址默认 `https://digi.51fapiao.cn` 下对应路径，可用 `INVOICE_VERIFY_GATEWAY_URL`、`INVOICE_VERIFY_TOKEN_URL` 覆盖。
 - CA 加解密厂商 JAR（`aisinoEnc`/`ca.api`）不随项目分发，放入 `backend/libs/` 后由 Gradle 自动加载；未引入时选择加密类型 2/3 会返回明确的 503 配置提示。`local` profile 默认 `INVOICE_VERIFY_MOCK=true`，使用本地模拟查验结果，不调用税局接口；其他环境默认 `false`，未配置凭证时查验接口返回 503。
 - 发票 OCR 当前为本地 mock：上传时写入 `feikong_invoice_ocr_task`，由前端轮询 `POST /finance/invoices/ocr-tasks/refresh` 触发查询。后端通过 `next_poll_at` 做任务级节流，并发轮询只有一个请求会真正调用外部识别服务；没有后端定时任务兜底。OCR 识别成功后前端自动逐张调用 `POST /finance/invoices/verify-one` 并回填查验状态；批量上传使用固定并发度并发查验，提交时再次校验并持久化结果。手动填写的发票无需 OCR，可直接查验。
-- 凭证预览只读取 `feikong_voucher` 已保存的数据。凭证分录规则暂未实现或臆造；规则确认后接入财务生成器并调用 `FinanceService.saveGeneratedVoucher(...)` 保存结果。
+- 凭证预览从 `feikong_voucher` 读取已保存的头字段和 `entries_json`；审批通过后由财务凭证生成器调用 `FinanceService.saveGeneratedVoucher(...)` 保存凭证。
 - 附件当前采用本地文件系统，生产应替换为对象存储适配器。银行直联、回调验签、支付查询和降级导出需要银行/BBIP 的具体协议后再实现；当前前端没有这些接口契约。
 - SQL 已建事务 outbox 表，SofaMQ/Redis 尚未启用。部署时按 BBIP/SofaMQ 版本、消息主题和重试策略补充 publisher/consumer。
 

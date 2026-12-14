@@ -83,23 +83,7 @@ public class FinanceServiceImpl implements FinanceService {
     /** 执行业务处理；关键参数：actor。 */
     @Override
     public List<JsonNode> vouchers(Actor actor) {
-        return mapper.vouchers(actor.organizationId()).stream().map(record -> {
-                    ObjectNode row = jsons.object(jsons.parse((String) record.get("voucherJson")));
-                    String pushStatus = (String) record.get("pushStatus");
-                    row.put("id", (String) record.get("voucherId"));
-                    row.put("status", statusLabel(pushStatus, String.valueOf(record.get("paymentStatus"))));
-                    row.put("pushStatus", pushStatus);
-                    row.put("paymentStatus", String.valueOf(record.get("paymentStatus")));
-                    row.put("accountBookCode", "001");
-                    row.put("voucherTypeCode", "01");
-                    Object pushedAt = record.get("pushedAt");
-                    if (pushedAt != null) row.put("pushTime", pushedAt.toString().replace('T', ' '));
-                    Object paidAt = record.get("paidAt");
-                    if (paidAt != null) row.put("paidAt", paidAt.toString().replace('T', ' '));
-                    Object voucherCreatedAt = record.get("voucherCreatedAt");
-                    if (voucherCreatedAt != null) row.put("voucherCreatedAt", voucherCreatedAt.toString().replace('T', ' '));
-                    return (JsonNode) row;
-                }).toList();
+        return mapper.vouchers(actor.organizationId()).stream().map(this::voucherFromRecord).map(row -> (JsonNode) row).toList();
     }
 
     /** 按页读取凭证列表。 */
@@ -110,23 +94,7 @@ public class FinanceServiceImpl implements FinanceService {
         long offset = (long) (safePage - 1) * safeSize;
         List<Map<String, Object>> records = mapper.pageVouchers(actor.organizationId(), type, summary, department, status, safeSize, offset);
         long total = records.isEmpty() ? 0 : ((Number) records.get(0).get("totalCount")).longValue();
-        List<JsonNode> rows = records.stream().map(record -> {
-            ObjectNode row = jsons.object(jsons.parse((String) record.get("voucherJson")));
-            String pushStatus = (String) record.get("pushStatus");
-            row.put("id", (String) record.get("voucherId"));
-            row.put("status", statusLabel(pushStatus, String.valueOf(record.get("paymentStatus"))));
-            row.put("pushStatus", pushStatus);
-            row.put("paymentStatus", String.valueOf(record.get("paymentStatus")));
-            row.put("accountBookCode", "001");
-            row.put("voucherTypeCode", "01");
-            Object pushedAt = record.get("pushedAt");
-            if (pushedAt != null) row.put("pushTime", pushedAt.toString().replace('T', ' '));
-            Object paidAt = record.get("paidAt");
-            if (paidAt != null) row.put("paidAt", paidAt.toString().replace('T', ' '));
-            Object voucherCreatedAt = record.get("voucherCreatedAt");
-            if (voucherCreatedAt != null) row.put("voucherCreatedAt", voucherCreatedAt.toString().replace('T', ' '));
-            return (JsonNode) row;
-        }).toList();
+        List<JsonNode> rows = records.stream().map(this::voucherFromRecord).map(row -> (JsonNode) row).toList();
         return new PageResult<>(safePage, safeSize, total, rows);
     }
 
@@ -134,9 +102,9 @@ public class FinanceServiceImpl implements FinanceService {
     @Override
     public JsonNode preview(String type, String id, Actor actor) {
         documents.table(type);
-        List<String> rows = mapper.voucherForDocument(actor.organizationId(), type, id);
+        List<Map<String, Object>> rows = mapper.voucherForDocument(actor.organizationId(), type, id);
         if (rows.isEmpty()) throw ApiException.notFound("该单据尚未生成凭证");
-        return jsons.parse(rows.get(0));
+        return voucherFromRecord(rows.get(0));
     }
 
     @Transactional
@@ -158,14 +126,15 @@ public class FinanceServiceImpl implements FinanceService {
         Map<String, Object> record = rows.get(0);
         if ("PUSHED".equals(String.valueOf(record.get("pushStatus")))) throw ApiException.conflict("凭证已推送，不能再修改");
 
-        ObjectNode voucher = jsons.object(jsons.parse((String) record.get("voucherJson")));
+        ObjectNode voucher = voucherFromRecord(record);
         ArrayNode savedLines = jsons.array(lines);
         voucher.set("lines", savedLines);
         voucher.put("wireFeeConfirmed", true);
         voucher.put("debitTotal", totalOf(savedLines, "debitAmount", "debit"));
         voucher.put("creditTotal", totalOf(savedLines, "creditAmount", "credit"));
         String voucherId = String.valueOf(record.get("voucherId"));
-        if (mapper.updateVoucherJson(actor.organizationId(), voucherId, jsons.write(voucher)) == 0) {
+        if (mapper.updateVoucherEntries(actor.organizationId(), voucherId, jsons.write(savedLines),
+                voucher.path("debitTotal").decimalValue(), voucher.path("creditTotal").decimalValue(), true) == 0) {
             List<Map<String, Object>> current = mapper.voucherByIdOrNumber(actor.organizationId(), voucherId);
             if (current.isEmpty()) throw ApiException.notFound("凭证不存在");
             if ("PUSHED".equals(String.valueOf(current.get(0).get("pushStatus")))) {
@@ -184,7 +153,7 @@ public class FinanceServiceImpl implements FinanceService {
         java.util.Map<String,Object> row = rows.get(0);
         if ("PUSHED".equals(row.get("pushStatus").toString())) throw ApiException.conflict("凭证已推送");
         if (!"PAID".equals(String.valueOf(row.get("paymentStatus")))) throw ApiException.conflict("单据尚未付款，暂不能推送 U9");
-        JsonNode voucher = jsons.parse((String) row.get("voucherJson"));
+        JsonNode voucher = voucherFromRecord(row);
         if (!voucher.path("wireFeeConfirmed").asBoolean(false) && !allowWithoutWireFee) {
             throw ApiException.conflict("电汇手续费尚未确认，请先确认或选择直接推送 U9");
         }
@@ -203,7 +172,7 @@ public class FinanceServiceImpl implements FinanceService {
             }
         }
         JsonNode response = u9.push(payload);
-        mapper.markVoucherPushed(response == null ? null : jsons.write(response), (String) row.get("voucherId"));
+        mapper.markVoucherPushed((String) row.get("voucherId"));
         log.info("凭证推送完成 voucherId={}", row.get("voucherId"));
         ObjectNode result = jsons.object(response); result.put("voucherId", row.get("voucherId").toString()); result.put("pushStatus", "PUSHED");
         return result;
@@ -533,8 +502,123 @@ public class FinanceServiceImpl implements FinanceService {
         String id = existing.isEmpty() ? jsons.text(voucher, "id", UUID.randomUUID().toString()) : existing.get(0);
         ObjectNode body = jsons.object(voucher); body.put("id", id); body.put("documentType", type); body.put("documentId", documentId);
         body.put("documentNo", document.path("documentNo").asText());
-        mapper.saveVoucher(id, organizationId, type, documentId, document.path("documentNo").asText(), jsons.write(body));
+        mapper.saveVoucher(voucherParameters(id, organizationId, type, documentId, body));
         return body;
+    }
+
+    private ObjectNode voucherFromRecord(Map<String, Object> record) {
+        ObjectNode voucher = jsons.mapper().createObjectNode();
+        String voucherId = text(record.get("voucherId"));
+        String documentType = text(record.get("documentType"));
+        String documentId = text(record.get("documentId"));
+        String documentNo = text(record.get("documentNo"));
+        String pushStatus = firstNonBlank(text(record.get("pushStatus")), "GENERATED");
+        String paymentStatus = firstNonBlank(text(record.get("paymentStatus")), "UNPAID");
+        voucher.put("id", voucherId);
+        voucher.put("documentType", documentType);
+        voucher.put("documentId", documentId);
+        voucher.put("documentNo", documentNo);
+        voucher.put("documentTypeName", text(record.get("documentTypeName")));
+        voucher.put("voucherType", text(record.get("voucherType")));
+        voucher.put("voucherNo", text(record.get("voucherNo")));
+        voucher.put("summary", text(record.get("summary")));
+        voucher.put("department", text(record.get("department")));
+        voucher.put("accountSetCode", text(record.get("accountSetCode")));
+        voucher.put("accountBookCode", firstNonBlank(text(record.get("accountBookCode")), "001"));
+        voucher.put("voucherTypeCode", firstNonBlank(text(record.get("voucherTypeCode")), "01"));
+        voucher.put("payeeName", text(record.get("payeeName")));
+        voucher.put("bankAccount", text(record.get("bankAccount")));
+        voucher.put("ukeyReviewer", text(record.get("ukeyReviewer")));
+        voucher.put("attachmentCount", integer(record.get("attachmentCount")));
+        voucher.put("preparer", text(record.get("preparer")));
+        voucher.put("reviewer", text(record.get("reviewer")));
+        voucher.put("wireFeeConfirmed", booleanValue(record.get("wireFeeConfirmed")));
+        putDecimal(voucher, "amount", record.get("amount"));
+        putDecimal(voucher, "debitTotal", record.get("debitTotal"));
+        putDecimal(voucher, "creditTotal", record.get("creditTotal"));
+        voucher.put("pushStatus", pushStatus);
+        voucher.put("paymentStatus", paymentStatus);
+        voucher.put("status", statusLabel(pushStatus, paymentStatus));
+        putTime(voucher, "paidAt", record.get("paidAt"));
+        putTime(voucher, "pushTime", record.get("pushedAt"));
+        putTime(voucher, "voucherCreatedAt", record.get("voucherCreatedAt"));
+        JsonNode lines = jsonValue(record.get("entriesJson"));
+        voucher.set("lines", lines != null && lines.isArray() ? lines : jsons.mapper().createArrayNode());
+        return voucher;
+    }
+
+    private Map<String, Object> voucherParameters(String id, String organizationId, String type,
+                                                  String documentId, JsonNode voucher) {
+        Map<String, Object> values = new HashMap<>();
+        values.put("id", id);
+        values.put("organizationId", organizationId);
+        values.put("documentType", type);
+        values.put("documentId", documentId);
+        values.put("documentNo", jsons.text(voucher, "documentNo", ""));
+        values.put("documentTypeName", jsons.text(voucher, "documentTypeName", ""));
+        values.put("voucherType", jsons.text(voucher, "voucherType", ""));
+        values.put("voucherNo", jsons.text(voucher, "voucherNo", ""));
+        values.put("summary", jsons.text(voucher, "summary", ""));
+        values.put("department", jsons.text(voucher, "department", ""));
+        values.put("accountSetCode", jsons.text(voucher, "accountSetCode", ""));
+        values.put("accountBookCode", jsons.text(voucher, "accountBookCode", "001"));
+        values.put("voucherTypeCode", jsons.text(voucher, "voucherTypeCode", "01"));
+        values.put("amount", decimal(voucher, "amount"));
+        values.put("debitTotal", decimal(voucher, "debitTotal"));
+        values.put("creditTotal", decimal(voucher, "creditTotal"));
+        values.put("payeeName", jsons.text(voucher, "payeeName", ""));
+        values.put("bankAccount", jsons.text(voucher, "bankAccount", ""));
+        values.put("ukeyReviewer", jsons.text(voucher, "ukeyReviewer", ""));
+        values.put("attachmentCount", voucher.path("attachmentCount").asInt(0));
+        values.put("preparer", jsons.text(voucher, "preparer", ""));
+        values.put("reviewer", jsons.text(voucher, "reviewer", ""));
+        values.put("wireFeeConfirmed", voucher.path("wireFeeConfirmed").asBoolean(false));
+        JsonNode entries = voucher.path("lines");
+        values.put("entriesJson", jsons.write(entries.isArray() ? entries : jsons.mapper().createArrayNode()));
+        return values;
+    }
+
+    private JsonNode jsonValue(Object value) {
+        if (value == null) return null;
+        if (value instanceof JsonNode node) return node;
+        if (value instanceof byte[] bytes) return jsons.parse(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
+        return jsons.parse(value.toString());
+    }
+
+    private String text(Object value) {
+        return value == null ? "" : value.toString();
+    }
+
+    private int integer(Object value) {
+        if (value instanceof Number number) return number.intValue();
+        try { return Integer.parseInt(text(value)); } catch (NumberFormatException ignored) { return 0; }
+    }
+
+    private boolean booleanValue(Object value) {
+        if (value instanceof Boolean bool) return bool;
+        if (value instanceof Number number) return number.intValue() != 0;
+        return "1".equals(value) || "true".equalsIgnoreCase(text(value));
+    }
+
+    private BigDecimal decimal(JsonNode node, String field) {
+        JsonNode value = node.path(field);
+        if (value.isNumber()) return value.decimalValue();
+        String text = value.asText("").trim();
+        if (text.isBlank()) return BigDecimal.ZERO;
+        try { return new BigDecimal(text); } catch (NumberFormatException ignored) { return BigDecimal.ZERO; }
+    }
+
+    private void putDecimal(ObjectNode target, String field, Object value) {
+        if (value == null) {
+            target.put(field, BigDecimal.ZERO);
+            return;
+        }
+        try { target.put(field, value instanceof BigDecimal decimal ? decimal : new BigDecimal(value.toString())); }
+        catch (NumberFormatException ignored) { target.put(field, BigDecimal.ZERO); }
+    }
+
+    private void putTime(ObjectNode target, String field, Object value) {
+        if (value != null) target.put(field, value.toString().replace('T', ' '));
     }
 
     private JsonNode findCatalogNode(JsonNode nodes, String id) {

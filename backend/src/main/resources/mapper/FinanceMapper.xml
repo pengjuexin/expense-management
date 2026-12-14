@@ -8,26 +8,62 @@
       AND d.document_type=v.document_type AND d.document_id=v.document_id
     WHERE v.organization_id=#{organizationId} AND v.document_type&lt;&gt;'PREAPPROVAL' AND d.status='APPROVED'
   </sql>
-  <select id="vouchers" resultType="map">SELECT v.voucher_id AS voucherId,v.push_status AS pushStatus,v.payment_status AS paymentStatus,v.paid_at AS paidAt,v.voucher_json AS voucherJson,v.pushed_at AS pushedAt,v.created_at AS voucherCreatedAt <include refid="approvedVoucherSource"/> ORDER BY v.created_at DESC</select>
+  <sql id="voucherColumns">
+    v.voucher_id AS voucherId,v.organization_id AS organizationId,
+    v.document_type AS documentType,v.document_id AS documentId,v.document_no AS documentNo,
+    v.document_type_name AS documentTypeName,v.voucher_type AS voucherType,v.voucher_no AS voucherNo,
+    v.summary AS summary,v.department AS department,v.account_set_code AS accountSetCode,
+    v.account_book_code AS accountBookCode,v.voucher_type_code AS voucherTypeCode,
+    v.amount AS amount,v.debit_total AS debitTotal,v.credit_total AS creditTotal,
+    v.payee_name AS payeeName,v.bank_account AS bankAccount,v.ukey_reviewer AS ukeyReviewer,
+    v.attachment_count AS attachmentCount,v.preparer AS preparer,v.reviewer AS reviewer,
+    v.wire_fee_confirmed AS wireFeeConfirmed,CAST(v.entries_json AS CHAR) AS entriesJson,
+    v.push_status AS pushStatus,v.payment_status AS paymentStatus,v.paid_at AS paidAt,
+    v.pushed_at AS pushedAt,v.created_at AS voucherCreatedAt
+  </sql>
+  <select id="vouchers" resultType="map">SELECT <include refid="voucherColumns"/> <include refid="approvedVoucherSource"/> ORDER BY v.created_at DESC</select>
   <sql id="voucherFilters">
-    <if test="type != null and type != ''">AND (JSON_UNQUOTE(JSON_EXTRACT(v.voucher_json,'$.documentTypeName')) LIKE CONCAT('%',#{type},'%') OR JSON_UNQUOTE(JSON_EXTRACT(v.voucher_json,'$.voucherType')) LIKE CONCAT('%',#{type},'%') OR JSON_UNQUOTE(JSON_EXTRACT(v.voucher_json,'$.bizType')) LIKE CONCAT('%',#{type},'%') OR JSON_UNQUOTE(JSON_EXTRACT(v.voucher_json,'$.approvalType')) LIKE CONCAT('%',#{type},'%'))</if>
-    <if test="summary != null and summary != ''">AND (JSON_UNQUOTE(JSON_EXTRACT(v.voucher_json,'$.summary')) LIKE CONCAT('%',#{summary},'%') OR JSON_UNQUOTE(JSON_EXTRACT(v.voucher_json,'$.title')) LIKE CONCAT('%',#{summary},'%'))</if>
-    <if test="department != null and department != ''">AND (JSON_UNQUOTE(JSON_EXTRACT(v.voucher_json,'$.department')) LIKE CONCAT('%',#{department},'%') OR JSON_UNQUOTE(JSON_EXTRACT(v.voucher_json,'$.departmentName')) LIKE CONCAT('%',#{department},'%') OR JSON_UNQUOTE(JSON_EXTRACT(v.voucher_json,'$.dept')) LIKE CONCAT('%',#{department},'%'))</if>
+    <if test="type != null and type != ''">AND (v.document_type_name LIKE CONCAT('%',#{type},'%') OR v.voucher_type LIKE CONCAT('%',#{type},'%'))</if>
+    <if test="summary != null and summary != ''">AND v.summary LIKE CONCAT('%',#{summary},'%')</if>
+    <if test="department != null and department != ''">AND v.department LIKE CONCAT('%',#{department},'%')</if>
     <if test="status == '未付款'">AND v.payment_status='UNPAID'</if>
     <if test="status == '已推送'">AND v.payment_status='PAID' AND v.push_status IN ('PUSHED','SUCCESS','COMPLETED')</if>
     <if test="status == '推送失败'">AND v.payment_status='PAID' AND v.push_status IN ('FAILED','PUSH_FAILED','ERROR')</if>
     <if test="status == '已生成'">AND v.payment_status='PAID' AND v.push_status IN ('GENERATED','PENDING')</if>
   </sql>
-  <select id="pageVouchers" resultType="map">SELECT v.voucher_id AS voucherId,v.push_status AS pushStatus,v.payment_status AS paymentStatus,v.paid_at AS paidAt,v.voucher_json AS voucherJson,v.pushed_at AS pushedAt,v.created_at AS voucherCreatedAt,COUNT(*) OVER() AS totalCount <include refid="approvedVoucherSource"/><include refid="voucherFilters"/> ORDER BY v.created_at DESC LIMIT #{limit} OFFSET #{offset}</select>
-  <select id="voucherForDocument" resultType="string">SELECT v.voucher_json <include refid="approvedVoucherSource"/> AND v.document_type=#{type} AND v.document_id=#{documentId}</select>
-  <select id="voucherByIdOrNumber" resultType="map">SELECT v.voucher_id AS voucherId,v.push_status AS pushStatus,v.payment_status AS paymentStatus,v.paid_at AS paidAt,v.voucher_json AS voucherJson,v.created_at AS voucherCreatedAt <include refid="approvedVoucherSource"/> AND (v.voucher_id=#{id} OR v.document_no=#{id}) LIMIT 1</select>
-  <update id="updateVoucherJson">UPDATE feikong_voucher SET voucher_json=CAST(#{json} AS JSON) WHERE organization_id=#{organizationId} AND voucher_id=#{id} AND push_status&lt;&gt;'PUSHED'</update>
-  <update id="markVoucherPushed">UPDATE feikong_voucher SET push_status='PUSHED',push_response_json=#{response},pushed_at=CURRENT_TIMESTAMP(3) WHERE voucher_id=#{id}</update>
+  <select id="pageVouchers" resultType="map">SELECT <include refid="voucherColumns"/>,COUNT(*) OVER() AS totalCount <include refid="approvedVoucherSource"/><include refid="voucherFilters"/> ORDER BY v.created_at DESC LIMIT #{limit} OFFSET #{offset}</select>
+  <select id="voucherForDocument" resultType="map">SELECT <include refid="voucherColumns"/> <include refid="approvedVoucherSource"/> AND v.document_type=#{type} AND v.document_id=#{documentId}</select>
+  <select id="voucherByIdOrNumber" resultType="map">SELECT <include refid="voucherColumns"/> <include refid="approvedVoucherSource"/> AND (v.voucher_id=#{id} OR v.document_no=#{id}) LIMIT 1</select>
+  <update id="updateVoucherEntries">UPDATE feikong_voucher SET entries_json=CAST(#{entriesJson} AS JSON),debit_total=#{debitTotal},credit_total=#{creditTotal},wire_fee_confirmed=#{wireFeeConfirmed} WHERE organization_id=#{organizationId} AND voucher_id=#{id} AND push_status&lt;&gt;'PUSHED'</update>
+  <update id="markVoucherPushed">UPDATE feikong_voucher SET push_status='PUSHED',pushed_at=CURRENT_TIMESTAMP(3) WHERE voucher_id=#{id}</update>
   <select id="invoiceClaimCount" resultType="int">SELECT COUNT(*) FROM feikong_invoice_claim WHERE organization_id=#{organizationId} AND UPPER(invoice_no)=#{invoiceNo} AND document_id&lt;&gt;#{documentId}</select>
   <delete id="deleteInvoiceClaims">DELETE FROM feikong_invoice_claim WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId}</delete>
   <insert id="insertInvoiceClaim">INSERT INTO feikong_invoice_claim(organization_id,invoice_no,document_type,document_id,invoice_detail_id) VALUES(#{organizationId},#{invoiceNo},#{type},#{documentId},#{invoiceDetailId,jdbcType=VARCHAR})</insert>
   <select id="existingVoucherIds" resultType="string">SELECT voucher_id FROM feikong_voucher WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId}</select>
-  <insert id="saveVoucher">INSERT INTO feikong_voucher(voucher_id,organization_id,document_type,document_id,document_no,push_status,payment_status,voucher_json) VALUES(#{id},#{organizationId},#{type},#{documentId},#{documentNo},'GENERATED','UNPAID',CAST(#{json} AS JSON)) ON DUPLICATE KEY UPDATE document_no=VALUES(document_no),voucher_json=VALUES(voucher_json),payment_status=IF(payment_status='PAID',payment_status,'UNPAID'),push_status=IF(push_status='PUSHED',push_status,'GENERATED')</insert>
+  <insert id="saveVoucher">
+    INSERT INTO feikong_voucher(
+      voucher_id,organization_id,document_type,document_id,document_no,document_type_name,voucher_type,voucher_no,
+      summary,department,account_set_code,account_book_code,voucher_type_code,amount,debit_total,credit_total,
+      payee_name,bank_account,ukey_reviewer,attachment_count,preparer,reviewer,wire_fee_confirmed,entries_json,
+      push_status,payment_status
+    ) VALUES (
+      #{voucher.id},#{voucher.organizationId},#{voucher.documentType},#{voucher.documentId},#{voucher.documentNo},
+      #{voucher.documentTypeName},#{voucher.voucherType},#{voucher.voucherNo},#{voucher.summary},#{voucher.department},
+      #{voucher.accountSetCode},#{voucher.accountBookCode},#{voucher.voucherTypeCode},#{voucher.amount},
+      #{voucher.debitTotal},#{voucher.creditTotal},#{voucher.payeeName},#{voucher.bankAccount},#{voucher.ukeyReviewer},
+      #{voucher.attachmentCount},#{voucher.preparer},#{voucher.reviewer},#{voucher.wireFeeConfirmed},
+      CAST(#{voucher.entriesJson} AS JSON),'GENERATED','UNPAID'
+    ) ON DUPLICATE KEY UPDATE
+      document_no=VALUES(document_no),document_type_name=VALUES(document_type_name),voucher_type=VALUES(voucher_type),
+      voucher_no=VALUES(voucher_no),summary=VALUES(summary),department=VALUES(department),
+      account_set_code=VALUES(account_set_code),account_book_code=VALUES(account_book_code),
+      voucher_type_code=VALUES(voucher_type_code),amount=VALUES(amount),debit_total=VALUES(debit_total),
+      credit_total=VALUES(credit_total),payee_name=VALUES(payee_name),bank_account=VALUES(bank_account),
+      ukey_reviewer=VALUES(ukey_reviewer),attachment_count=VALUES(attachment_count),preparer=VALUES(preparer),
+      reviewer=VALUES(reviewer),wire_fee_confirmed=VALUES(wire_fee_confirmed),entries_json=VALUES(entries_json),
+      payment_status=IF(payment_status='PAID',payment_status,'UNPAID'),
+      push_status=IF(push_status='PUSHED',push_status,'GENERATED')
+  </insert>
   <insert id="insertAttachment">INSERT INTO feikong_attachment(attachment_id,organization_id,original_name,content_type,size_bytes,storage_key,uploaded_by) VALUES(#{id},#{organizationId},#{name},#{contentType},#{size},#{storageKey},#{actorId})</insert>
   <select id="attachment" resultType="map">SELECT original_name AS name,content_type AS contentType,storage_key AS storageKey FROM feikong_attachment WHERE attachment_id=#{id} AND organization_id=#{organizationId}</select>
 
