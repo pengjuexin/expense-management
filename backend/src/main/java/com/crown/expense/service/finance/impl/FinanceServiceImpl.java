@@ -51,6 +51,8 @@ public class FinanceServiceImpl implements FinanceService {
     private static final Set<String> NET_AMOUNT_VERIFY_TYPES = Set.of("01", "03", "08");
     /** 这些发票类型必须填写 6 位校验码。 */
     private static final Set<String> CHECK_CODE_REQUIRED_TYPES = Set.of("04", "10", "11", "14");
+    private static final String ENGINEERING_EXPENSE_CASH_FLOW = "处置固定资产、无形资产和其他长期资产所收回的现金净额";
+    private static final String OPERATING_EXPENSE_CASH_FLOW = "支付其他与经营活动有关的现金";
     private final FinanceMapper mapper;
     private final Jsons jsons;
     private final DocumentService documents;
@@ -438,7 +440,8 @@ public class FinanceServiceImpl implements FinanceService {
 
         String nodeId = firstNonBlank(document.path("businessTypeId").asText(""),
                 document.path("formId").asText(""), type);
-        JsonNode catalogNode = findCatalogNode(configs.catalog(true), nodeId);
+        JsonNode catalog = configs.catalog(true);
+        JsonNode catalogNode = findCatalogNode(catalog, nodeId);
         JsonNode mappings = catalogNode == null ? null : catalogNode.path("accountMappings");
         if (mappings == null || !mappings.isArray() || mappings.isEmpty()) {
             throw ApiException.badRequest("该单据尚未配置科目映射，无法生成凭证");
@@ -448,6 +451,7 @@ public class FinanceServiceImpl implements FinanceService {
         BigDecimal debitTotal = BigDecimal.ZERO;
         JsonNode expenseItems = formData.path("expenseItems");
         if (!expenseItems.isArray()) expenseItems = formData.path("invoiceItems");
+        boolean engineeringExpense = isEngineeringDocument(type, nodeId, catalog);
         if (expenseItems.isArray() && !expenseItems.isEmpty()) {
             for (JsonNode expense : expenseItems) {
                 BigDecimal gross = firstPositive(lineAmount(expense, "amount", "grossAmount"),
@@ -494,11 +498,11 @@ public class FinanceServiceImpl implements FinanceService {
                 BigDecimal amount = lineAmount(payment, "amount", "paymentAmount");
                 if (amount.signum() <= 0) continue;
                 lines.add(bankLine(formData.path("summary").asText(document.path("summary").asText("")),
-                        payment.path("bankAccount").asText(""), amount));
+                        payment.path("bankAccount").asText(""), amount, cashFlowName(engineeringExpense)));
             }
         } else {
             lines.add(bankLine(formData.path("summary").asText(document.path("summary").asText("")),
-                    firstBankAccount, debitTotal));
+                    firstBankAccount, debitTotal, cashFlowName(engineeringExpense)));
         }
 
         ObjectNode voucher = jsons.mapper().createObjectNode();
@@ -619,7 +623,7 @@ public class FinanceServiceImpl implements FinanceService {
         line.put("subjectCode", combinedCode);
         line.put("accountingCode", combinedCode);
         line.put("auxiliaryAccounting", String.join("；", auxiliaryDisplay));
-        line.put("cashFlowName", formData.path("cashFlowName").asText(""));
+        line.put("cashFlowName", "");
         line.put("debitAmount", debit);
         line.put("creditAmount", credit);
         return line;
@@ -640,7 +644,7 @@ public class FinanceServiceImpl implements FinanceService {
         return line;
     }
 
-    private ObjectNode bankLine(String summary, String bankAccount, BigDecimal credit) {
+    private ObjectNode bankLine(String summary, String bankAccount, BigDecimal credit, String cashFlowName) {
         String safeBankAccount = bankAccount == null ? "" : bankAccount.trim();
         String subject = "银行存款┆基本帐户" + (safeBankAccount.isBlank() ? "" : "｜银行账号 " + safeBankAccount);
         String code = accountCombinationCode("100201", "0", "0", "0", "0",
@@ -653,7 +657,7 @@ public class FinanceServiceImpl implements FinanceService {
         line.put("subjectCode", code);
         line.put("accountingCode", code);
         line.put("auxiliaryAccounting", safeBankAccount.isBlank() ? "" : "银行账号 " + safeBankAccount);
-        line.put("cashFlowName", "");
+        line.put("cashFlowName", cashFlowName);
         line.put("debitAmount", BigDecimal.ZERO);
         line.put("creditAmount", credit);
         return line;
@@ -662,6 +666,29 @@ public class FinanceServiceImpl implements FinanceService {
     private String accountCombinationCode(String base, String supplier, String department, String employee,
                                           String project, String bankAccount, String businessPerson) {
         return String.join("|", base, "0", supplier, department, employee, project, bankAccount, businessPerson);
+    }
+
+    private String cashFlowName(boolean engineeringExpense) {
+        return engineeringExpense ? ENGINEERING_EXPENSE_CASH_FLOW : OPERATING_EXPENSE_CASH_FLOW;
+    }
+
+    private boolean isEngineeringDocument(String documentType, String nodeId, JsonNode catalog) {
+        if ("ADVANCE".equalsIgnoreCase(documentType)) {
+            return "engineering-advance".equals(nodeId);
+        }
+        if (!"REIMBURSEMENT".equalsIgnoreCase(documentType)) return false;
+        return isUnderCatalogFolder(catalog, nodeId, "reimbursement-engineering", false);
+    }
+
+    private boolean isUnderCatalogFolder(JsonNode nodes, String targetId, String folderId, boolean insideFolder) {
+        if (nodes == null || !nodes.isArray()) return false;
+        for (JsonNode node : nodes) {
+            String id = node.path("id").asText("");
+            boolean inFolder = insideFolder || folderId.equals(id);
+            if (targetId.equals(id) || targetId.equals(node.path("formId").asText(""))) return inFolder;
+            if (isUnderCatalogFolder(node.path("children"), targetId, folderId, inFolder)) return true;
+        }
+        return false;
     }
 
     private boolean hasAuxiliary(JsonNode mapping, String type) {

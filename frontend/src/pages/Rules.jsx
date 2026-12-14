@@ -16,6 +16,7 @@ const conditionFields = ['金额', '费用类型', '所属部门', '账套'];
 const operators = ['大于', '大于等于', '小于', '小于等于', '等于', '不等于', '包含'];
 /** 实现此模块的界面或数据处理逻辑；关键参数：family。 */
 const familyLabel = (family) => documentFamilies.find((item) => item.value === family)?.label || '单据';
+const ledgerSubjectName = (subject) => subject?.subjectFullName || subject?.name || '';
 /** 实现此模块的界面或数据处理逻辑；关键参数：value。 */
 const slug = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 28) || 'item';
 /** 实现此模块的界面或数据处理逻辑；关键参数：name。 */
@@ -349,7 +350,7 @@ export default function Rules() {
     ...item,
     id: item.id || item.mappingId || item.subjectCode + '-' + index,
     sourceIndex: index,
-    subjectName: ledgerSubjectByCode.get(item.subjectCode)?.name || item.subjectName || '',
+    subjectName: ledgerSubjectName(ledgerSubjectByCode.get(item.subjectCode)) || item.subjectName || '',
     departmentFeeCategory: item.departmentFeeCategory || item.departmentCategory || '',
     auxiliaryAccounting: item.auxiliaryAccounting || item.auxiliary || [],
   }));
@@ -359,8 +360,8 @@ export default function Rules() {
   ].some((value) => String(value || '').toLowerCase().includes(normalizedMappingQuery)));
   const subjectSearch = subjectQuery.trim().toLowerCase();
   const subjectOptions = subjectSearch ? ledgerSubjects.filter((subject) => (
-    subject.code.toLowerCase().startsWith(subjectSearch) || subject.name.toLowerCase().includes(subjectSearch)
-  )).slice(0, 40).map((subject) => ({ value: subject.code, label: subject.code + ' · ' + subject.name })) : [];
+    subject.code.toLowerCase().startsWith(subjectSearch) || ledgerSubjectName(subject).toLowerCase().includes(subjectSearch)
+  )).slice(0, 40).map((subject) => ({ value: subject.code, label: subject.code + ' · ' + ledgerSubjectName(subject) })) : [];
   const canInherit = (selectedRef?.ancestors?.length || 0) > 1;
   const otherOptions = [
     ['needDetail', '关联付款'],
@@ -525,7 +526,7 @@ export default function Rules() {
       feeType: node?.name || mapping.feeType || undefined,
       departmentFeeCategory: mapping.departmentFeeCategory || mapping.departmentCategory || (index === null ? '管理部门' : ''),
       subjectCode: mapping.subjectCode || '',
-      subjectName: ledgerSubjectByCode.get(mapping.subjectCode)?.name || mapping.subjectName || '',
+      subjectName: ledgerSubjectName(ledgerSubjectByCode.get(mapping.subjectCode)) || mapping.subjectName || '',
       auxiliaryAccounting,
     });
     setEditingMappingIndex(index);
@@ -588,7 +589,7 @@ export default function Rules() {
     if (!bankAccountAuxiliaryAllowed && auxiliaryLabels.some((value) => String(value).trim() === '银行账号' || String(value).trim() === '银行卡')) {
       message.warning('请先在“单据其他配置”中开启“关联付款”，再配置银行账号辅助核算');
     }
-    mappingForm.setFieldsValue({ subjectName: subject?.name || '', auxiliaryAccounting });
+    mappingForm.setFieldsValue({ subjectName: ledgerSubjectName(subject), auxiliaryAccounting });
     setSubjectQuery(code || '');
   }
 
@@ -614,7 +615,7 @@ export default function Rules() {
       feeType: node.name,
       id: existing?.id || [node.id, values.departmentFeeCategory, values.subjectCode].join('-'),
       sortOrder: existing?.sortOrder ?? mappings.length,
-      subjectName: subject?.name || values.subjectName || existing?.subjectName || '',
+      subjectName: ledgerSubjectName(subject) || values.subjectName || existing?.subjectName || '',
       auxiliaryAccounting: values.auxiliaryAccounting || [],
     };
     const nextMappings = editingMappingIndex === null

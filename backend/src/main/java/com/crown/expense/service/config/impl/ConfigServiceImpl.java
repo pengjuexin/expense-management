@@ -741,18 +741,12 @@ public class ConfigServiceImpl implements ConfigService {
     @Override
     public JsonNode ledgerSubjects() {
         List<Map<String, Object>> rows = mapper.ledgerSubjects();
-        Map<String, String> namesByCode = new HashMap<>();
-        for (Map<String, Object> row : rows) {
-            namesByCode.put(String.valueOf(row.get("code")), String.valueOf(row.get("name")));
-        }
         ArrayNode result = jsons.mapper().createArrayNode();
         for (Map<String, Object> row : rows) {
             String code = String.valueOf(row.get("code"));
-            String name = String.valueOf(row.get("name"));
-            for (int parentLength = code.length() - 2; parentLength >= 4; parentLength -= 2) {
-                String parentName = namesByCode.get(code.substring(0, parentLength));
-                if (parentName != null && !parentName.isBlank()) name = parentName + "┆" + name;
-            }
+            String subjectFullName = value(row, "subjectFullName");
+            String name = subjectFullName == null || subjectFullName.isBlank()
+                    ? String.valueOf(row.get("name")) : subjectFullName;
             ObjectNode subject = result.addObject();
             subject.put("code", code);
             subject.put("name", name);
@@ -766,7 +760,7 @@ public class ConfigServiceImpl implements ConfigService {
             subject.put("level2SubjectName", String.valueOf(row.get("level2SubjectName")));
             subject.put("level3SubjectName", String.valueOf(row.get("level3SubjectName")));
             subject.put("remark", String.valueOf(row.get("remark")));
-            subject.put("subjectFullName", String.valueOf(row.get("subjectFullName")));
+            subject.put("subjectFullName", subjectFullName == null ? "" : subjectFullName);
         }
         return result;
     }

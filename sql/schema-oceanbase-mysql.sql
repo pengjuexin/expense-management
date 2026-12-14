@@ -65,21 +65,21 @@ CREATE TABLE IF NOT EXISTS feikong_config_node_preapproval_form (
 ) COMMENT='表单允许关联的事前审批类型';
 
 CREATE TABLE IF NOT EXISTS feikong_ledger_subject (
-  subject_code VARCHAR(32) NOT NULL PRIMARY KEY COMMENT '标准科目编码',
-  subject_name VARCHAR(255) NOT NULL COMMENT '标准科目名称',
-  available_auxiliary_accounting VARCHAR(255) NOT NULL DEFAULT '' COMMENT '可用辅助核算',
-  balance_direction VARCHAR(32) NOT NULL COMMENT '科目余额方向',
-  subject_attribute_name VARCHAR(255) NOT NULL DEFAULT '' COMMENT '标准科目属性名称',
-  subject_level VARCHAR(32) NOT NULL DEFAULT '' COMMENT '科目层级',
+  subject_code VARCHAR(32) NOT NULL PRIMARY KEY COMMENT '标准科目.编码',
+  subject_name VARCHAR(255) NOT NULL COMMENT '标准科目.名称',
+  subject_level VARCHAR(32) NOT NULL DEFAULT '' COMMENT '层级',
   parent_subject_code VARCHAR(32) NOT NULL DEFAULT '' COMMENT '上级科目编码',
   parent_subject_name VARCHAR(255) NOT NULL DEFAULT '' COMMENT '上级科目名称',
   level1_subject_name VARCHAR(255) NOT NULL DEFAULT '' COMMENT '一级科目',
   level2_subject_name VARCHAR(255) NOT NULL DEFAULT '' COMMENT '二级科目',
   level3_subject_name VARCHAR(255) NOT NULL DEFAULT '' COMMENT '三级科目',
+  balance_direction VARCHAR(32) NOT NULL COMMENT '标准科目.科目余额方向',
+  subject_attribute_name VARCHAR(255) NOT NULL DEFAULT '' COMMENT '标准科目.科目属性.名称',
+  available_auxiliary_accounting VARCHAR(255) NOT NULL DEFAULT '' COMMENT '账套辅助核算，多个项目用|分隔',
   remark VARCHAR(255) NOT NULL DEFAULT '' COMMENT '备注',
   subject_full_name VARCHAR(512) NOT NULL DEFAULT '' COMMENT '科目全称',
   KEY idx_ledger_subject_name (subject_name)
-) COMMENT='账簿科目表，数据来自 U9 账簿科目工作表';
+) COMMENT='账簿科目表';
 
 CREATE TABLE IF NOT EXISTS feikong_config_version (
   version_id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY COMMENT '配置版本全局主键',

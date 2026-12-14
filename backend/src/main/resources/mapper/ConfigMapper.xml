@@ -12,12 +12,15 @@
     ORDER BY parent_node_id, sort_order, node_id
   </select>
   <select id="selectAccountMappings" resultType="map">
-    SELECT mapping_id, form_node_id, account_set_code, department_fee_category,
-           subject_code, subject_name, auxiliary_person, auxiliary_department,
-           auxiliary_project, auxiliary_supplier, auxiliary_contract,
-           auxiliary_bank_card, auxiliary_business_person, sort_order
-    FROM feikong_config_account_mapping
-    ORDER BY form_node_id, sort_order, mapping_id
+    SELECT mapping.mapping_id, mapping.form_node_id, mapping.account_set_code,
+           mapping.department_fee_category, mapping.subject_code,
+           COALESCE(NULLIF(subject.subject_full_name, ''), mapping.subject_name) AS subject_name,
+           mapping.auxiliary_person, mapping.auxiliary_department,
+           mapping.auxiliary_project, mapping.auxiliary_supplier, mapping.auxiliary_contract,
+           mapping.auxiliary_bank_card, mapping.auxiliary_business_person, mapping.sort_order
+    FROM feikong_config_account_mapping mapping
+    LEFT JOIN feikong_ledger_subject subject ON subject.subject_code = mapping.subject_code
+    ORDER BY mapping.form_node_id, mapping.sort_order, mapping.mapping_id
   </select>
   <select id="selectPreapprovalForms" resultType="map">
     SELECT node_id AS nodeId, preapproval_node_id AS preapprovalNodeId, sort_order AS sortOrder
