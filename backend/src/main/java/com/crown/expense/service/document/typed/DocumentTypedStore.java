@@ -163,6 +163,11 @@ public class DocumentTypedStore {
             }
         }
 
+        // 部门 ID 是系统属性，不是动态表单字段，详情组装时需要从属性表单独回填。
+        if (attributesByKey.containsKey("departmentId")) {
+            formData.set("departmentId", attributeValue(attributesByKey.get("departmentId")));
+        }
+
         String itemKey = business == null ? null : string(value(business, "itemCollectionKey", "item_collection_key"));
         if (itemKey == null || itemKey.isBlank()) itemKey = items.isEmpty() ? null : "expenseItems";
         if (itemKey != null && !items.isEmpty()) formData.set(itemKey, itemArray(items));

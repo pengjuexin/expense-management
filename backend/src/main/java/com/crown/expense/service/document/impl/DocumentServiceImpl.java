@@ -126,13 +126,24 @@ public class DocumentServiceImpl implements DocumentService {
         JsonNode doc = record == null ? null : row(record, type);
         if (doc == null) throw ApiException.notFound("单据不存在");
         if (!actor.organizationId().equals(doc.path("organizationId").asText()) ||
-                (!actor.id().equals(doc.path("applicantId").asText()) && !hasActiveTask(type, id, actor.id(), actor.organizationId()))) {
+                (!actor.id().equals(doc.path("applicantId").asText()) && !hasApprovalParticipation(type, id, actor.id(), actor.organizationId()))) {
             throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "无权查看此单据");
         }
         List<JsonNode> logs = mapper.approvalHistory(actor.organizationId(), type, id).stream().map(this::historyRow).toList();
         ObjectNode detail = jsons.mapper().createObjectNode(); detail.set("document", doc); detail.set("formData", doc.path("formData")); detail.set("history", jsons.mapper().valueToTree(logs));
         detail.set("invoiceDetails", jsons.mapper().valueToTree(
                 invoiceDetails.detailsJson(actor.organizationId(), type, id)));
+        Map<String, Object> nextStep = mapper.nextPendingApprovalStep(actor.organizationId(), type, id);
+        if (nextStep != null) {
+            ObjectNode pending = jsons.mapper().createObjectNode();
+            put(pending, "stepIndex", value(nextStep, "stepIndex", "step_index"));
+            put(pending, "nodeId", value(nextStep, "nodeId", "node_id"));
+            put(pending, "nodeName", value(nextStep, "nodeName", "node_name"));
+            put(pending, "handler", value(nextStep, "handler", "handler"));
+            Object arrivedAt = value(nextStep, "arrivedAt", "arrived_at");
+            if (arrivedAt != null) pending.put("arrivedAt", formatTimestamp(arrivedAt));
+            detail.set("nextPendingStep", pending);
+        }
         return detail;
     }
 
@@ -671,9 +682,9 @@ public class DocumentServiceImpl implements DocumentService {
         return dateTime.format(DateTimeFormatter.ofPattern(pattern));
     }
 
-    /** 执行业务处理；关键参数：type、id、userId、organizationId。 */
-    private boolean hasActiveTask(String type, String id, String userId, String organizationId) {
-        Integer count = mapper.countActiveTasks(organizationId, type, id, userId);
+    /** 申请人和曾参与该单据审批的用户可以查看详情。 */
+    private boolean hasApprovalParticipation(String type, String id, String userId, String organizationId) {
+        Integer count = mapper.countApprovalParticipation(organizationId, type, id, userId);
         return count != null && count > 0;
     }
 

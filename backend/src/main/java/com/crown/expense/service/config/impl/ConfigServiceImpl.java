@@ -156,6 +156,7 @@ public class ConfigServiceImpl implements ConfigService {
     public JsonNode createAccountMapping(String formId, JsonNode mapping, Actor actor) {
         Map<String, Object> node = mappingNode(formId, mapping);
         String mappingId = jsons.text(mapping, "id", null);
+        validateMappingDimension(formId, null, mapping);
         ObjectNode saved = normalizedMapping(mapping, mappingId, string(node, "node_name"));
         mapper.insertAccountMapping(mappingRow(saved, formId, saved.path("sortOrder").asInt(0)));
         return saved;
@@ -171,6 +172,7 @@ public class ConfigServiceImpl implements ConfigService {
         if (node.get("mapping_id") == null)
             throw ApiException.notFound("科目映射不存在");
         validateMappingAuxiliary(mapping, node);
+        validateMappingDimension(formId, mappingId, mapping);
         ObjectNode saved = normalizedMapping(mapping, mappingId, string(node, "node_name"));
         mapper.updateAccountMapping(mappingRow(saved, formId, saved.path("sortOrder").asInt(0)));
         return saved;
@@ -191,6 +193,18 @@ public class ConfigServiceImpl implements ConfigService {
         if (!bool(node.get("need_payment_detail"))
                 && (hasAux(auxiliary, "银行账号") || hasAux(auxiliary, "银行卡"))) {
             throw ApiException.badRequest("请先在单据其他配置中开启关联付款，再勾选银行账号辅助核算");
+        }
+    }
+
+    private void validateMappingDimension(String formId, String mappingId, JsonNode mapping) {
+        String departmentCategory = mapping.path("departmentFeeCategory")
+                .asText(mapping.path("departmentCategory").asText("")).trim();
+        if (departmentCategory.isBlank()) throw ApiException.badRequest("请选择部门费用分类");
+        for (Map<String, Object> existing : mapper.selectNodeAccountMappings(formId)) {
+            if (mappingId != null && mappingId.equals(value(existing, "mapping_id"))) continue;
+            if (departmentCategory.equals(value(existing, "department_fee_category"))) {
+                throw ApiException.conflict("此单据类型下已存在相同部门费用分类的科目映射");
+            }
         }
     }
 
@@ -292,7 +306,8 @@ public class ConfigServiceImpl implements ConfigService {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("mappingId", jsons.text(source, "id", java.util.UUID.randomUUID().toString()));
         row.put("formNodeId", formId);
-        row.put("accountSetCode", jsons.text(source, "accountSetCode", null));
+        // 兼容旧版映射表中的账套列；科目映射现在只按部门费用分类配置。
+        row.put("accountSetCode", "");
         row.put("departmentFeeCategory", jsons.text(source, "departmentFeeCategory", ""));
         row.put("subjectCode", jsons.text(source, "subjectCode", ""));
         row.put("subjectName", jsons.text(source, "subjectName", ""));
@@ -322,7 +337,6 @@ public class ConfigServiceImpl implements ConfigService {
         for (Map<String, Object> row : mappings) {
             ObjectNode item = jsons.mapper().createObjectNode();
             item.put("id", value(row, "mapping_id"));
-            item.put("accountSetCode", value(row, "account_set_code"));
             item.put("departmentFeeCategory", value(row, "department_fee_category"));
             item.put("subjectCode", value(row, "subject_code"));
             item.put("subjectName", value(row, "subject_name"));

@@ -99,8 +99,8 @@ function configuredNodeName(value, configuredNodes = []) {
   return matched?.name || matched?.nodeName || raw;
 }
 
-/** 实现此模块的界面或数据处理逻辑；关键参数：flow、history、task、configuredNodes、includeCurrentStep。 */
-function buildFlowTrackingRows(flow, history, task, configuredNodes = [], includeCurrentStep = false) {
+/** 实现此模块的界面或数据处理逻辑；关键参数：flow、history、task、configuredNodes、nextPendingStep。 */
+function buildFlowTrackingRows(flow, history, task, configuredNodes = [], nextPendingStep = null) {
   const runtimeNodes = (flow || []).map((step) => approvalStepLabel(step));
   const startNode = configuredNodes.find((node) => node.type === 'start');
   const startLabel = startNode?.name || startNode?.nodeName || runtimeNodes.find((label) => /提单人|发起人/.test(label)) || '提单人';
@@ -135,15 +135,14 @@ function buildFlowTrackingRows(flow, history, task, configuredNodes = [], includ
       };
     });
 
-  if (includeCurrentStep && task?.nodeCode) {
-    const assignees = Array.isArray(task.assigneeNames) ? task.assigneeNames.filter(Boolean).join('、') : '';
+  if (nextPendingStep?.nodeName) {
     rows.push({
-      key: 'current-' + (task.taskId || task.documentId || task.nodeCode),
-      stage: currentDesignerName || configuredNodeName(task.nodeCode, configuredNodes) || task.nodeCode,
-      handler: assignees || task.assigneeName || task.assignedRole || '当前处理人',
-      status: '处理中',
+      key: 'next-pending-' + (nextPendingStep.stepIndex ?? nextPendingStep.nodeId ?? nextPendingStep.nodeName),
+      stage: nextPendingStep.nodeName,
+      handler: nextPendingStep.handler || '待分配',
+      status: '待处理',
       action: '待处理',
-      time: formatSubmissionDate(currentNodeArrivalTime(task)),
+      time: formatSubmissionDate(nextPendingStep.arrivedAt),
       opinion: '—',
     });
   }
@@ -436,7 +435,12 @@ function Approvals({ dispatch, location, history }) {
     detailHistory,
     activeTask,
     flowDefinition?.nodes || [],
-    activeTab === 'todo',
+    approvalDetail?.nextPendingStep || (activeTab === 'todo' && activeTask?.nodeCode ? {
+      nodeName: currentStep >= 0 ? approvalStepLabel(approvalFlow[currentStep]) : activeTask.nodeCode,
+      handler: (Array.isArray(activeTask.assigneeNames) ? activeTask.assigneeNames.filter(Boolean).join('、') : '') || activeTask.assigneeName || activeTask.assignedRole,
+      arrivedAt: currentNodeArrivalTime(activeTask),
+      stepIndex: currentStep,
+    } : null),
   );
   const canTakeAction = activeTab === 'todo';
   const returnableNodes = approvalFlow.map((step, index) => ({ index, label: approvalStepLabel(step) }))

@@ -288,6 +288,11 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
 
     /** 从角色独立表读取审批人：role_key 优先按角色 ID 匹配，名称仅作兼容展示。 */
     private Assignee assignee(String roleKey, String roleName, Actor actor) {
+        if (developmentHeaders && isDevelopmentActor(actor.id())) {
+            boolean finance = roleName.contains("财务") || roleName.contains("出纳") || roleName.contains("会计")
+                    || roleKey.contains("finance") || roleKey.contains("cashier");
+            return new Assignee(finance ? "demo.finance" : "demo.approver", finance ? "开发财务" : "开发审批人");
+        }
         for (Role role : roles.list(actor)) {
             if (Boolean.FALSE.equals(role.getEnabled())) continue;
             if (!roleKey.equals(role.getId()) && !roleKey.equals(role.getName())
@@ -309,6 +314,11 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
             return new Assignee(finance ? "demo.finance" : "demo.approver", finance ? "开发财务" : "开发审批人");
         }
         throw ApiException.conflict("审批角色“" + roleName + "”未分配人员");
+    }
+
+    /** 本地演示身份只在开发配置开启时覆盖真实角色成员，便于使用页面身份切换器完成整条审批流。 */
+    private boolean isDevelopmentActor(String actorId) {
+        return "demo.applicant".equals(actorId) || "demo.approver".equals(actorId) || "demo.finance".equals(actorId);
     }
 
     /** 离职或停用的成员不参与审批人选择。 */

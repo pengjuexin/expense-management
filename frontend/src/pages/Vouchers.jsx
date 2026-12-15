@@ -15,8 +15,8 @@ function amountOf(value) {
 }
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
-function voucherType(row) {
-  return row.documentTypeName || row.voucherType || row.bizType || row.approvalType || '—';
+function businessTypeOf(row) {
+  return row.documentTypeName || row.bizType || row.approvalType || '—';
 }
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
@@ -354,7 +354,7 @@ export default function Vouchers() {
   };
 
   const columns = [
-    { title: '业务类型', dataIndex: 'documentTypeName', width: 171, render: (_, row) => voucherType(row) },
+    { title: '业务类型', dataIndex: 'documentTypeName', width: 171, render: (_, row) => businessTypeOf(row) },
     { title: '摘要', dataIndex: 'summary', width: 216, render: (value, row) => value || row.title || '—' },
     { title: '部门', width: 144, render: (_, row) => departmentOf(row) },
     { title: '借方合计', align: 'right', width: 126, render: (_, row) => <b>{formatCnyAmount(totalsOf(row).debit)}</b> },
