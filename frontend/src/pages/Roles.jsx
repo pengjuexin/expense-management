@@ -69,13 +69,9 @@ export default function Roles() {
     setLoading(true);
     try {
       const [roleResult, staffRows, deptRows] = await Promise.all([api.listRoles({ pageNum: 1, pageSize: 100 }), api.listStaffOptions(), api.listDepartments()]);
-      const roleRows = roleResult?.records || [];
-      const hydratedRoles = await Promise.all(roleRows.map(async (role) => {
-        if (Array.isArray(role.members)) return role;
-        try {
-          const memberResult = await api.pageRoleMembers(role.id, { pageNum: 1, pageSize: 100 });
-          return { ...role, members: memberResult?.records || [] };
-        } catch (_) { return { ...role, members: [] }; }
+      // 角色列表接口已批量附带成员，无需再逐角色请求成员分页。
+      const hydratedRoles = (roleResult?.records || []).map((role) => ({
+        ...role, members: Array.isArray(role.members) ? role.members : [],
       }));
       setRoles(hydratedRoles); setStaff(staffRows || []); setDepartments(deptRows || []);
       const nextId = preferredId || hydratedRoles.find((role) => role.id === activeId)?.id || hydratedRoles[0]?.id || '';

@@ -18,6 +18,8 @@ export async function request(path, options = {}) {
     if (process.env.NODE_ENV === 'development' && window.location.hostname === 'localhost') {
       headers.set('X-User-Id', sessionStorage.getItem('devActor') || 'demo.applicant');
       headers.set('X-Org-Id', '1');
+      const devActorName = sessionStorage.getItem('devActorName');
+      if (devActorName) headers.set('X-User-Name', encodeURIComponent(devActorName));
     }
     const response = await fetch(API_BASE + path, { ...options, headers, credentials: 'same-origin' });
     const body = response.status === 204 ? null : response.headers.get('content-type')?.includes('application/json')
@@ -69,7 +71,6 @@ export const api = {
     method: 'POST', body: JSON.stringify({ action: 'push', allowWithoutWireFee }),
   }),
   getConfigCatalog: () => request('/config/catalog/tree'),
-  getBusinessFields: () => request('/config/business-fields'),
   getLedgerSubjects: () => request('/config/ledger-subjects'),
   getPublishedConfigCatalog: () => request('/config/catalog/tree/active'),
   getApplicationCatalog: () => request('/config/application/catalog'),
@@ -115,6 +116,7 @@ export const api = {
   syncStaff: () => request('/settings/staff/sync', { method: 'POST' }),
   updateAllStaff: (rows) => request('/settings/staff', { method: 'PUT', body: JSON.stringify({ rows }) }),
   listRoles: (params = {}) => request('/settings/roles?' + new URLSearchParams(params).toString()),
+  listRolesWithMembers: () => request('/settings/roles/with-members'),
   listRoleOptions: () => request('/settings/roles/options'),
   createRole: (data) => request('/settings/roles', { method: 'POST', body: JSON.stringify(data) }),
   updateRole: (id, data) => request('/settings/roles/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify(data) }),
@@ -145,6 +147,7 @@ export const api = {
   createDocument: (type, payload) =>
     request('/documents/' + type, { method: 'POST', body: JSON.stringify(payload) }),
   getDocument: (type, id) => request('/documents/' + type + '/' + id),
+  getDocumentFlowTracking: (type, id) => request('/documents/' + type + '/' + id + '/flow-tracking'),
   updateDocument: (type, id, payload) =>
     request('/documents/' + type + '/' + id, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteDocument: (type, id) =>
@@ -160,7 +163,7 @@ export const api = {
   listApprovalRecords: (tab, params = {}) => {
     const query = new URLSearchParams();
     Object.entries(params).forEach(([key, value]) => value != null && value !== '' && query.set(key, value));
-    return request('/approvals/' + ({ todo: 'todo', done: 'done', history: 'history' }[tab] || 'todo') + (query.size ? '?' + query.toString() : ''));
+    return request('/approvals/' + ({ todo: 'todo', done: 'done' }[tab] || 'todo') + (query.size ? '?' + query.toString() : ''));
   },
   actApproval: (type, id, payload) =>
     request('/approvals/' + type + '/' + id + '/actions', { method: 'POST', body: JSON.stringify(payload) }),

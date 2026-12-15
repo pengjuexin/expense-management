@@ -9,6 +9,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 
 @Component
@@ -36,6 +38,11 @@ public class ActorProvider {
             String id = request.getHeader("X-User-Id");
             if (id == null || id.isBlank()) id = "demo.applicant";
             String name = request.getHeader("X-User-Name");
+            if (name != null && !name.isBlank()) {
+                // 浏览器请求头不能直接携带中文，前端以 URL 编码传递姓名。
+                try { name = URLDecoder.decode(name, StandardCharsets.UTF_8); }
+                catch (IllegalArgumentException ignored) { /* 非法转义时按原值使用 */ }
+            }
             if (name == null || name.isBlank()) name = id;
             String organization = request.getHeader("X-Org-Id");
             return new Actor(id, name, organization == null || organization.isBlank() ? defaultOrganizationId : organization);

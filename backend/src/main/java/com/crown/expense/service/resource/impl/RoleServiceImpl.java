@@ -18,7 +18,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -36,7 +38,7 @@ public class RoleServiceImpl implements RoleService {
     @Override
     public List<Role> list(Actor actor) {
         List<Role> roles = mapper.selectRoles(actor.organizationId());
-        for (Role role : roles) role.setMembers(mapper.selectMembers(actor.organizationId(), role.getId()));
+        attachMembers(roles, actor.organizationId());
         return roles;
     }
 
@@ -50,7 +52,22 @@ public class RoleServiceImpl implements RoleService {
         long offset = (long) (safePage - 1) * safeSize;
         List<Role> records = mapper.pageRoles(actor.organizationId(), keyword, filterValue(status), safeSize, offset);
         long total = records.isEmpty() ? 0 : records.get(0).getTotalCount();
+        attachMembers(records, actor.organizationId());
         return new PageResult<>(safePage, safeSize, total, records);
+    }
+
+    /** 一次性批量加载角色成员并按 roleId 分组回填，避免逐角色查询。 */
+    private void attachMembers(List<Role> roles, String organizationId) {
+        if (roles == null || roles.isEmpty()) return;
+        List<String> roleIds = roles.stream().map(Role::getId)
+                .filter(id -> id != null && !id.isBlank()).distinct().toList();
+        Map<String, List<RoleMember>> membersByRole = new HashMap<>();
+        if (!roleIds.isEmpty()) {
+            for (RoleMember member : mapper.selectMembersByRoles(organizationId, roleIds)) {
+                membersByRole.computeIfAbsent(member.getRoleId(), ignored -> new ArrayList<>()).add(member);
+            }
+        }
+        for (Role role : roles) role.setMembers(membersByRole.getOrDefault(role.getId(), List.of()));
     }
 
     @Override

@@ -52,6 +52,12 @@ public interface InvoiceDetailService {
 
     void assertVerified(String organizationId, String type, String documentId, JsonNode invoiceRows);
 
+    /** 发票号码若已被其他处于审批中或审批完成的单据使用，返回冲突提示；否则返回 null。 */
+    String activeWorkflowConflict(String organizationId, String invoiceNo, String documentId);
+
+    /** 校验单据内发票号码不重复，且未与审批中或审批完成的其他单据冲突。 */
+    void assertInvoiceNumbersAvailable(String organizationId, String documentId, JsonNode invoiceRows);
+
     /** 从请求/表单行解析发票字段。 */
     static InvoiceRow row(JsonNode node) {
         return new InvoiceRow(

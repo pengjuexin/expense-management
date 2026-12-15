@@ -8,8 +8,11 @@ import com.crown.expense.common.ApiException;
 import com.crown.expense.common.PageResult;
 import com.crown.expense.common.Jsons;
 import com.crown.expense.pojo.approval.ApprovalStep;
+import com.crown.expense.pojo.resource.Role;
+import com.crown.expense.pojo.resource.RoleMember;
 import com.crown.expense.security.Actor;
 import com.crown.expense.service.approval.ApprovalService;
+import com.crown.expense.service.resource.RoleService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -26,10 +29,12 @@ import java.util.Map;
 public class ApprovalServiceImpl implements ApprovalService {
     private final ApprovalMapper mapper;
     private final Jsons jsons;
+    private final RoleService roleService;
 
-    public ApprovalServiceImpl(ApprovalMapper mapper, Jsons jsons) {
+    public ApprovalServiceImpl(ApprovalMapper mapper, Jsons jsons, RoleService roleService) {
         this.mapper = mapper;
         this.jsons = jsons;
+        this.roleService = roleService;
     }
 
     @Override
@@ -61,6 +66,16 @@ public class ApprovalServiceImpl implements ApprovalService {
     @Override
     public void deleteStepsByDocument(String type, String documentId) {
         mapper.deleteStepsByDocument(type, documentId);
+    }
+
+    /** 删除单据关联的审批实例、步骤、任务、日志和抄送记录。 */
+    @Override
+    public void deleteByDocument(String organizationId, String type, String documentId) {
+        mapper.deleteStepsByDocument(type, documentId);
+        mapper.deleteTasksByDocument(organizationId, type, documentId);
+        mapper.deleteLogsByDocument(organizationId, type, documentId);
+        mapper.deleteCcsByDocument(organizationId, type, documentId);
+        mapper.deleteInstancesByDocument(organizationId, type, documentId);
     }
 
     /** 查询实例当前步骤快照。 */
@@ -218,7 +233,6 @@ public class ApprovalServiceImpl implements ApprovalService {
         return switch (tab) {
             case "todo" -> taskRows(mapper.todoRows(actor.id(), actor.organizationId()));
             case "done" -> taskRows(mapper.doneRows(actor.id(), actor.organizationId()));
-            case "history" -> approvalHistory(actor);
             default -> throw ApiException.badRequest("未知审批列表类型");
         };
     }
@@ -249,8 +263,6 @@ public class ApprovalServiceImpl implements ApprovalService {
             rows = mapper.pageTodoRows(actor.id(), actor.organizationId(), documentNo, businessType, summary, applicant, status, safeSize, offset);
         } else if ("done".equals(tab)) {
             rows = mapper.pageDoneRows(actor.id(), actor.organizationId(), documentNo, businessType, summary, applicant, status, safeSize, offset);
-        } else if ("history".equals(tab)) {
-            rows = mapper.pageHistoryRows(actor.id(), actor.organizationId(), documentNo, businessType, summary, applicant, status, safeSize, offset);
         } else {
             throw ApiException.badRequest("未知审批列表类型");
         }
@@ -260,18 +272,85 @@ public class ApprovalServiceImpl implements ApprovalService {
     }
 
     /** 执行业务处理；关键参数：actor。 */
-    private List<JsonNode> approvalHistory(Actor actor) {
-        return taskRows(mapper.approvalHistoryRows(actor.id(), actor.organizationId()));
-    }
-
-    /** 执行业务处理；关键参数：actor。 */
     @Override
     public List<JsonNode> todos(Actor actor) { return list("todo", actor); }
 
-    /** 执行业务处理；关键参数：type、id、actor。 */
+    /** 查询单据当前审批实例的流程跟踪信息：步骤快照、待审批任务和具体审批人。 */
     @Override
-    public List<JsonNode> history(String type, String id, Actor actor) {
-        return mapper.historyRows(actor.organizationId(), type, id).stream().map(this::historyRow).toList();
+    public Map<String, Object> tracking(String organizationId, String type, String documentId, Actor actor) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        Map<String, Object> instance = mapper.selectInstanceByDocument(organizationId, type, documentId);
+        String instanceId = instance == null ? null : string(instance, "instanceId", "instance_id");
+        List<ApprovalStep> steps = instanceId == null || instanceId.isBlank() ? List.of() : steps(instanceId);
+        ArrayNode flow = approvalFlow(steps);
+        List<Map<String, Object>> pendingRows = mapper.selectPendingTasksByDocument(organizationId, type, documentId);
+        ArrayNode pendingTasks = jsons.mapper().createArrayNode();
+        Map<Integer, List<String>> pendingNames = new LinkedHashMap<>();
+        for (Map<String, Object> row : pendingRows) {
+            Number stepIndex = number(row, "stepIndex", "step_index");
+            String assignedUserName = string(row, "assignedUserName", "assigned_user_name");
+            ObjectNode task = pendingTasks.addObject();
+            task.put("taskId", string(row, "taskId", "task_id"));
+            if (stepIndex != null) task.put("stepIndex", stepIndex.intValue()); else task.putNull("stepIndex");
+            task.put("nodeName", string(row, "nodeName", "node_name"));
+            task.put("assignedRole", string(row, "assignedRole", "assigned_role"));
+            task.put("assignedUserId", string(row, "assignedUserId", "assigned_user_id"));
+            task.put("assignedUserName", assignedUserName);
+            task.put("arrivedAt", format(value(row, "arrivedAt", "arrived_at")));
+            if (stepIndex != null && assignedUserName != null && !assignedUserName.isBlank()) {
+                pendingNames.computeIfAbsent(stepIndex.intValue(), ignored -> new ArrayList<>()).add(assignedUserName);
+            }
+        }
+        // 当前待审批节点取实际待办处理人；尚未到达的节点按角色第一在职成员推算具体审批人。
+        List<Role> roles = roleService.list(actor);
+        for (int i = 0; i < steps.size(); i++) {
+            ApprovalStep step = steps.get(i);
+            if (i >= flow.size() || !(flow.get(i) instanceof ObjectNode item)) continue;
+            ArrayNode approvers = item.putArray("approvers");
+            List<String> names = new ArrayList<>();
+            List<String> pending = pendingNames.get(step.getStepIndex());
+            if (pending != null && !pending.isEmpty()) {
+                for (String name : pending) if (!names.contains(name)) names.add(name);
+            } else {
+                for (ApprovalStep.Role role : step.getRoles()) {
+                    String name = firstActiveMemberName(roles, role.getRoleKey(), role.getRoleName());
+                    if (name != null && !names.contains(name)) names.add(name);
+                }
+            }
+            names.forEach(approvers::add);
+        }
+        result.put("flow", flow);
+        result.put("pendingTasks", pendingTasks);
+        result.put("instanceStatus", instance == null ? null : string(instance, "status", "status"));
+        Number currentStep = instance == null ? null : number(instance, "currentStep", "current_step");
+        String currentNode = null;
+        if (currentStep != null) {
+            for (ApprovalStep step : steps) {
+                if (step.getStepIndex() == currentStep.intValue()) { currentNode = step.getNodeName(); break; }
+            }
+        }
+        if (currentNode == null && pendingTasks.size() > 0) currentNode = pendingTasks.get(0).path("nodeName").asText(null);
+        result.put("currentNode", currentNode);
+        return result;
+    }
+
+    /** 按审批人选择规则取角色第一个在职成员姓名，用于展示尚未到达节点的具体审批人。 */
+    private String firstActiveMemberName(List<Role> roles, String roleKey, String roleName) {
+        for (Role role : roles) {
+            if (Boolean.FALSE.equals(role.getEnabled())) continue;
+            boolean matched = (roleKey != null && (roleKey.equals(role.getId()) || roleKey.equals(role.getName())))
+                    || (roleName != null && (roleName.equals(role.getId()) || roleName.equals(role.getName())));
+            if (!matched || role.getMembers() == null) continue;
+            for (RoleMember member : role.getMembers()) {
+                String status = member.getStatus();
+                if (status != null && !status.isBlank() && ("0".equals(status) || "离职".equals(status)
+                        || "inactive".equalsIgnoreCase(status) || "disabled".equalsIgnoreCase(status))) continue;
+                String name = member.getName();
+                if (name == null || name.isBlank()) name = member.getUserId() == null || member.getUserId().isBlank() ? member.getMemberId() : member.getUserId();
+                if (name != null && !name.isBlank()) return name;
+            }
+        }
+        return null;
     }
 
     /** 执行业务处理；关键参数：record、实例步骤。 */
@@ -295,6 +374,7 @@ public class ApprovalServiceImpl implements ApprovalService {
         ArrayNode flow = jsons.mapper().createArrayNode();
         for (ApprovalStep step : steps) {
             ObjectNode item = flow.addObject();
+            item.put("stepIndex", step.getStepIndex());
             item.put("id", step.getNodeKey());
             item.put("name", step.getNodeName());
             item.put("type", step.getNodeType() == null ? null : step.getNodeType().toLowerCase());
@@ -337,21 +417,6 @@ public class ApprovalServiceImpl implements ApprovalService {
         if (createdAt != null) put(row, "createdAt", format(createdAt));
         Object submittedAt = value(record, "submittedAt", "submitted_at");
         if (submittedAt != null) put(row, "submittedAt", format(submittedAt));
-        return row;
-    }
-
-    /** 执行业务处理；关键参数：String、record。 */
-    private JsonNode historyRow(Map<String, Object> record) {
-        ObjectNode row = jsons.mapper().createObjectNode();
-        Number id = number(record, "logId", "log_id");
-        if (id != null) row.put("id", id.longValue());
-        put(row, "nodeCode", value(record, "nodeName", "node_name"));
-        put(row, "actorId", value(record, "actorId", "actor_id"));
-        put(row, "actorName", value(record, "actorName", "actor_name"));
-        put(row, "actionCode", value(record, "actionCode", "action_code"));
-        put(row, "actionName", value(record, "actionLabel", "action_label"));
-        put(row, "opinion", value(record, "opinion", "opinion"));
-        put(row, "createdAt", format(value(record, "createdAt", "created_at"), "yyyy-MM-dd HH:mm"));
         return row;
     }
 

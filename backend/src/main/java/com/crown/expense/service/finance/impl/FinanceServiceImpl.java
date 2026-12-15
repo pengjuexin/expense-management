@@ -223,6 +223,10 @@ public class FinanceServiceImpl implements FinanceService {
         boolean valid = false;
         boolean reused = false;
         String message = null;
+        if (error == null) {
+            // 同编号发票已在其他审批中或审批完成的单据中使用时，不允许再次写入/查验。
+            error = invoiceDetails.activeWorkflowConflict(actor.organizationId(), row.invoiceNo(), documentId);
+        }
         if (error == null && !documentId.isBlank()) {
             InvoiceDetailService.InvoiceDetail own = invoiceDetails.findByDocumentAndInvoiceNo(
                     actor.organizationId(), documentType, documentId, row.invoiceNo());

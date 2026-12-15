@@ -63,6 +63,12 @@ public class DocumentAction {
         return ApiEnvelope.ok(documentService.get(type.toUpperCase(), id, actors.current(request)));
     }
 
+    @GetMapping("/documents/{type}/{id}/flow-tracking")
+    /** 查询单据审批流程跟踪；申请人或当前处理人可查看具体待审批人员。 */
+    public ApiEnvelope<JsonNode> flowTracking(@PathVariable String type, @PathVariable String id, HttpServletRequest request) {
+        return ApiEnvelope.ok(documentService.flowTracking(type.toUpperCase(), id, actors.current(request)));
+    }
+
     @PutMapping("/documents/{type}/{id}")
     /** 更新数据；关键参数：type、id、body、request。 */
     public ApiEnvelope<JsonNode> update(@PathVariable String type, @PathVariable String id, @RequestBody JsonNode body, HttpServletRequest request) {
@@ -112,11 +118,5 @@ public class DocumentAction {
     @GetMapping("/project-ledger/{documentId}")
     public ApiEnvelope<JsonNode> projectLedgerDetail(@PathVariable String documentId, HttpServletRequest request) {
         return ApiEnvelope.ok(documentService.projectLedgerDetail(documentId, actors.current(request)));
-    }
-
-    @GetMapping("/approvals/{type}/{id}/history")
-    /** 执行业务处理；关键参数：type、id、request。 */
-    public ApiEnvelope<List<JsonNode>> approvalHistory(@PathVariable String type, @PathVariable String id, HttpServletRequest request) {
-        return ApiEnvelope.ok(documentService.approvalHistory(type.toUpperCase(), id, actors.current(request)));
     }
 }

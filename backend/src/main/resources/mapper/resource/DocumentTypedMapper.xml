@@ -220,4 +220,46 @@
     FROM feikong_document_attribute WHERE document_type=#{type} AND document_id=#{id}
     ORDER BY sort_order
   </select>
+
+  <sql id="batchDocumentIds">
+    <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+  </sql>
+  <select id="selectBusinessBatch" resultType="map">
+    SELECT * FROM feikong_document_business WHERE document_type=#{type} AND document_id IN
+    <include refid="batchDocumentIds"/>
+  </select>
+  <select id="selectItemsBatch" resultType="map">
+    SELECT document_id AS documentId,item_id AS itemId,item_kind AS itemKind,line_no AS lineNo,fee_type AS feeType,item_name AS itemName,
+           DATE_FORMAT(occurred_start_date,'%Y-%m-%d') AS occurredStartDate,
+           DATE_FORMAT(occurred_end_date,'%Y-%m-%d') AS occurredEndDate,
+           occurred_period_text AS occurredPeriodText,invoice_no AS invoiceNo,invoice_code AS invoiceCode,
+           invoice_type AS invoiceType,DATE_FORMAT(invoice_date,'%Y-%m-%d') AS invoiceDate,
+           check_code AS checkCode,tax_rate AS taxRate,tax_rate_text AS taxRateText,amount,tax_amount AS taxAmount,
+           net_amount AS netAmount,quantity,unit,unit_price AS unitPrice,project_name AS projectName,
+           supplier_name AS supplierName,memo,ocr_status AS ocrStatus,invoice_file_name AS invoiceFileName,
+           attachment_id AS attachmentId,verify_status AS verifyStatus,verify_message AS verifyMessage,
+           sort_order AS sortOrder
+    FROM feikong_document_item WHERE document_type=#{type} AND document_id IN
+    <include refid="batchDocumentIds"/>
+    ORDER BY document_id,item_kind,line_no
+  </select>
+  <select id="selectPaymentsBatch" resultType="map">
+    SELECT document_id AS documentId,payment_id AS paymentId,line_no AS lineNo,payee_name AS payeeName,bank_name AS bankName,
+           bank_account AS bankAccount,amount,invoice_required AS invoiceRequired,invoice_count AS invoiceCount,memo
+    FROM feikong_payment_detail WHERE document_type=#{type} AND document_id IN
+    <include refid="batchDocumentIds"/>
+    ORDER BY document_id,line_no
+  </select>
+  <select id="selectAttachmentsBatch" resultType="map">
+    SELECT document_id AS documentId,field_code AS fieldCode,attachment_id AS attachmentId,original_name AS originalName,sort_order AS sortOrder
+    FROM feikong_document_attachment WHERE document_type=#{type} AND document_id IN
+    <include refid="batchDocumentIds"/>
+    ORDER BY document_id,field_code,sort_order
+  </select>
+  <select id="selectAttributesBatch" resultType="map">
+    SELECT document_id AS documentId,field_key AS fieldKey,value_type AS valueType,value_text AS valueText,sort_order AS sortOrder
+    FROM feikong_document_attribute WHERE document_type=#{type} AND document_id IN
+    <include refid="batchDocumentIds"/>
+    ORDER BY document_id,sort_order
+  </select>
 </mapper>

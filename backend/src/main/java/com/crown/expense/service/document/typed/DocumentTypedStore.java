@@ -9,7 +9,6 @@ package com.crown.expense.service.document.typed;
 
 import com.crown.expense.common.Jsons;
 import com.crown.expense.dao.document.DocumentTypedMapper;
-import com.crown.expense.service.config.BusinessFieldService;
 import com.crown.expense.service.config.ConfigService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -46,15 +45,12 @@ public class DocumentTypedStore {
     private final DocumentTypedMapper mapper;
     private final Jsons jsons;
     private final ConfigService configs;
-    private final BusinessFieldService businessFields;
     private final Map<String, FormShape> formShapeCache = new java.util.concurrent.ConcurrentHashMap<>();
 
-    public DocumentTypedStore(DocumentTypedMapper mapper, Jsons jsons, ConfigService configs,
-                              BusinessFieldService businessFields) {
+    public DocumentTypedStore(DocumentTypedMapper mapper, Jsons jsons, ConfigService configs) {
         this.mapper = mapper;
         this.jsons = jsons;
         this.configs = configs;
-        this.businessFields = businessFields;
     }
 
     /** 保存单据 formData 到 typed 侧表。 */
@@ -64,7 +60,7 @@ public class DocumentTypedStore {
         FormShape shape = formShape(formId, formVersion);
         List<String> formKeys = shape.keys();
         if (formKeys.isEmpty()) formKeys = fieldNames(formData);
-        Map<String, String> uniqueColumns = uniqueBusinessMappings(shape.businessFields(), formKeys);
+        Map<String, String> uniqueColumns = uniqueBusinessMappings(formKeys);
 
         Map<String, Object> business = new LinkedHashMap<>();
         List<Map<String, Object>> items = new ArrayList<>();
@@ -125,31 +121,79 @@ public class DocumentTypedStore {
         for (Map<String, Object> attribute : attributes) mapper.insertAttribute(attribute);
     }
 
-    /** 从 typed 侧表组装前端原有 formData；没有 typed 数据时返回 null，由调用方回退旧 JSON。 */
-    public ObjectNode assemble(String type, String id, String organizationId, String formId, long formVersion,
-                               String summary, BigDecimal amount, String department, String documentTypeName) {
-        Map<String, Object> business = mapper.selectBusiness(type, id);
-        List<Map<String, Object>> items = mapper.selectItems(type, id);
-        List<Map<String, Object>> payments = mapper.selectPayments(type, id);
-        List<Map<String, Object>> attachments = mapper.selectAttachments(type, id);
-        List<Map<String, Object>> attributes = mapper.selectAttributes(type, id);
-        if (business == null && items.isEmpty() && payments.isEmpty() && attachments.isEmpty() && attributes.isEmpty()) {
-            return null;
+    /** 批量组装单据时需要透传的单据头信息。 */
+    public record DocumentInput(String id, String organizationId, String formId, long formVersion,
+                                String summary, BigDecimal amount, String department, String documentTypeName) {
+    }
+
+    /** 单据 typed 数据：前端原有 formData 与业务字段 DTO。 */
+    public record AssembledDocument(ObjectNode formData, ObjectNode business) {
+    }
+
+    /**
+     * 批量从 typed 侧表组装单据数据，避免列表逐行查询。
+     * includeDetails=false 时只读取业务字段和扩展属性（列表/选项场景），不加载明细、付款和附件。
+     */
+    public Map<String, AssembledDocument> assembleBatch(String type, List<DocumentInput> inputs, boolean includeDetails) {
+        if (inputs == null || inputs.isEmpty()) return Map.of();
+        List<String> ids = inputs.stream().map(DocumentInput::id)
+                .filter(id -> id != null && !id.isBlank()).distinct().toList();
+        if (ids.isEmpty()) return Map.of();
+
+        Map<String, Map<String, Object>> businessById = new HashMap<>();
+        for (Map<String, Object> row : safeList(mapper.selectBusinessBatch(type, ids))) {
+            String id = documentIdOf(row);
+            if (id != null) businessById.put(id, row);
+        }
+        Map<String, List<Map<String, Object>>> itemsById = new HashMap<>();
+        Map<String, List<Map<String, Object>>> paymentsById = new HashMap<>();
+        Map<String, List<Map<String, Object>>> attachmentsById = new HashMap<>();
+        Map<String, List<Map<String, Object>>> attributesById = new HashMap<>();
+        // 扩展属性承载项目名称等列表/关联展示字段，轻量模式也一并加载；明细/付款/附件仅在详情模式加载。
+        groupByDocument(mapper.selectAttributesBatch(type, ids), attributesById);
+        if (includeDetails) {
+            groupByDocument(mapper.selectItemsBatch(type, ids), itemsById);
+            groupByDocument(mapper.selectPaymentsBatch(type, ids), paymentsById);
+            groupByDocument(mapper.selectAttachmentsBatch(type, ids), attachmentsById);
         }
 
-        FormShape shape = formShape(formId, formVersion);
+        Map<String, AssembledDocument> result = new HashMap<>();
+        for (DocumentInput input : inputs) {
+            String id = input.id();
+            if (id == null || result.containsKey(id)) continue;
+            Map<String, Object> business = businessById.get(id);
+            List<Map<String, Object>> items = itemsById.getOrDefault(id, List.of());
+            List<Map<String, Object>> payments = paymentsById.getOrDefault(id, List.of());
+            List<Map<String, Object>> attachments = attachmentsById.getOrDefault(id, List.of());
+            List<Map<String, Object>> attributes = attributesById.getOrDefault(id, List.of());
+            boolean hasTyped = business != null || !items.isEmpty() || !payments.isEmpty()
+                    || !attachments.isEmpty() || !attributes.isEmpty();
+            ObjectNode formData = hasTyped
+                    ? buildFormData(input, business, items, payments, attachments, attributes) : null;
+            ObjectNode businessDto = business == null || business.isEmpty() ? null : businessDto(business);
+            if (formData == null && businessDto == null) continue;
+            result.put(id, new AssembledDocument(formData, businessDto));
+        }
+        return result;
+    }
+
+    /** 从已加载的 typed 侧表数据组装前端原有 formData。 */
+    private ObjectNode buildFormData(DocumentInput input, Map<String, Object> business,
+                                     List<Map<String, Object>> items, List<Map<String, Object>> payments,
+                                     List<Map<String, Object>> attachments, List<Map<String, Object>> attributes) {
+        FormShape shape = formShape(input.formId(), input.formVersion());
         List<String> formKeys = shape.keys();
-        Map<String, String> uniqueColumns = uniqueBusinessMappings(shape.businessFields(), formKeys);
+        Map<String, String> uniqueColumns = uniqueBusinessMappings(formKeys);
         Map<String, Map<String, Object>> attributesByKey = new LinkedHashMap<>();
         for (Map<String, Object> attribute : attributes) {
             attributesByKey.put(string(attribute.get("fieldKey")), attribute);
         }
 
         ObjectNode formData = jsons.mapper().createObjectNode();
-        putIfPresent(formData, "summary", summary);
-        if (amount != null) formData.put("amount", amount);
-        putIfPresent(formData, "department", department);
-        putIfPresent(formData, "businessTypeName", documentTypeName);
+        putIfPresent(formData, "summary", input.summary());
+        if (input.amount() != null) formData.put("amount", input.amount());
+        putIfPresent(formData, "department", input.department());
+        putIfPresent(formData, "businessTypeName", input.documentTypeName());
 
         for (String key : formKeys) {
             if (HEADER_KEYS.contains(key) || PAYMENT_HEADER_KEYS.contains(key)) continue;
@@ -205,9 +249,7 @@ public class DocumentTypedStore {
     }
 
     /** 单据 typed 业务字段 DTO；供列表/详情直接使用，不再要求前端解析 formData。 */
-    public ObjectNode business(String type, String id) {
-        Map<String, Object> business = mapper.selectBusiness(type, id);
-        if (business == null || business.isEmpty()) return null;
+    private ObjectNode businessDto(Map<String, Object> business) {
         ObjectNode result = jsons.mapper().createObjectNode();
         for (Map.Entry<String, Object> entry : business.entrySet()) {
             String key = camel(entry.getKey());
@@ -227,6 +269,23 @@ public class DocumentTypedStore {
             } else result.put(key, value.toString());
         }
         return result;
+    }
+
+    private List<Map<String, Object>> safeList(List<Map<String, Object>> rows) {
+        return rows == null ? List.of() : rows;
+    }
+
+    private void groupByDocument(List<Map<String, Object>> rows, Map<String, List<Map<String, Object>>> target) {
+        for (Map<String, Object> row : safeList(rows)) {
+            String id = documentIdOf(row);
+            if (id != null) target.computeIfAbsent(id, ignored -> new ArrayList<>()).add(row);
+        }
+    }
+
+    private String documentIdOf(Map<String, Object> row) {
+        Object id = row.get("documentId");
+        if (id == null) id = row.get("document_id");
+        return id == null ? null : id.toString();
     }
 
     private String camel(String snake) {
@@ -250,36 +309,16 @@ public class DocumentTypedStore {
         mapper.deleteAttributes(type, id);
     }
 
-    /**
-     * 解析表单字段到 typed 列。
-     * 显式业务字段映射优先；未显式映射的字段继续按旧别名解析，
-     * 显式映射可以与旧别名“抢占”同一列，从而在配置中心消解历史歧义。
-     */
-    private Map<String, String> uniqueBusinessMappings(Map<String, String> formBusinessFields, List<String> formKeys) {
-        Map<String, String> explicit = new LinkedHashMap<>();
-        Map<String, Integer> explicitCounts = new HashMap<>();
-        for (String key : formKeys) {
-            String column = businessFields.column(formBusinessFields.get(key));
-            if (column != null) {
-                explicit.put(key, column);
-                explicitCounts.merge(column, 1, Integer::sum);
-            }
-        }
+    private Map<String, String> uniqueBusinessMappings(List<String> formKeys) {
         Map<String, Integer> fallbackCounts = new HashMap<>();
         for (String key : formKeys) {
-            if (explicit.containsKey(key)) continue;
             String column = BusinessFieldAliases.canonical(key);
             if (column != null) fallbackCounts.merge(column, 1, Integer::sum);
         }
         Map<String, String> result = new HashMap<>();
-        for (Map.Entry<String, String> entry : explicit.entrySet()) {
-            if (explicitCounts.getOrDefault(entry.getValue(), 0) == 1) result.put(entry.getKey(), entry.getValue());
-        }
         for (String key : formKeys) {
-            if (explicit.containsKey(key)) continue;
             String column = BusinessFieldAliases.canonical(key);
-            if (column != null && explicitCounts.getOrDefault(column, 0) == 0
-                    && fallbackCounts.getOrDefault(column, 0) == 1) {
+            if (column != null && fallbackCounts.getOrDefault(column, 0) == 1) {
                 result.put(key, column);
             }
         }
@@ -299,30 +338,25 @@ public class DocumentTypedStore {
         }
         if (form == null) return FormShape.EMPTY;
         List<String> keys = new ArrayList<>();
-        Map<String, String> mappings = new LinkedHashMap<>();
-        collectFields(form.path("schema").path("fields"), keys, mappings);
+        collectFields(form.path("schema").path("fields"), keys);
         JsonNode groups = form.path("groups");
-        if (groups.isArray()) for (JsonNode group : groups) collectFields(group.path("fields"), keys, mappings);
-        FormShape shape = new FormShape(keys, mappings);
+        if (groups.isArray()) for (JsonNode group : groups) collectFields(group.path("fields"), keys);
+        FormShape shape = new FormShape(keys);
         if (!keys.isEmpty()) formShapeCache.put(cacheKey, shape);
         return shape;
     }
 
-    private void collectFields(JsonNode fields, List<String> keys, Map<String, String> mappings) {
+    private void collectFields(JsonNode fields, List<String> keys) {
         if (!fields.isArray()) return;
         for (JsonNode field : fields) {
             String key = field.path("key").asText("");
             if (key.isBlank() || keys.contains(key)) continue;
             keys.add(key);
-            JsonNode businessField = field.path("businessField");
-            String businessFieldKey = businessField.isObject()
-                    ? businessField.path("key").asText("") : businessField.asText("");
-            if (!businessFieldKey.isBlank()) mappings.put(key, businessFieldKey.trim());
         }
     }
 
-    private record FormShape(List<String> keys, Map<String, String> businessFields) {
-        private static final FormShape EMPTY = new FormShape(List.of(), Map.of());
+    private record FormShape(List<String> keys) {
+        private static final FormShape EMPTY = new FormShape(List.of());
     }
 
     private List<String> fieldNames(JsonNode formData) {

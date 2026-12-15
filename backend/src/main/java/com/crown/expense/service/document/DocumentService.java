@@ -27,6 +27,9 @@ public interface DocumentService {
     /** 查询数据；关键参数：type、id、actor。 */
     JsonNode get(String type, String id, Actor actor);
 
+    /** 查询单据审批流程跟踪：流程步骤、待审批任务、具体审批人及历史记录。 */
+    JsonNode flowTracking(String type, String id, Actor actor);
+
     /** 创建或保存数据；关键参数：type、payload、actor。 */
     JsonNode create(String type, JsonNode payload, Actor actor);
 

@@ -28,4 +28,11 @@ public interface DocumentTypedMapper {
     List<Map<String, Object>> selectPayments(@Param("type") String type, @Param("id") String id);
     List<Map<String, Object>> selectAttachments(@Param("type") String type, @Param("id") String id);
     List<Map<String, Object>> selectAttributes(@Param("type") String type, @Param("id") String id);
+
+    /** 按单据 ID 批量加载 typed 侧表，避免列表逐行查询。 */
+    List<Map<String, Object>> selectBusinessBatch(@Param("type") String type, @Param("ids") List<String> ids);
+    List<Map<String, Object>> selectItemsBatch(@Param("type") String type, @Param("ids") List<String> ids);
+    List<Map<String, Object>> selectPaymentsBatch(@Param("type") String type, @Param("ids") List<String> ids);
+    List<Map<String, Object>> selectAttachmentsBatch(@Param("type") String type, @Param("ids") List<String> ids);
+    List<Map<String, Object>> selectAttributesBatch(@Param("type") String type, @Param("ids") List<String> ids);
 }

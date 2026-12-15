@@ -133,6 +133,7 @@ function Documents({ dispatch, list, loading, total, pageNum, pageSize, preappro
       <Card className="document-list-card" bordered={false} bodyStyle={{ padding: 0 }}>
         <div className="voucher-list-heading"><b>{preapprovalOnly ? '事前审批列表' : '申请单列表'}</b></div>
         <Table rowKey={(row) => row.documentType + '-' + row.documentId} loading={loading}
+          rowClassName={(row) => row.status === 'RETURNED' ? 'document-row-returned' : ''}
           columns={columns} scroll={{ x: 952 }} dataSource={list}
           pagination={{ current: pageNum, pageSize, total, showTotal: (count) => '共 ' + count + ' 条', onChange: (nextPage, nextPageSize) => load(nextPage, nextPageSize || pageSize || 10, filters) }} />
       </Card>

@@ -8,17 +8,6 @@
     ON DUPLICATE KEY UPDATE sequence_value=LAST_INSERT_ID(sequence_value+1)
   </insert>
   <select id="lastInsertId" resultType="long">SELECT LAST_INSERT_ID()</select>
-  <select id="countApprovalParticipation" resultType="int">
-    SELECT COUNT(*) FROM (
-      SELECT task_id AS participation_id FROM feikong_approval_task
-      WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId}
-        AND assigned_user_id=#{userId}
-      UNION ALL
-      SELECT log_id AS participation_id FROM feikong_approval_log
-      WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId}
-        AND actor_id=#{userId} AND action_code IN ('APPROVE','RETURN')
-    ) approval_participation
-  </select>
   <select id="nextPendingApprovalStep" resultType="map">
     SELECT t.step_index AS stepIndex,t.node_id AS nodeId,t.node_name AS nodeName,
       GROUP_CONCAT(DISTINCT COALESCE(NULLIF(t.assigned_user_name,''),NULLIF(t.assigned_role,''),'待分配')
@@ -31,6 +20,12 @@
     GROUP BY t.step_index,t.node_id,t.node_name
     ORDER BY t.step_index
     LIMIT 1
+  </select>
+  <select id="countUserApprovalRecords" resultType="int">
+    SELECT (SELECT COUNT(*) FROM feikong_approval_task
+            WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId} AND assigned_user_id=#{userId})
+         + (SELECT COUNT(*) FROM feikong_approval_log
+            WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId} AND actor_id=#{userId})
   </select>
   <insert id="insertDocument">
     INSERT INTO feikong_document(document_id,organization_id,document_type,document_no,form_id,business_type_id,form_version_id,document_type_name,summary,status,account_set_code,applicant_id,applicant_name,department,total_amount)

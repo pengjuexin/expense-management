@@ -14,6 +14,12 @@ import java.util.Map;
 public interface ApprovalMapper {
     int insertInstance(@Param("instanceId") String instanceId, @Param("organizationId") String organizationId, @Param("type") String type, @Param("documentId") String documentId, @Param("flowKey") String flowKey, @Param("flowVersionId") long flowVersionId);
     int deleteStepsByDocument(@Param("type") String type, @Param("documentId") String documentId);
+    int deleteTasksByDocument(@Param("organizationId") String organizationId, @Param("type") String type, @Param("documentId") String documentId);
+    int deleteLogsByDocument(@Param("organizationId") String organizationId, @Param("type") String type, @Param("documentId") String documentId);
+    int deleteCcsByDocument(@Param("organizationId") String organizationId, @Param("type") String type, @Param("documentId") String documentId);
+    int deleteInstancesByDocument(@Param("organizationId") String organizationId, @Param("type") String type, @Param("documentId") String documentId);
+    Map<String, Object> selectInstanceByDocument(@Param("organizationId") String organizationId, @Param("type") String type, @Param("documentId") String documentId);
+    List<Map<String, Object>> selectPendingTasksByDocument(@Param("organizationId") String organizationId, @Param("type") String type, @Param("documentId") String documentId);
     int insertSteps(@Param("instanceId") String instanceId, @Param("steps") List<ApprovalStep> steps);
     int insertStepRoles(@Param("rows") List<Map<String, Object>> rows);
     int insertStepConditions(@Param("rows") List<Map<String, Object>> rows);
@@ -42,9 +48,4 @@ public interface ApprovalMapper {
                        @Param("businessType") String businessType, @Param("summary") String summary, @Param("applicant") String applicant, @Param("status") String status,
                        @Param("limit") int limit, @Param("offset") long offset);
     Map<String, Object> findTask(@Param("taskId") String taskId, @Param("type") String type, @Param("documentId") String documentId, @Param("organizationId") String organizationId);
-    List<Map<String, Object>> historyRows(@Param("organizationId") String organizationId, @Param("type") String type, @Param("documentId") String documentId);
-    List<Map<String, Object>> approvalHistoryRows(@Param("userId") String userId, @Param("organizationId") String organizationId);
-    List<Map<String, Object>> pageHistoryRows(@Param("userId") String userId, @Param("organizationId") String organizationId, @Param("documentNo") String documentNo,
-                       @Param("businessType") String businessType, @Param("summary") String summary, @Param("applicant") String applicant, @Param("status") String status,
-                       @Param("limit") int limit, @Param("offset") long offset);
 }

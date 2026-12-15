@@ -5,6 +5,7 @@ import moment from 'moment';
 import { api, reportRequestError } from '../services/api';
 import { documentFamilies, findConfigNode, flattenConfigForms } from '../services/configSeed';
 import { formatCnyAmount } from '../formatters';
+import ApprovalFlowTrackingModal from './ApprovalFlowTrackingModal';
 import DateField from './DateField';
 
 const { TextArea } = Input;
@@ -383,19 +384,6 @@ function renderControl(field, disabled, dynamicOptions = {}) {
   return <Input {...common} />;
 }
 
-/** 实现此模块的界面或数据处理逻辑；关键参数：{ value、onChange、columns: fieldColumns、disabled }。 */
-function DynamicTableField({ value, onChange, columns: fieldColumns, disabled }) {
-  const columns = fieldColumns?.length ? fieldColumns : ['明细名称', '数量', '金额', '说明'];
-  const rows = Array.isArray(value) ? value : [];
-  /** 实现此模块的界面或数据处理逻辑；关键参数：rowIndex、key、nextValue。 */
-  const update = (rowIndex, key, nextValue) => onChange?.(rows.map((row, index) => index === rowIndex ? { ...row, [key]: nextValue } : row));
-  return <div className="dynamic-form-table-wrap"><table className="dynamic-form-table"><thead><tr>{columns.map((column) => <th key={column}>{column}</th>)}<th>操作</th></tr></thead>
-    <tbody>{rows.map((row, rowIndex) => <tr key={row.id || rowIndex}>{columns.map((column) => <td key={column}><Input size="small" value={row[column] || ''} disabled={disabled} onChange={(event) => update(rowIndex, column, event.target.value)} /></td>)}
-      <td><button type="button" className="table-action" disabled={disabled} onClick={() => onChange?.(rows.filter((_, index) => index !== rowIndex))}>删除</button></td></tr>)}</tbody></table>
-    {!disabled && <button type="button" className="inline-add" onClick={() => onChange?.([...rows, Object.fromEntries(columns.map((column) => [column, '']))])}>＋ 添加一行</button>}
-  </div>;
-}
-
 /** 实现此模块的界面或数据处理逻辑；关键参数：{ value、onChange、disabled、placeholder }。 */
 function FileNameField({ value, onChange, disabled, placeholder }) {
   const name = typeof value === 'object' ? value.name : value;
@@ -495,7 +483,6 @@ function linkedFieldValue(field, value) {
   if (field.type === 'amount') return formatCnyAmount(value);
   if (field.type === 'date' && moment(value).isValid()) return moment(value).format('YYYY-MM-DD');
   if (Array.isArray(value)) {
-    if (field.type === 'table') return value.length + ' 项';
     return value.map((item) => typeof item === 'object' ? item.label || item.name || '已填写' : item).join('、');
   }
   if (typeof value === 'object') return value.label || value.name || value.fileName || '已填写';
@@ -589,6 +576,9 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const [budgetSupplementReason, setBudgetSupplementReason] = useState('');
   const [budgetSupplementBusy, setBudgetSupplementBusy] = useState(false);
   const [budgetSupplementPending, setBudgetSupplementPending] = useState(false);
+  const [flowTrackingVisible, setFlowTrackingVisible] = useState(false);
+  const [flowTrackingLoading, setFlowTrackingLoading] = useState(false);
+  const [flowTrackingData, setFlowTrackingData] = useState(null);
 
   const activeFields = useMemo(() => config?.schema?.fields || [], [config]);
   useEffect(() => { feeRowsRef.current = feeRows; }, [feeRows]);
@@ -627,6 +617,9 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     setBudgetSupplementReason('');
     setBudgetSupplementBusy(false);
     setBudgetSupplementPending(false);
+    setFlowTrackingVisible(false);
+    setFlowTrackingLoading(false);
+    setFlowTrackingData(null);
     form.resetFields();
     onPageChange?.(false);
   };
@@ -876,8 +869,10 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     if (submitForApproval && invoiceCheckEnabled) {
       const invoiceError = invoiceRowsError(populatedInvoiceRows);
       if (invoiceError) { message.error(invoiceError); return; }
-      if (selection?.accountMappings?.length && populatedInvoiceRows.some((row) => !String(row.feeType || '').trim())) { message.error('请填写项目名称'); return; }
-      const invoiceNumbers = populatedInvoiceRows.map((row) => String(row.invoiceNo).trim().toLocaleUpperCase());
+    }
+    if (invoiceCheckEnabled && populatedInvoiceRows.length) {
+      const invoiceNumbers = populatedInvoiceRows
+        .map((row) => String(row.invoiceNo || '').trim().toUpperCase()).filter(Boolean);
       if (new Set(invoiceNumbers).size !== invoiceNumbers.length) { message.error('发票号码重复，请检查发票明细'); return; }
     }
     if (submitForApproval && showPaymentSection) {
@@ -1047,6 +1042,50 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     }
   };
 
+  /** 打开审批流程跟踪弹窗，读取当前单据的流程步骤、待审批人员和历史记录。 */
+  const openFlowTracking = async () => {
+    if (!editDocument) return;
+    const documentType = editDocument.documentType || selection?.key;
+    setFlowTrackingVisible(true);
+    setFlowTrackingLoading(true);
+    setFlowTrackingData(null);
+    try {
+      const data = await api.getDocumentFlowTracking(documentType, editDocument.documentId);
+      setFlowTrackingData(data || null);
+    } catch (error) {
+      reportRequestError(error, '读取流程跟踪失败');
+    } finally {
+      setFlowTrackingLoading(false);
+    }
+  };
+
+  /** 删除已退回的申请单；删除后返回列表并刷新数据。 */
+  const deleteApplication = () => {
+    if (!editDocument || editDocument.status !== 'RETURNED' || submitting) return;
+    const documentType = editDocument.documentType || selection?.key;
+    Modal.confirm({
+      title: '删除申请单',
+      content: '确定删除申请单「' + (form.getFieldValue('summary') || editDocument.summary || editDocument.documentNo || '') + '」吗？删除后无法恢复。',
+      okText: '删除',
+      cancelText: '取消',
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        setSubmitting(true);
+        try {
+          await api.deleteDocument(documentType, editDocument.documentId);
+          message.success('申请单已删除');
+          onComplete?.();
+          resetFlow();
+        } catch (error) {
+          reportRequestError(error, '删除失败');
+          throw error;
+        } finally {
+          setSubmitting(false);
+        }
+      },
+    });
+  };
+
   /** 实现此模块的界面或数据处理逻辑；关键参数：nextRows。 */
   const updateInvoiceRows = (nextRows) => {
     // 批量上传时多个请求可能同时完成，使用 ref 保证每次合并都基于最新明细。
@@ -1064,7 +1103,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     const type = editDocument?.documentType || selection?.key;
     if (!type || !rows.length) return [];
     const invoiceNoCounts = new Map();
-    rows.forEach((row) => {
+    (feeRowsRef.current || feeRows).forEach((row) => {
       const invoiceNo = String(row.invoiceNo || '').trim().toUpperCase();
       if (invoiceNo) invoiceNoCounts.set(invoiceNo, (invoiceNoCounts.get(invoiceNo) || 0) + 1);
     });
@@ -1483,14 +1522,10 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     '角色': roleOptions.map((item) => ({ value: item.name, label: item.name })) };
   /** 转换或呈现数据；关键参数：field。 */
   const renderField = (field) => (
-    <div className={'report-field' + (['textarea', 'table'].includes(field.type) ? ' report-field-wide' : '')} key={field.key}
-      style={field.type === 'textarea' || field.type === 'table' ? { flexBasis: '100%' } : { flexBasis: Math.max(1, Math.min(24, Number(field.width) || 12)) / 24 * 100 + '%' }}>
+    <div className="report-field" key={field.key}
+      style={{ gridColumn: 'span ' + Math.max(1, Math.min(24, Math.round(Number(field.width) || 12))) }}>
       <label className={field.required ? 'required' : ''}>{field.label}</label>
-      {field.type === 'table'
-        ? <Form.Item name={field.key} noStyle rules={field.required ? [{ type: 'array', min: 1, required: true, message: '请添加' + field.label }] : []}>
-          <DynamicTableField columns={field.columns} disabled={readOnly} />
-        </Form.Item>
-        : field.type === 'file'
+      {field.type === 'file'
         ? <Form.Item name={field.key} noStyle rules={field.required ? [{ required: true, message: '请上传' + field.label }] : []}>
           <FileNameField disabled={readOnly} placeholder={field.placeholder} />
         </Form.Item>
@@ -1541,8 +1576,12 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       {pageOpen && <section className="report-page">
       <header className="report-header"><button className="report-back" onClick={resetFlow} aria-label="返回">←</button>
         <span>{selection?.label || '申请单'}{changeMode ? ' · 立项变更' : ''}</span>
-        {readOnly && <span className="report-readonly">只读查看</span>}
-        {changeMode && <span className="report-readonly">审批通过后生效</span>}
+        <div className="report-header-actions">
+          {editDocument && !changeMode && editDocument.status && editDocument.status !== 'DRAFT' &&
+            <button type="button" className="report-tracking-link" onClick={openFlowTracking}>流程跟踪</button>}
+          {readOnly && <span className="report-readonly">只读查看</span>}
+          {changeMode && <span className="report-readonly">审批通过后生效</span>}
+        </div>
       </header>
       {loading ? <div className="report-loading"><Spin /> 正在读取表单配置…</div> : <Form form={form} className="report-form" layout="vertical"
         onValuesChange={(changedValues) => {
@@ -1676,7 +1715,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
 
         {mainGroups.map((group) => <React.Fragment key={group.id}>
           <div className="form-section-title">{group.name || '申请内容'}</div>
-          <div className="report-row report-row-two">{group.fields.map(renderField)}</div>
+          <div className="report-row report-field-grid">{group.fields.map(renderField)}</div>
         </React.Fragment>)}
 
         {applicationAmountField && <>
@@ -1715,7 +1754,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
                     disabled={readOnly || !feeRows.length} title="全选"
                     onChange={(event) => toggleAllInvoiceSelection(event.target.checked)} />
                 </th>
-                <th>项目名称</th><th><span className="required-mark">*</span> 发票类型</th><th>发票代码</th><th>发票号码</th><th>税率</th><th>开票日期</th>
+                <th>项目名称</th><th><span className="required-mark">*</span> 发票类型</th><th>发票代码</th><th><span className="required-mark">*</span> 发票号码</th><th>税率</th><th><span className="required-mark">*</span> 开票日期</th>
                 <th>金额(含税)</th><th>税额</th><th>不含税金额</th><th>校验码（如有）</th><th>查验结果</th><th>操作</th>
               </tr></thead><tbody>{feeRows.map((row, index) => {
                 const rowLocked = readOnly || String(row.ocrStatus || '').toUpperCase() === 'PENDING';
@@ -1724,7 +1763,8 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
                   <Checkbox checked={selectedInvoiceIds.includes(row.id)} disabled={readOnly}
                     title="选择此发票" onChange={(event) => toggleInvoiceSelection(row.id, event.target.checked)} />
                 </td>
-                <td><Input value={row.feeType} disabled={rowLocked} placeholder="请输入项目名称" onChange={(event) => editFeeRow(index, 'feeType', event.target.value)} /></td>
+                <td><Input value={row.feeType} disabled={rowLocked} placeholder="请输入项目名称"
+                  onChange={(event) => editFeeRow(index, 'feeType', event.target.value)} /></td>
                 <td><Select value={row.invoiceType || undefined} disabled={rowLocked} placeholder="请选择发票类型"
                   style={{ width: '100%' }} options={INVOICE_TYPE_OPTIONS} showSearch optionFilterProp="label"
                   popupClassName="invoice-type-dropdown" dropdownMatchSelectWidth={false}
@@ -1789,11 +1829,14 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
           <button className="proto-button" disabled={loading || submitting} onClick={resetFlow}>取消</button>
           <button className="proto-button primary" disabled={loading || submitting} onClick={requestSubmit}>{submitting ? '提交中…' : '提交变更审批'}</button>
         </> : <>
+          {editDocument?.status === 'RETURNED' && <button className="proto-button danger" disabled={loading || submitting} onClick={deleteApplication}>删除申请单</button>}
           <button className="proto-button" disabled={loading || submitting} onClick={() => save(false)}>{submitting ? '保存中…' : '存为草稿'}</button>
           <button className="proto-button primary" disabled={loading || submitting} onClick={requestSubmit}>{submitting ? '提交中…' : '提交审核'}</button>
         </>}
       </footer>}
     </section>}
+    <ApprovalFlowTrackingModal visible={flowTrackingVisible} loading={flowTrackingLoading} data={flowTrackingData}
+      title="审批流程跟踪" onCancel={() => setFlowTrackingVisible(false)} />
     <Modal title="立项补充审批" open={budgetSupplementOpen} width={480} onCancel={() => setBudgetSupplementOpen(false)}
       onOk={submitBudgetSupplement} okText="发起补充审批" cancelText="取消" confirmLoading={budgetSupplementBusy} destroyOnClose>
       <Alert showIcon type="warning" style={{ marginBottom: 16 }}
