@@ -87,6 +87,7 @@ function Approvals({ dispatch, location, history }) {
   const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
   const [selectedTaskIds, setSelectedTaskIds] = useState([]);
+  const [lastTab, setLastTab] = useState(activeTab);
   const [busy, setBusy] = useState(false);
   const [activeTask, setActiveTask] = useState(null);
   const [approvalDetail, setApprovalDetail] = useState(null);
@@ -102,6 +103,16 @@ function Approvals({ dispatch, location, history }) {
   const [returnTo, setReturnTo] = useState('start');
   const [returnNode, setReturnNode] = useState('');
   const detailRequestId = useRef(0);
+  const catalogPromiseRef = useRef(null);
+
+  // 切换待办/已办时在渲染阶段同步重置筛选和分页，避免先按旧筛选发一次列表请求。
+  if (activeTab !== lastTab) {
+    setLastTab(activeTab);
+    setPageNum(1);
+    setDraftFilters(EMPTY_APPROVAL_FILTERS);
+    setFilters(EMPTY_APPROVAL_FILTERS);
+    setShowMoreFilters(false);
+  }
 
   useEffect(() => {
     let current = true;
@@ -123,12 +134,16 @@ function Approvals({ dispatch, location, history }) {
     return () => { current = false; };
   }, [activeTab, refreshToken, pageNum, pageSize, filters]);
 
-  useEffect(() => {
-    setPageNum(1);
-    setDraftFilters(EMPTY_APPROVAL_FILTERS);
-    setFilters(EMPTY_APPROVAL_FILTERS);
-    setShowMoreFilters(false);
-  }, [activeTab]);
+  /** 配置目录在当前页面会话内复用，避免每次打开审批详情都重新请求。 */
+  const loadConfigCatalog = () => {
+    if (!catalogPromiseRef.current) {
+      catalogPromiseRef.current = api.getPublishedConfigCatalog()
+        .catch(() => api.getConfigCatalog())
+        .then((catalog) => catalog || [])
+        .catch((error) => { catalogPromiseRef.current = null; throw error; });
+    }
+    return catalogPromiseRef.current;
+  };
 
   /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
   const openApproval = async (row) => {
@@ -147,21 +162,32 @@ function Approvals({ dispatch, location, history }) {
     setReturnNode('');
     setDetailLoading(true);
     try {
-      const detail = await api.getDocument(row.documentType, row.documentId);
+      const [detail, catalog] = await Promise.all([
+        api.getDocument(row.documentType, row.documentId),
+        loadConfigCatalog().catch(() => []),
+      ]);
       if (requestId !== detailRequestId.current) return;
       setApprovalDetail(detail);
       const document = detail?.document || row;
-      const catalog = await api.getPublishedConfigCatalog().catch(() => api.getConfigCatalog().catch(() => []));
-      if (requestId !== detailRequestId.current) return;
       const configNode = findConfigNode(catalog, document.businessTypeId || document.formId || row.businessTypeId || row.documentType)?.node || null;
       setDocumentConfig(configNode);
-      if (configNode?.other?.requirePreapproval === true) {
-        const sourceNo = document.sourcePreapprovalNo || detail?.formData?.sourcePreapprovalId || document.formData?.sourcePreapprovalId;
-        if (sourceNo) {
-          const [preapprovalResult, projectResult] = await Promise.all([
-            api.listDocuments({ type: 'PREAPPROVAL', documentNo: sourceNo, pageNum: 1, pageSize: 1 }).catch(() => null),
-            api.listProjectLedger({ preapprovalNo: sourceNo, pageNum: 1, pageSize: 1 }).catch(() => null),
-          ]);
+
+      // 表单版本与关联立项信息互不依赖，拿到详情后并行加载。
+      const formPromise = detail?.document?.formVersionId
+        ? api.getFormVersion(detail.document.formId || detail.document.businessTypeId || row.documentType, detail.document.formVersionId)
+          .then((loadedForm) => { if (requestId === detailRequestId.current) setFormConfig(loadedForm); })
+          .catch(() => {
+            // If a historical form version is unavailable, show the saved form data as-is.
+          })
+        : Promise.resolve();
+      const sourceNo = configNode?.other?.requirePreapproval === true
+        ? (document.sourcePreapprovalNo || detail?.formData?.sourcePreapprovalId || document.formData?.sourcePreapprovalId)
+        : null;
+      const linkedPromise = sourceNo
+        ? Promise.all([
+          api.listDocuments({ type: 'PREAPPROVAL', documentNo: sourceNo, pageNum: 1, pageSize: 1 }).catch(() => null),
+          api.listProjectLedger({ preapprovalNo: sourceNo, pageNum: 1, pageSize: 1 }).catch(() => null),
+        ]).then(([preapprovalResult, projectResult]) => {
           if (requestId !== detailRequestId.current) return;
           const preapprovals = preapprovalResult?.records || [];
           const projectRows = projectResult?.records || [];
@@ -174,16 +200,9 @@ function Approvals({ dispatch, location, history }) {
             projectRow = (projectRows || []).find((item) => String(item.documentNo) === String(sourceDocument.documentNo) || String(item.preapprovalNo) === String(sourceDocument.documentNo));
           }
           setLinkedProject({ document: sourceDocument || null, ledger: projectRow || null });
-        }
-      }
-      if (detail?.document?.formVersionId) {
-        try {
-          const loadedForm = await api.getFormVersion(detail.document.formId || detail.document.businessTypeId || row.documentType, detail.document.formVersionId);
-          if (requestId === detailRequestId.current) setFormConfig(loadedForm);
-        } catch (_) {
-          // If a historical form version is unavailable, show the saved form data as-is.
-        }
-      }
+        })
+        : Promise.resolve();
+      await Promise.all([formPromise, linkedPromise]);
     } catch (error) {
       if (requestId === detailRequestId.current) {
         reportRequestError(error, '单据详情加载失败');

@@ -147,11 +147,21 @@ public class DocumentServiceImpl implements DocumentService {
     /** 查询单据审批流程跟踪：当前审批实例步骤、待审批任务（含具体审批人）及历史记录。 */
     @Override
     public JsonNode flowTracking(String type, String id, Actor actor) {
-        JsonNode detail = get(type, id, actor);
-        ObjectNode result = jsons.mapper().createObjectNode();
-        result.set("document", detail.path("document"));
-        result.set("history", detail.path("history"));
+        table(type);
+        Map<String, Object> record = mapper.findById(type, id);
+        if (record == null) throw ApiException.notFound("单据不存在");
+        String organizationId = stringValue(value(record, "organizationId", "organization_id"));
+        String applicantId = stringValue(value(record, "applicantId", "applicant_id"));
+        if (!actor.organizationId().equals(organizationId) ||
+                (!actor.id().equals(applicantId) && !hasApprovalAccess(type, id, actor.id(), organizationId))) {
+            throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "无权查看此单据");
+        }
+        // 流程跟踪弹窗只用头信息、历史记录和审批步骤，不再组装 typed formData 和发票明细。
+        List<JsonNode> logs = mapper.approvalHistory(actor.organizationId(), type, id).stream().map(this::historyRow).toList();
         Map<String, Object> tracking = approvals.tracking(actor.organizationId(), type, id, actor);
+        ObjectNode result = jsons.mapper().createObjectNode();
+        result.set("document", documentHeader(record, type));
+        result.set("history", jsons.mapper().valueToTree(logs));
         result.set("flow", jsons.mapper().valueToTree(tracking.get("flow")));
         result.set("pendingTasks", jsons.mapper().valueToTree(tracking.get("pendingTasks")));
         put(result, "currentNode", tracking.get("currentNode"));
@@ -646,8 +656,8 @@ public class DocumentServiceImpl implements DocumentService {
         return result;
     }
 
-    /** 执行业务处理；关键参数：String、record、type、assembled。 */
-    private JsonNode row(Map<String, Object> record, String type, DocumentTypedStore.AssembledDocument assembled) {
+    /** 单据主表字段映射（不含 typed 侧表数据）。 */
+    private ObjectNode documentBase(Map<String, Object> record, String type) {
         ObjectNode item = jsons.mapper().createObjectNode();
         String id = stringValue(value(record, "documentId", "document_id"));
         item.put("id", id); item.put("documentId", id);
@@ -674,6 +684,28 @@ public class DocumentServiceImpl implements DocumentService {
         Object changeRequest = value(record, "changeRequest", "change_request");
         item.put("changeRequest", changeRequest != null && (Boolean.parseBoolean(changeRequest.toString()) || "1".equals(changeRequest.toString())));
         put(item, "changeReason", value(record, "changeReason", "change_reason"));
+        return item;
+    }
+
+    private void appendTimestamps(ObjectNode item, Map<String, Object> record) {
+        Object created = value(record, "createdAt", "created_at");
+        Object updated = value(record, "updatedAt", "updated_at");
+        item.put("createdAt", formatTimestamp(created)); item.put("updatedAt", formatTimestamp(updated));
+        Object submitted = value(record, "submittedAt", "submitted_at");
+        if (submitted != null) item.put("submittedAt", formatTimestamp(submitted));
+        if (created instanceof java.util.Date date) item.put("createdAtMillis", date.getTime());
+    }
+
+    /** 单据头信息（主表字段 + 时间）；供流程跟踪等只需头信息的场景使用。 */
+    private ObjectNode documentHeader(Map<String, Object> record, String type) {
+        ObjectNode item = documentBase(record, type);
+        appendTimestamps(item, record);
+        return item;
+    }
+
+    /** 执行业务处理；关键参数：String、record、type、assembled。 */
+    private JsonNode row(Map<String, Object> record, String type, DocumentTypedStore.AssembledDocument assembled) {
+        ObjectNode item = documentBase(record, type);
         ObjectNode typedForm = assembled == null ? null : assembled.formData();
         item.set("formData", typedForm == null ? jsons.mapper().createObjectNode() : typedForm);
         ObjectNode business = assembled == null ? null : assembled.business();
@@ -684,12 +716,7 @@ public class DocumentServiceImpl implements DocumentService {
                 if (!item.has(entry.getKey())) item.set(entry.getKey(), entry.getValue());
             });
         }
-        Object created = value(record, "createdAt", "created_at");
-        Object updated = value(record, "updatedAt", "updated_at");
-        item.put("createdAt", formatTimestamp(created)); item.put("updatedAt", formatTimestamp(updated));
-        Object submitted = value(record, "submittedAt", "submitted_at");
-        if (submitted != null) item.put("submittedAt", formatTimestamp(submitted));
-        if (created instanceof java.util.Date date) item.put("createdAtMillis", date.getTime());
+        appendTimestamps(item, record);
         return item;
     }
 
