@@ -7,12 +7,15 @@ import com.crown.expense.dao.document.DocumentMapper;
 import com.crown.expense.common.ApiException;
 import com.crown.expense.common.Jsons;
 import com.crown.expense.common.PageResult;
+import com.crown.expense.service.approval.ApprovalService;
 import com.crown.expense.service.config.ConfigService;
 import com.crown.expense.security.Actor;
 import com.crown.expense.service.document.DocumentQuery;
 import com.crown.expense.service.document.DocumentService;
 import com.crown.expense.service.document.typed.DocumentTypedStore;
+import com.crown.expense.service.finance.AccountMappingMatcher;
 import com.crown.expense.service.invoice.InvoiceDetailService;
+import com.crown.expense.pojo.resource.Department;
 import com.crown.expense.service.resource.AccountSetService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -56,15 +59,17 @@ public class DocumentServiceImpl implements DocumentService {
     private final AccountSetService accountSetService;
     private final InvoiceDetailService invoiceDetails;
     private final DocumentTypedStore typedStore;
+    private final ApprovalService approvals;
 
     public DocumentServiceImpl(DocumentMapper mapper, Jsons jsons, ConfigService configs, AccountSetService accountSetService,
-                               InvoiceDetailService invoiceDetails, DocumentTypedStore typedStore) {
+                               InvoiceDetailService invoiceDetails, DocumentTypedStore typedStore, ApprovalService approvals) {
         this.mapper = mapper;
         this.jsons = jsons;
         this.configs = configs;
         this.accountSetService = accountSetService;
         this.invoiceDetails = invoiceDetails;
         this.typedStore = typedStore;
+        this.approvals = approvals;
     }
 
     /** 执行业务处理；关键参数：type。 */
@@ -126,7 +131,7 @@ public class DocumentServiceImpl implements DocumentService {
         JsonNode doc = record == null ? null : row(record, type);
         if (doc == null) throw ApiException.notFound("单据不存在");
         if (!actor.organizationId().equals(doc.path("organizationId").asText()) ||
-                (!actor.id().equals(doc.path("applicantId").asText()) && !hasActiveTask(type, id, actor.id(), actor.organizationId()))) {
+                (!actor.id().equals(doc.path("applicantId").asText()) && !hasApprovalAccess(type, id, actor.id(), actor.organizationId()))) {
             throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "无权查看此单据");
         }
         List<JsonNode> logs = mapper.approvalHistory(actor.organizationId(), type, id).stream().map(this::historyRow).toList();
@@ -134,6 +139,21 @@ public class DocumentServiceImpl implements DocumentService {
         detail.set("invoiceDetails", jsons.mapper().valueToTree(
                 invoiceDetails.detailsJson(actor.organizationId(), type, id)));
         return detail;
+    }
+
+    /** 查询单据审批流程跟踪：当前审批实例步骤、待审批任务（含具体审批人）及历史记录。 */
+    @Override
+    public JsonNode flowTracking(String type, String id, Actor actor) {
+        JsonNode detail = get(type, id, actor);
+        ObjectNode result = jsons.mapper().createObjectNode();
+        result.set("document", detail.path("document"));
+        result.set("history", detail.path("history"));
+        Map<String, Object> tracking = approvals.tracking(actor.organizationId(), type, id, actor);
+        result.set("flow", jsons.mapper().valueToTree(tracking.get("flow")));
+        result.set("pendingTasks", jsons.mapper().valueToTree(tracking.get("pendingTasks")));
+        put(result, "currentNode", tracking.get("currentNode"));
+        put(result, "instanceStatus", tracking.get("instanceStatus"));
+        return result;
     }
 
     @Transactional
@@ -208,11 +228,13 @@ public class DocumentServiceImpl implements DocumentService {
     @Override
     public void delete(String type, String id, Actor actor) {
         table(type); JsonNode existing = findRaw(type, id); assertOwner(existing, actor);
-        if (!"DRAFT".equals(existing.path("status").asText())) throw ApiException.conflict("只有草稿可以删除");
+        if (!List.of("DRAFT", "RETURNED").contains(existing.path("status").asText()))
+            throw ApiException.conflict("只有草稿或已退回的申请单可以删除");
         mapper.softDelete(id);
         mapper.deleteInvoiceClaims(actor.organizationId(), type, id);
         invoiceDetails.deleteByDocument(actor.organizationId(), type, id);
         typedStore.delete(type, id);
+        approvals.deleteByDocument(actor.organizationId(), type, id);
     }
 
     @Transactional
@@ -236,6 +258,7 @@ public class DocumentServiceImpl implements DocumentService {
         if (options == null) options = jsons.mapper().createObjectNode();
         boolean checkInvoice = options.path("needInvoice").asBoolean();
         validateInvoiceRows(checkInvoice, existing.path("formData"));
+        if (checkInvoice) validateInvoiceAccountMappings(formId, existing, actor);
         validatePreapprovalAndBudget(existing, options, checkInvoice);
         if (checkInvoice) {
             // 未查验通过、查验结果与当前发票不一致或已被其他单据使用的，禁止提交审核。
@@ -671,10 +694,51 @@ public class DocumentServiceImpl implements DocumentService {
         return dateTime.format(DateTimeFormatter.ofPattern(pattern));
     }
 
-    /** 执行业务处理；关键参数：type、id、userId、organizationId。 */
-    private boolean hasActiveTask(String type, String id, String userId, String organizationId) {
-        Integer count = mapper.countActiveTasks(organizationId, type, id, userId);
+    /** 申请人以外，在该单据上被分配过审批任务或产生过审批记录的用户也可查看（含待办与已办）。 */
+    private boolean hasApprovalAccess(String type, String id, String userId, String organizationId) {
+        Integer count = mapper.countUserApprovalRecords(organizationId, type, id, userId);
         return count != null && count > 0;
+    }
+
+    /** 提交审核前校验发票明细所选项目名称与当前申请单科目映射的对应关系。 */
+    private void validateInvoiceAccountMappings(String formId, JsonNode document, Actor actor) {
+        JsonNode node = findCatalogNode(configs.catalog(true), formId);
+        JsonNode mappings = node == null ? null : node.path("accountMappings");
+        if (mappings == null || !mappings.isArray() || mappings.isEmpty()) return;
+        JsonNode rows = invoiceRows(document.path("formData"));
+        if (rows == null || !rows.isArray() || rows.isEmpty()) return;
+        String accountSetCode = document.path("accountSetCode").asText("");
+        String departmentName = document.path("formData").path("department").asText("");
+        if (departmentName.isBlank()) departmentName = document.path("department").asText("");
+        String departmentCategory = "";
+        if (!departmentName.isBlank()) {
+            for (Department department : accountSetService.departments(actor)) {
+                if (!departmentName.equals(department.getName())) continue;
+                if (!accountSetCode.isBlank() && !accountSetCode.equals(department.getAccountSetCode())) continue;
+                if (department.getCategory() != null && !department.getCategory().isBlank()) {
+                    departmentCategory = department.getCategory();
+                    break;
+                }
+            }
+        }
+        for (JsonNode row : rows) {
+            String feeType = row.path("feeType").asText("").trim();
+            if (feeType.isBlank()) feeType = row.path("feeTypeName").asText("").trim();
+            if (feeType.isBlank()) feeType = row.path("projectName").asText("").trim();
+            if (feeType.isBlank()) throw ApiException.badRequest("请选择发票明细的项目名称");
+            AccountMappingMatcher.requireMatch(mappings, feeType, accountSetCode, departmentCategory);
+        }
+    }
+
+    /** 按节点标识在配置目录中查找表单节点。 */
+    private JsonNode findCatalogNode(JsonNode nodes, String id) {
+        if (nodes == null || !nodes.isArray()) return null;
+        for (JsonNode node : nodes) {
+            if (id.equals(node.path("id").asText()) || id.equals(node.path("formId").asText())) return node;
+            JsonNode child = findCatalogNode(node.path("children"), id);
+            if (child != null) return child;
+        }
+        return null;
     }
 
     /** 执行业务处理；关键参数：document、actor。 */

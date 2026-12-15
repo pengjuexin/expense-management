@@ -46,6 +46,9 @@ public class DocumentWorkflowServiceImpl implements DocumentWorkflowService {
     /** 查询数据；关键参数：type、id、actor。 */
     public JsonNode get(String type, String id, Actor actor) { return documents.get(type, id, actor); }
 
+    /** 查询单据审批流程跟踪数据。 */
+    public JsonNode flowTracking(String type, String id, Actor actor) { return documents.flowTracking(type, id, actor); }
+
     /** 更新数据；关键参数：type、id、body、actor。 */
     public JsonNode update(String type, String id, JsonNode body, Actor actor) { return documents.update(type, id, body, actor); }
 
@@ -60,9 +63,6 @@ public class DocumentWorkflowServiceImpl implements DocumentWorkflowService {
     }
 
     public JsonNode projectLedgerDetail(String documentId, Actor actor) { return documents.projectLedgerDetail(documentId, actor); }
-
-    /** 执行业务处理；关键参数：type、id、actor。 */
-    public java.util.List<JsonNode> approvalHistory(String type, String id, Actor actor) { return approvals.history(type, id, actor); }
 
     @Transactional
     /** 提交业务数据；关键参数：type、id、actor。 */

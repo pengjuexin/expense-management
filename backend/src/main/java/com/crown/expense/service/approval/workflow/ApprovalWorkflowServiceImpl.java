@@ -58,8 +58,6 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
             String businessType, String summary, String applicant, String status, Actor actor) {
         return queries.page(tab, pageNum, pageSize, documentNo, businessType, summary, applicant, status, actor);
     }
-    /** 执行业务处理；关键参数：type、id、actor。 */
-    public List<JsonNode> history(String type, String id, Actor actor) { return queries.history(type, id, actor); }
     @Transactional
     /** 执行业务处理；关键参数：type、documentId、actor。 */
     public void start(String type, String documentId, JsonNode document, Actor actor) {
@@ -122,6 +120,7 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
                 String returnNode = body.path("returnNode").asText("");
                 int target = findStep(steps, returnNode);
                 if (target < 0) throw ApiException.badRequest("退回节点不存在");
+                if (target >= task.stepIndex()) throw ApiException.badRequest("只能退回当前审批节点之前的节点");
                 queries.cancelPendingByInstance(task.instanceId());
                 queries.setInstanceStepAndStatus(target, "ACTIVE", task.instanceId());
                 createTasks(task.instanceId(), type, id, target, steps.get(target), actor);

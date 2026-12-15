@@ -11,6 +11,7 @@ import com.crown.expense.common.PageResult;
 import com.crown.expense.common.Jsons;
 import com.crown.expense.service.config.ConfigService;
 import com.crown.expense.service.document.DocumentService;
+import com.crown.expense.service.finance.AccountMappingMatcher;
 import com.crown.expense.service.finance.FinanceService;
 import com.crown.expense.service.invoice.InvoiceDetailService;
 import com.crown.expense.service.invoice.InvoiceOcrTaskService;
@@ -658,41 +659,7 @@ public class FinanceServiceImpl implements FinanceService {
     }
 
     private JsonNode selectAccountMapping(JsonNode mappings, String feeType, String accountSetCode, String departmentCategory) {
-        List<JsonNode> candidates = new ArrayList<>();
-        for (JsonNode mapping : mappings) {
-            String mappingAccountSet = mapping.path("accountSetCode").asText("");
-            String mappingCategory = mapping.path("departmentFeeCategory").asText("");
-            if (!mappingAccountSet.isBlank() && !mappingAccountSet.equals(accountSetCode)) continue;
-            if (!mappingCategory.isBlank() && !mappingCategory.equals(departmentCategory)) continue;
-            candidates.add(mapping);
-        }
-        if (!accountSetCode.isBlank()) {
-            List<JsonNode> exactAccountSet = candidates.stream()
-                    .filter(mapping -> accountSetCode.equals(mapping.path("accountSetCode").asText(""))).toList();
-            if (!exactAccountSet.isEmpty()) candidates = new ArrayList<>(exactAccountSet);
-        }
-        if (!departmentCategory.isBlank()) {
-            List<JsonNode> exactCategory = candidates.stream()
-                    .filter(mapping -> departmentCategory.equals(mapping.path("departmentFeeCategory").asText(""))).toList();
-            if (!exactCategory.isEmpty()) candidates = new ArrayList<>(exactCategory);
-        }
-        if (!feeType.isBlank()) {
-            List<JsonNode> exact = candidates.stream().filter(mapping -> mappingMatchesFee(mapping, feeType)).toList();
-            if (exact.size() == 1) return exact.get(0);
-            if (exact.size() > 1) throw ApiException.badRequest("费用类型“" + feeType + "”对应多个科目映射，请检查配置");
-        }
-        if (candidates.size() == 1) return candidates.get(0);
-        if (candidates.isEmpty()) {
-            throw ApiException.badRequest("未找到费用类型“" + feeType + "”对应的科目映射");
-        }
-        throw ApiException.badRequest("费用类型“" + feeType + "”对应多个科目映射，无法唯一确定凭证科目");
-    }
-
-    private boolean mappingMatchesFee(JsonNode mapping, String feeType) {
-        if (feeType.equals(mapping.path("feeType").asText(""))) return true;
-        String id = mapping.path("id").asText("");
-        int separator = id.indexOf("-SET-");
-        return separator > 0 && feeType.equals(id.substring(0, separator));
+        return AccountMappingMatcher.select(mappings, feeType, accountSetCode, departmentCategory);
     }
 
     private ObjectNode accountLine(JsonNode mapping, JsonNode formData, String departmentName, String departmentCode,

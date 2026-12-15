@@ -7,11 +7,12 @@ import { api, reportRequestError } from '../services/api';
 import { findConfigNode } from '../services/configSeed';
 import { formatCnyAmount } from '../formatters';
 import { PAGE_URLS } from '../pageRoutes';
+import ApprovalFlowTrackingModal from '../components/ApprovalFlowTrackingModal';
 
 const TYPE_NAME = { PREAPPROVAL: '事前审批', ADVANCE: '预付款', LOAN: '借支', REIMBURSEMENT: '报销' };
 const HIDDEN_FORM_FIELDS = new Set(['summary', 'amount', 'totalAmount', 'department', 'accountSetCode', 'expenseItems', 'invoiceItems', 'businessTypeName', 'sourcePreapprovalId', 'sourceAdvanceDocumentNo', 'offsetAmount', 'prepaymentOffsetAmount', 'prepaidOffsetAmount']);
-const TAB_PATHS = { todo: PAGE_URLS.approvalsTodo, done: PAGE_URLS.approvalsDone, history: PAGE_URLS.approvalsHistory };
-const TAB_TITLES = { todo: '我的待办', done: '我的已办', history: '审批历史' };
+const TAB_PATHS = { todo: PAGE_URLS.approvalsTodo, done: PAGE_URLS.approvalsDone };
+const TAB_TITLES = { todo: '我的待办', done: '我的已办' };
 const EMPTY_APPROVAL_FILTERS = { documentNo: '', businessType: '', summary: '', applicant: '', status: '' };
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
@@ -74,83 +75,6 @@ function statusColor(status) {
   return 'warning';
 }
 
-/** 实现此模块的界面或数据处理逻辑；关键参数：item。 */
-function isSubmissionHistory(item) {
-  return /提交|重新提交|CREATE|SUBMIT/i.test([item?.actionName, item?.actionCode].filter(Boolean).join(' '));
-}
-
-/** 实现此模块的界面或数据处理逻辑；关键参数：item。 */
-function historyActionName(item) {
-  const action = item?.actionName || item?.actionCode || '';
-  if (/CREATE|SUBMIT/i.test(action)) return /重新/.test(action) ? '重新提交' : '提交申请';
-  if (/APPROVE/i.test(action)) return '审批通过';
-  if (/RETURN/i.test(action)) return '退回';
-  return action || '处理';
-}
-
-/** 实现此模块的界面或数据处理逻辑；关键参数：value、configuredNodes。 */
-function configuredNodeName(value, configuredNodes = []) {
-  if (!value) return '';
-  const raw = typeof value === 'string' ? value : approvalStepLabel(value);
-  const matched = configuredNodes.find((node) => {
-    const names = [node.id, node.name, node.nodeName, node.yesRoute, node.noRoute].filter(Boolean).map(String);
-    return names.includes(String(raw)) || (node.name && String(raw).startsWith(node.name + ' · '));
-  });
-  return matched?.name || matched?.nodeName || raw;
-}
-
-/** 实现此模块的界面或数据处理逻辑；关键参数：flow、history、task、configuredNodes、includeCurrentStep。 */
-function buildFlowTrackingRows(flow, history, task, configuredNodes = [], includeCurrentStep = false) {
-  const runtimeNodes = (flow || []).map((step) => approvalStepLabel(step));
-  const startNode = configuredNodes.find((node) => node.type === 'start');
-  const startLabel = startNode?.name || startNode?.nodeName || runtimeNodes.find((label) => /提单人|发起人/.test(label)) || '提单人';
-  const currentRuntimeIndex = runtimeNodes.findIndex((label) => label === task?.nodeCode);
-  const currentDesignerName = configuredNodeName(task?.nodeCode, configuredNodes);
-  const currentConfigIndex = configuredNodes.findIndex((node) => (node.name || node.nodeName) === currentDesignerName);
-  const previousRuntimeNode = currentRuntimeIndex > 1 ? runtimeNodes[currentRuntimeIndex - 1] : '';
-  const previousConfiguredNode = currentConfigIndex > 1
-    ? configuredNodes.slice(0, currentConfigIndex).filter((node) => !['start', 'end'].includes(node.type)).slice(-1)[0]?.name
-    : '';
-  const fallbackStage = previousRuntimeNode
-    ? configuredNodeName(previousRuntimeNode, configuredNodes)
-    : previousConfiguredNode || currentDesignerName || runtimeNodes[currentRuntimeIndex] || '—';
-
-  const rows = (history || []).map((item, index) => ({ item, index }))
-    .sort((a, b) => String(a.item?.createdAt || a.item?.operatedAt || '').localeCompare(String(b.item?.createdAt || b.item?.operatedAt || '')) || a.index - b.index)
-    .map(({ item, index }) => {
-      const submitted = isSubmissionHistory(item);
-      const rawStage = item?.nodeCode || item?.nodeName || item?.returnNode;
-      const stage = submitted ? startLabel : configuredNodeName(rawStage, configuredNodes) || fallbackStage;
-      const action = historyActionName(item);
-      const status = submitted ? '已提交' : /退回|RETURN/i.test([item?.actionName, item?.actionCode].join(' ')) ? '已退回'
-        : /通过|APPROVE/i.test([item?.actionName, item?.actionCode].join(' ')) ? '已通过' : '已处理';
-      return {
-        key: item?.id || 'history-' + index,
-        stage,
-        handler: item?.actorName || (item?.actorId === 'demo.applicant' ? task?.applicantName : item?.actorId) || task?.applicantName || '—',
-        status,
-        action,
-        time: formatSubmissionDate(item?.createdAt || item?.operatedAt),
-        opinion: item?.opinion || '—',
-      };
-    });
-
-  if (includeCurrentStep && task?.nodeCode) {
-    const assignees = Array.isArray(task.assigneeNames) ? task.assigneeNames.filter(Boolean).join('、') : '';
-    rows.push({
-      key: 'current-' + (task.taskId || task.documentId || task.nodeCode),
-      stage: currentDesignerName || configuredNodeName(task.nodeCode, configuredNodes) || task.nodeCode,
-      handler: assignees || task.assigneeName || task.assignedRole || '当前处理人',
-      status: '处理中',
-      action: '待处理',
-      time: formatSubmissionDate(currentNodeArrivalTime(task)),
-      opinion: '—',
-    });
-  }
-
-  return rows;
-}
-
 /** 实现此模块的界面或数据处理逻辑；关键参数：{ dispatch、location、history }。 */
 function Approvals({ dispatch, location, history }) {
   const activeTab = Object.keys(TAB_PATHS).find((key) => TAB_PATHS[key] === location?.pathname) || 'todo';
@@ -169,12 +93,13 @@ function Approvals({ dispatch, location, history }) {
   const [approvalDetail, setApprovalDetail] = useState(null);
   const [formConfig, setFormConfig] = useState(null);
   const [documentConfig, setDocumentConfig] = useState(null);
-  const [flowDefinition, setFlowDefinition] = useState(null);
   const [linkedProject, setLinkedProject] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [opinion, setOpinion] = useState('');
   const [approvalAction, setApprovalAction] = useState(null);
   const [flowTrackingVisible, setFlowTrackingVisible] = useState(false);
+  const [flowTrackingLoading, setFlowTrackingLoading] = useState(false);
+  const [flowTrackingData, setFlowTrackingData] = useState(null);
   const [returnTo, setReturnTo] = useState('start');
   const [returnNode, setReturnNode] = useState('');
   const detailRequestId = useRef(0);
@@ -213,11 +138,12 @@ function Approvals({ dispatch, location, history }) {
     setApprovalDetail(null);
     setFormConfig(null);
     setDocumentConfig(null);
-    setFlowDefinition(null);
     setLinkedProject(null);
     setOpinion('');
     setApprovalAction(null);
     setFlowTrackingVisible(false);
+    setFlowTrackingLoading(false);
+    setFlowTrackingData(null);
     setReturnTo('start');
     setReturnNode('');
     setDetailLoading(true);
@@ -226,15 +152,10 @@ function Approvals({ dispatch, location, history }) {
       if (requestId !== detailRequestId.current) return;
       setApprovalDetail(detail);
       const document = detail?.document || row;
-      const flowId = document.formId || document.businessTypeId || row.businessTypeId || row.documentType;
-      const [catalog, loadedFlow] = await Promise.all([
-        api.getPublishedConfigCatalog().catch(() => api.getConfigCatalog().catch(() => [])),
-        api.getFlow(flowId).catch(() => null),
-      ]);
+      const catalog = await api.getPublishedConfigCatalog().catch(() => api.getConfigCatalog().catch(() => []));
       if (requestId !== detailRequestId.current) return;
       const configNode = findConfigNode(catalog, document.businessTypeId || document.formId || row.businessTypeId || row.documentType)?.node || null;
       setDocumentConfig(configNode);
-      setFlowDefinition(loadedFlow);
       if (configNode?.other?.requirePreapproval === true) {
         const sourceNo = document.sourcePreapprovalNo || detail?.formData?.sourcePreapprovalId || document.formData?.sourcePreapprovalId;
         if (sourceNo) {
@@ -281,6 +202,8 @@ function Approvals({ dispatch, location, history }) {
     setDetailLoading(false);
     setApprovalAction(null);
     setFlowTrackingVisible(false);
+    setFlowTrackingLoading(false);
+    setFlowTrackingData(null);
   }, [location?.pathname]);
 
   useEffect(() => {
@@ -294,6 +217,22 @@ function Approvals({ dispatch, location, history }) {
       state: location.state.returnPath ? { returnPath: location.state.returnPath } : undefined,
     });
   }, [location?.key]);
+
+  /** 打开流程跟踪弹窗，读取当前单据的流程步骤、待审批人员、后续节点审批人和历史记录。 */
+  const openFlowTracking = async () => {
+    if (!activeTask) return;
+    setFlowTrackingVisible(true);
+    setFlowTrackingLoading(true);
+    setFlowTrackingData(null);
+    try {
+      const data = await api.getDocumentFlowTracking(activeTask.documentType, activeTask.documentId);
+      setFlowTrackingData(data || null);
+    } catch (error) {
+      reportRequestError(error, '读取流程跟踪失败');
+    } finally {
+      setFlowTrackingLoading(false);
+    }
+  };
 
   /** 实现此模块的界面或数据处理逻辑；关键参数：row、actionCode、approvalOpinion、closeDetail、actionOptions。 */
   const processApproval = async (row, actionCode, approvalOpinion = '', closeDetail = false, actionOptions = {}) => {
@@ -430,17 +369,9 @@ function Approvals({ dispatch, location, history }) {
   const approvalFlow = Array.isArray(activeTask?.approvalFlow) && activeTask.approvalFlow.length
     ? activeTask.approvalFlow : [activeTask?.nodeCode || '当前审批人'];
   const currentStep = approvalFlow.findIndex((step) => approvalStepLabel(step) === activeTask?.nodeCode);
-  const detailHistory = Array.isArray(approvalDetail?.history) ? approvalDetail.history : [];
-  const flowTrackingRows = buildFlowTrackingRows(
-    approvalFlow,
-    detailHistory,
-    activeTask,
-    flowDefinition?.nodes || [],
-    activeTab === 'todo',
-  );
   const canTakeAction = activeTab === 'todo';
   const returnableNodes = approvalFlow.map((step, index) => ({ index, label: approvalStepLabel(step) }))
-    .filter((step) => step.index > 0 && !/完成|结束/.test(step.label) && (currentStep < 0 || step.index >= currentStep));
+    .filter((step) => currentStep > 0 && step.index < currentStep && !/完成|结束/.test(step.label));
   /** 实现此模块的界面或数据处理逻辑；关键参数：action。 */
   const openActionDialog = (action) => {
     setApprovalAction(action);
@@ -536,7 +467,7 @@ function Approvals({ dispatch, location, history }) {
       <div className="approval-detail-footer">
         <span>当前节点：<b>{activeTask.nodeCode || '—'}</b></span>
         <Space>
-          <Button disabled={detailLoading} onClick={() => setFlowTrackingVisible(true)}>流程跟踪</Button>
+          <Button disabled={detailLoading} onClick={openFlowTracking}>流程跟踪</Button>
           {canTakeAction && <>
             <Button danger disabled={busy} onClick={() => openActionDialog('RETURN')}>退回</Button>
             <Button type="primary" disabled={busy} onClick={() => openActionDialog('APPROVE')}>通过</Button>
@@ -576,18 +507,8 @@ function Approvals({ dispatch, location, history }) {
             onChange={(event) => setOpinion(event.target.value)} />
         </div>
       </Modal>
-      <Modal visible={flowTrackingVisible} title="流程跟踪" width={900} footer={null}
-        onCancel={() => setFlowTrackingVisible(false)} destroyOnClose>
-        <Table size="small" rowKey="key" pagination={false} dataSource={flowTrackingRows}
-          scroll={{ x: 828, y: 460 }} locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无流程记录" /> }} columns={[
-          { title: '流程环节', dataIndex: 'stage', width: 135 },
-          { title: '处理人', dataIndex: 'handler', width: 135 },
-          { title: '状态', dataIndex: 'status', width: 90, render: (value) => <Tag color={value === '处理中' ? 'blue' : value === '已退回' ? 'red' : value === '待处理' || value === '待完成' ? 'default' : 'green'}>{value}</Tag> },
-          { title: '操作', dataIndex: 'action', width: 117 },
-          { title: '处理时间', dataIndex: 'time', width: 149 },
-          { title: '处理意见', dataIndex: 'opinion', ellipsis: true, render: (value) => <Typography.Text title={value}>{value}</Typography.Text> },
-        ]} />
-      </Modal>
+      <ApprovalFlowTrackingModal visible={flowTrackingVisible} loading={flowTrackingLoading} data={flowTrackingData}
+        title="流程跟踪" onCancel={() => setFlowTrackingVisible(false)} />
     </section>}
   </Modal>;
 

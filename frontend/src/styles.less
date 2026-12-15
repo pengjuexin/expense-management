@@ -135,6 +135,8 @@ a { color: inherit; text-decoration: none; }
 .table-link:hover { color: var(--blue-dark); }
 .table-link.danger { color: #f5222d; }
 .table-link.danger:hover { color: #cf1322; }
+.document-list-card .ant-table-tbody > tr.document-row-returned > td { color: #cf1322; background: #fff1f0; }
+.document-list-card .ant-table-tbody > tr.document-row-returned:hover > td { background: #ffe7e5; }
 .home-row-actions { display: inline-flex; align-items: center; gap: 9px; white-space: nowrap; }
 .ant-table-placeholder .ant-empty-description { font-size: 13px; }
 .ant-table-placeholder .ant-empty-image { height: 36px; margin-bottom: 8px; }
@@ -282,6 +284,9 @@ a { color: inherit; text-decoration: none; }
 .proto-button { padding: 6px 16px; color: var(--text-secondary); background: #fff; border: 1px solid var(--line-dark); border-radius: 4px; font-size: 13px; }
 .proto-button.primary { color: #fff; background: var(--blue); border-color: var(--blue); }
 .proto-button.primary:hover { background: var(--blue-dark); }
+.proto-button.danger { color: var(--red); border-color: #ffc9c9; }
+.proto-button.danger:hover { color: #cf1322; border-color: #ffa39e; }
+.report-footer .proto-button.danger { margin-right: auto; }
 .proto-button:disabled { opacity: .6; cursor: not-allowed; }
 
 /* 原型式单据填写页 */
@@ -289,6 +294,10 @@ a { color: inherit; text-decoration: none; }
 .report-header { display: flex; align-items: center; gap: 10px; min-height: 45px; padding: 12px 16px; background: #fff; border: 1px solid var(--line); border-radius: 8px 8px 0 0; font-size: 15px; font-weight: 700; }
 .report-back { padding: 0; color: var(--text-secondary); background: transparent; border: 0; font-size: 18px; font-weight: 400; }
 .report-readonly { margin-left: auto; padding: 2px 8px; color: #666; background: #f2f4f7; border-radius: 3px; font-size: 11px; font-weight: 400; }
+.report-header-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.report-header-actions .report-readonly { margin-left: 0; }
+.report-tracking-link { padding: 3px 10px; color: var(--blue); background: #fff; border: 1px solid var(--blue); border-radius: 4px; font-size: 12px; font-weight: 400; cursor: pointer; }
+.report-tracking-link:hover { background: #eef3fb; }
 .report-form { padding-bottom: 4px; background: #fff; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; }
 .form-section-title { padding: 8px 16px; color: #2b5fd9; background: #eef3fb; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 600; }
 .form-section-title:first-child { border-top: 0; }

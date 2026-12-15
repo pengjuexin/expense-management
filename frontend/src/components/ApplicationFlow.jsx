@@ -5,6 +5,7 @@ import moment from 'moment';
 import { api, reportRequestError } from '../services/api';
 import { documentFamilies, findConfigNode, flattenConfigForms } from '../services/configSeed';
 import { formatCnyAmount } from '../formatters';
+import ApprovalFlowTrackingModal from './ApprovalFlowTrackingModal';
 import DateField from './DateField';
 
 const { TextArea } = Input;
@@ -548,6 +549,9 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const [budgetSupplementReason, setBudgetSupplementReason] = useState('');
   const [budgetSupplementBusy, setBudgetSupplementBusy] = useState(false);
   const [budgetSupplementPending, setBudgetSupplementPending] = useState(false);
+  const [flowTrackingVisible, setFlowTrackingVisible] = useState(false);
+  const [flowTrackingLoading, setFlowTrackingLoading] = useState(false);
+  const [flowTrackingData, setFlowTrackingData] = useState(null);
 
   const activeFields = useMemo(() => config?.schema?.fields || [], [config]);
   useEffect(() => { feeRowsRef.current = feeRows; }, [feeRows]);
@@ -583,6 +587,9 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     setBudgetSupplementReason('');
     setBudgetSupplementBusy(false);
     setBudgetSupplementPending(false);
+    setFlowTrackingVisible(false);
+    setFlowTrackingLoading(false);
+    setFlowTrackingData(null);
     form.resetFields();
     onPageChange?.(false);
   };
@@ -818,7 +825,13 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     if (submitForApproval && invoiceCheckEnabled) {
       const invoiceError = invoiceRowsError(populatedInvoiceRows);
       if (invoiceError) { message.error(invoiceError); return; }
-      if (selection?.accountMappings?.length && populatedInvoiceRows.some((row) => !String(row.feeType || '').trim())) { message.error('请填写项目名称'); return; }
+      if (selection?.accountMappings?.length) {
+        if (populatedInvoiceRows.some((row) => !String(row.feeType || '').trim())) { message.error('请选择项目名称'); return; }
+        if (invoiceProjectOptions.length && populatedInvoiceRows.some((row) => !invoiceProjectOptions.includes(String(row.feeType || '').trim()))) {
+          message.error('项目名称只能选择当前申请单科目映射中的项目');
+          return;
+        }
+      }
       const invoiceNumbers = populatedInvoiceRows.map((row) => String(row.invoiceNo).trim().toLocaleUpperCase());
       if (new Set(invoiceNumbers).size !== invoiceNumbers.length) { message.error('发票号码重复，请检查发票明细'); return; }
     }
@@ -988,6 +1001,50 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     }
   };
 
+  /** 打开审批流程跟踪弹窗，读取当前单据的流程步骤、待审批人员和历史记录。 */
+  const openFlowTracking = async () => {
+    if (!editDocument) return;
+    const documentType = editDocument.documentType || selection?.key;
+    setFlowTrackingVisible(true);
+    setFlowTrackingLoading(true);
+    setFlowTrackingData(null);
+    try {
+      const data = await api.getDocumentFlowTracking(documentType, editDocument.documentId);
+      setFlowTrackingData(data || null);
+    } catch (error) {
+      reportRequestError(error, '读取流程跟踪失败');
+    } finally {
+      setFlowTrackingLoading(false);
+    }
+  };
+
+  /** 删除已退回的申请单；删除后返回列表并刷新数据。 */
+  const deleteApplication = () => {
+    if (!editDocument || editDocument.status !== 'RETURNED' || submitting) return;
+    const documentType = editDocument.documentType || selection?.key;
+    Modal.confirm({
+      title: '删除申请单',
+      content: '确定删除申请单「' + (form.getFieldValue('summary') || editDocument.summary || editDocument.documentNo || '') + '」吗？删除后无法恢复。',
+      okText: '删除',
+      cancelText: '取消',
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        setSubmitting(true);
+        try {
+          await api.deleteDocument(documentType, editDocument.documentId);
+          message.success('申请单已删除');
+          onComplete?.();
+          resetFlow();
+        } catch (error) {
+          reportRequestError(error, '删除失败');
+          throw error;
+        } finally {
+          setSubmitting(false);
+        }
+      },
+    });
+  };
+
   /** 实现此模块的界面或数据处理逻辑；关键参数：nextRows。 */
   const updateInvoiceRows = (nextRows) => {
     // 批量上传时多个请求可能同时完成，使用 ref 保证每次合并都基于最新明细。
@@ -1119,7 +1176,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         ...latestRows,
         {
           ...emptyInvoiceRow(), id: rowId,
-          feeType: fileName,
+          feeType: '',
           invoiceFileName: fileName,
           attachmentId: attachment?.attachmentId,
           ocrStatus: 'PENDING',
@@ -1129,13 +1186,18 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         const result = await api.recognizeInvoice(attachment.attachmentId);
         const items = result?.items || result?.invoices || [];
         if (items.length) {
-          const recognized = items.map((item) => ({
-            ...emptyInvoiceRow(), ...item,
-            feeType: item.projectName || item.feeType || fileName,
-            invoiceFileName: item.invoiceFileName || fileName,
-            attachmentId: item.attachmentId || attachment?.attachmentId,
-            ocrStatus: item.ocrStatus || 'PASSED',
-          }));
+          const recognized = items.map((item) => {
+            const row = {
+              ...emptyInvoiceRow(), ...item,
+              feeType: '',
+              invoiceFileName: item.invoiceFileName || fileName,
+              attachmentId: item.attachmentId || attachment?.attachmentId,
+              ocrStatus: item.ocrStatus || 'PASSED',
+            };
+            // OCR 识别出的项目名称不作为默认值，必须由用户从科目映射项目中手动选择。
+            delete row.projectName;
+            return row;
+          });
           updateInvoiceRows((feeRowsRef.current || []).flatMap((row) =>
             row.id === rowId ? normalizeInvoiceRows(recognized) : [row]));
           if (recognized.some((row) => String(row.ocrStatus || '').toUpperCase() === 'PENDING')) {
@@ -1214,6 +1276,14 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const isAdvanceOrLoan = ['ADVANCE', 'LOAN'].includes(selection?.key);
   const isPreapproval = selection?.key === 'PREAPPROVAL';
   const mappingAuxTypes = [...new Set((selection?.accountMappings || []).flatMap((mapping) => mapping.auxiliaryAccounting || mapping.auxiliary || []))];
+  const invoiceProjectOptions = useMemo(() => {
+    const names = [];
+    (selection?.accountMappings || []).forEach((mapping) => {
+      const name = String(mapping?.departmentFeeCategory || mapping?.departmentCategory || '').trim();
+      if (name && !names.includes(name)) names.push(name);
+    });
+    return names;
+  }, [selection]);
   const needsProjectCode = !isPreapproval && mappingAuxTypes.includes('项目');
   const needsSupplierCode = !isPreapproval && mappingAuxTypes.includes('供应商');
   const needsEmployee = !isPreapproval && mappingAuxTypes.includes('员工');
@@ -1345,6 +1415,13 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     const allRows = feeRowsRef.current || feeRows;
     const rows = allRows.filter((row) => selectedInvoiceIds.includes(row.id));
     if (!rows.length) { message.error('请先勾选需要校验的发票'); return; }
+    if (selection?.accountMappings?.length) {
+      if (rows.some((row) => !String(row.feeType || '').trim())) { message.error('请先选择项目名称'); return; }
+      if (invoiceProjectOptions.length && rows.some((row) => !invoiceProjectOptions.includes(String(row.feeType || '').trim()))) {
+        message.error('项目名称只能选择当前申请单科目映射中的项目');
+        return;
+      }
+    }
     const invoiceError = invoiceRowsError(rows);
     if (invoiceError) { message.error(invoiceError); return; }
     const type = editDocument?.documentType || selection?.key;
@@ -1466,8 +1543,12 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       {pageOpen && <section className="report-page">
       <header className="report-header"><button className="report-back" onClick={resetFlow} aria-label="返回">←</button>
         <span>{selection?.label || '申请单'}{changeMode ? ' · 立项变更' : ''}</span>
-        {readOnly && <span className="report-readonly">只读查看</span>}
-        {changeMode && <span className="report-readonly">审批通过后生效</span>}
+        <div className="report-header-actions">
+          {editDocument && !changeMode && editDocument.status && editDocument.status !== 'DRAFT' &&
+            <button type="button" className="report-tracking-link" onClick={openFlowTracking}>流程跟踪</button>}
+          {readOnly && <span className="report-readonly">只读查看</span>}
+          {changeMode && <span className="report-readonly">审批通过后生效</span>}
+        </div>
       </header>
       {loading ? <div className="report-loading"><Spin /> 正在读取表单配置…</div> : <Form form={form} className="report-form" layout="vertical"
         onValuesChange={(changedValues) => {
@@ -1630,7 +1711,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
                     disabled={readOnly || !feeRows.length} title="全选"
                     onChange={(event) => toggleAllInvoiceSelection(event.target.checked)} />
                 </th>
-                <th>项目名称</th><th><span className="required-mark">*</span> 发票类型</th><th>发票代码</th><th>发票号码</th><th>税率</th><th>开票日期</th>
+                <th><span className="required-mark">*</span> 项目名称</th><th><span className="required-mark">*</span> 发票类型</th><th>发票代码</th><th>发票号码</th><th>税率</th><th>开票日期</th>
                 <th>金额(含税)</th><th>税额</th><th>不含税金额</th><th>校验码（如有）</th><th>查验结果</th><th>操作</th>
               </tr></thead><tbody>{feeRows.map((row, index) => {
                 const rowLocked = readOnly || String(row.ocrStatus || '').toUpperCase() === 'PENDING';
@@ -1639,7 +1720,11 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
                   <Checkbox checked={selectedInvoiceIds.includes(row.id)} disabled={readOnly}
                     title="选择此发票" onChange={(event) => toggleInvoiceSelection(row.id, event.target.checked)} />
                 </td>
-                <td><Input value={row.feeType} disabled={rowLocked} placeholder="请输入项目名称" onChange={(event) => editFeeRow(index, 'feeType', event.target.value)} /></td>
+                <td><Select value={row.feeType || undefined} disabled={rowLocked} placeholder="请选择项目名称"
+                  style={{ width: '100%' }} options={invoiceProjectOptions.map((name) => ({ value: name, label: name }))}
+                  showSearch optionFilterProp="label" popupClassName="invoice-project-dropdown"
+                  dropdownMatchSelectWidth={false} dropdownStyle={{ width: 240 }}
+                  onChange={(value) => editFeeRow(index, 'feeType', value || '')} /></td>
                 <td><Select value={row.invoiceType || undefined} disabled={rowLocked} placeholder="请选择发票类型"
                   style={{ width: '100%' }} options={INVOICE_TYPE_OPTIONS} showSearch optionFilterProp="label"
                   popupClassName="invoice-type-dropdown" dropdownMatchSelectWidth={false}
@@ -1704,11 +1789,14 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
           <button className="proto-button" disabled={loading || submitting} onClick={resetFlow}>取消</button>
           <button className="proto-button primary" disabled={loading || submitting} onClick={requestSubmit}>{submitting ? '提交中…' : '提交变更审批'}</button>
         </> : <>
+          {editDocument?.status === 'RETURNED' && <button className="proto-button danger" disabled={loading || submitting} onClick={deleteApplication}>删除申请单</button>}
           <button className="proto-button" disabled={loading || submitting} onClick={() => save(false)}>{submitting ? '保存中…' : '存为草稿'}</button>
           <button className="proto-button primary" disabled={loading || submitting} onClick={requestSubmit}>{submitting ? '提交中…' : '提交审核'}</button>
         </>}
       </footer>}
     </section>}
+    <ApprovalFlowTrackingModal visible={flowTrackingVisible} loading={flowTrackingLoading} data={flowTrackingData}
+      title="审批流程跟踪" onCancel={() => setFlowTrackingVisible(false)} />
     <Modal title="立项补充审批" open={budgetSupplementOpen} width={480} onCancel={() => setBudgetSupplementOpen(false)}
       onOk={submitBudgetSupplement} okText="发起补充审批" cancelText="取消" confirmLoading={budgetSupplementBusy} destroyOnClose>
       <Alert showIcon type="warning" style={{ marginBottom: 16 }}

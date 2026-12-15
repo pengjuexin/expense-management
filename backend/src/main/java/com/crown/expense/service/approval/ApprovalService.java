@@ -22,6 +22,9 @@ public interface ApprovalService {
     /** 清理单据上一轮审批实例的步骤快照。 */
     void deleteStepsByDocument(String type, String documentId);
 
+    /** 删除单据关联的审批实例、步骤、任务、日志和抄送记录。 */
+    void deleteByDocument(String organizationId, String type, String documentId);
+
     /** 查询实例当前步骤快照。 */
     List<ApprovalStep> steps(String instanceId);
 
@@ -79,6 +82,6 @@ public interface ApprovalService {
     /** 执行业务处理；关键参数：actor。 */
     List<JsonNode> todos(Actor actor);
 
-    /** 执行业务处理；关键参数：type、id、actor。 */
-    List<JsonNode> history(String type, String id, Actor actor);
+    /** 查询单据当前审批实例的流程跟踪信息：步骤快照、待审批任务和具体审批人。 */
+    Map<String, Object> tracking(String organizationId, String type, String documentId, Actor actor);
 }

@@ -23,7 +23,6 @@ const PAGE_COMPONENTS = {
   preapprovals: (props) => <Documents {...props} key="preapprovals" preapprovalOnly />,
   approvalsTodo: Approvals,
   approvalsDone: Approvals,
-  approvalsHistory: Approvals,
   vouchers: Vouchers,
   projects: ProjectLedger,
   leases: Leases,

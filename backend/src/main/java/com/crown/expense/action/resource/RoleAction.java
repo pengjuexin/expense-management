@@ -4,6 +4,7 @@
 package com.crown.expense.action.resource;
 
 import com.crown.expense.common.ApiEnvelope;
+import com.crown.expense.common.ApiException;
 import com.crown.expense.pojo.resource.Role;
 import com.crown.expense.pojo.resource.RoleMember;
 import com.crown.expense.security.ActorProvider;
@@ -11,6 +12,7 @@ import com.crown.expense.service.resource.RoleService;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,6 +32,8 @@ public class RoleAction {
     private RoleService roleService;
     @Autowired
     private ActorProvider actors;
+    @Value("${app.auth.allow-development-headers:false}")
+    private boolean developmentHeaders;
 
     @GetMapping("/settings/roles")
     /** 查询角色列表；支持分页和关键字、状态过滤，返回值附带成员。 */
@@ -42,6 +46,13 @@ public class RoleAction {
 
     @GetMapping("/settings/roles/options")
     public ApiEnvelope<?> roleOptions(HttpServletRequest request) { return ApiEnvelope.ok(roleService.options(actors.current(request))); }
+
+    @GetMapping("/settings/roles/with-members")
+    /** 查询全部角色及其成员；仅本地开发 profile 允许，供本地身份切换使用。 */
+    public ApiEnvelope<List<Role>> rolesWithMembers(HttpServletRequest request) {
+        if (!developmentHeaders) throw ApiException.notFound("仅本地开发环境可用");
+        return ApiEnvelope.ok(roleService.list(actors.current(request)));
+    }
 
     @PostMapping("/settings/roles")
     /** 新增角色；关键参数：body、request。 */
