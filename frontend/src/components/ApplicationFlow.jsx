@@ -1803,11 +1803,11 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
                   style={{ width: '100%' }}
                   onChange={(_date, dateString) => editFeeRow(index, 'invoiceDate', dateString || '')} /></td>
                 <td><InputNumber min={0} precision={2} value={row.amount === '' ? null : numericValue(row.amount)} disabled={rowLocked} placeholder="0.00"
-                  formatter={readOnly ? formatCurrencyAmountInput : formatAmountInput} parser={parseAmountInput} onChange={(value) => editFeeRow(index, 'amount', value ?? '')} /></td>
+                  formatter={readOnly ? formatCurrencyAmountInput : rowLocked ? formatAmountInput : undefined} parser={rowLocked ? parseAmountInput : undefined} onChange={(value) => editFeeRow(index, 'amount', value ?? '')} /></td>
                 <td><InputNumber min={0} precision={2} value={row.taxAmount === '' ? null : numericValue(row.taxAmount)} disabled={rowLocked} placeholder="0.00"
-                  formatter={readOnly ? formatCurrencyAmountInput : formatAmountInput} parser={parseAmountInput} onChange={(value) => editFeeRow(index, 'taxAmount', value ?? '')} /></td>
+                  formatter={readOnly ? formatCurrencyAmountInput : rowLocked ? formatAmountInput : undefined} parser={rowLocked ? parseAmountInput : undefined} onChange={(value) => editFeeRow(index, 'taxAmount', value ?? '')} /></td>
                 <td><InputNumber min={0} precision={2} value={row.netAmount === '' ? null : numericValue(row.netAmount)} disabled={rowLocked} placeholder="0.00"
-                  formatter={readOnly ? formatCurrencyAmountInput : formatAmountInput} parser={parseAmountInput} onChange={(value) => editFeeRow(index, 'netAmount', value ?? '')} /></td>
+                  formatter={readOnly ? formatCurrencyAmountInput : rowLocked ? formatAmountInput : undefined} parser={rowLocked ? parseAmountInput : undefined} onChange={(value) => editFeeRow(index, 'netAmount', value ?? '')} /></td>
                 <td><Input value={row.checkCode} disabled={rowLocked} placeholder="校验码后 6 位数字" maxLength={6} inputMode="numeric"
                   onChange={(event) => editFeeRow(index, 'checkCode', event.target.value.replace(/\D/g, '').slice(0, 6))} /></td>
                 <td className="invoice-verify-cell">{invoiceVerifyTag(row)}</td>
