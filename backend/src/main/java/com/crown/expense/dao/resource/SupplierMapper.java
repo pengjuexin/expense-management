@@ -12,18 +12,17 @@ import java.util.List;
 @Mapper
 public interface SupplierMapper {
     List<Supplier> selectOptions(@Param("organizationId") String organizationId);
-    /** 查询组织下全部供应商。 */
-    List<Supplier> selectAll(@Param("organizationId") String organizationId);
-
-    /** 统计组织下符合条件的供应商数量。 */
 
     /** 检查同一组织内是否已有其他供应商使用该编码。 */
     long countByCode(@Param("organizationId") String organizationId, @Param("code") String code,
                      @Param("excludeId") String excludeId);
 
     /** 分页查询组织下符合条件的供应商。 */
-    List<Supplier> page(@Param("organizationId") String organizationId, @Param("keyword") String keyword,
-                        @Param("limit") int limit, @Param("offset") long offset);
+    List<Supplier> page(@Param("organizationId") String organizationId, @Param("code") String code,
+                        @Param("name") String name, @Param("shortName") String shortName,
+                        @Param("category") String category, @Param("region") String region,
+                        @Param("industry") String industry, @Param("address") String address,
+                        @Param("language") String language, @Param("limit") int limit, @Param("offset") long offset);
 
     /** 查询单个供应商。 */
     Supplier selectOne(@Param("organizationId") String organizationId, @Param("id") String id);

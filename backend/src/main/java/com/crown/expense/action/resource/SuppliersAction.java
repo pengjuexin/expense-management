@@ -28,11 +28,16 @@ public class SuppliersAction {
     private ActorProvider actors;
 
     @GetMapping("/settings/suppliers")
-    /** 查询供应商列表；支持分页和关键字过滤。 */
+    /** 查询供应商列表；支持分页和按各字段过滤。 */
     public ApiEnvelope<?> suppliers(@RequestParam(required = false) Integer pageNum, @RequestParam(required = false) Integer pageSize,
-                                    @RequestParam(required = false) String keyword, HttpServletRequest request) {
+                                    @RequestParam(required = false) String code, @RequestParam(required = false) String name,
+                                    @RequestParam(required = false) String shortName, @RequestParam(required = false) String category,
+                                    @RequestParam(required = false) String region, @RequestParam(required = false) String industry,
+                                    @RequestParam(required = false) String address, @RequestParam(required = false) String language,
+                                    HttpServletRequest request) {
         var actor = actors.current(request);
-        return ApiEnvelope.ok(supplierService.page(pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize, keyword, actor));
+        return ApiEnvelope.ok(supplierService.page(pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize,
+                code, name, shortName, category, region, industry, address, language, actor));
     }
 
     @GetMapping("/directory/application-options/suppliers")

@@ -113,12 +113,6 @@ public class RoleServiceImpl implements RoleService {
     }
 
     @Override
-    public List<String> memberUserIds(String roleId, Actor actor) {
-        if (mapper.selectRole(actor.organizationId(), roleId) == null) throw ApiException.notFound("角色不存在");
-        return mapper.memberUserIds(actor.organizationId(), roleId);
-    }
-
-    @Override
     public List<RoleMember> assignMembers(String roleId, JsonNode body, Actor actor) {
         if (mapper.selectRole(actor.organizationId(), roleId) == null) throw ApiException.notFound("角色不存在");
         RoleMemberScope scope = readScope(body);

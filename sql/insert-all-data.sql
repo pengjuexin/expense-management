@@ -1872,7 +1872,7 @@ START TRANSACTION;
 
 -- 根节点（统一机构表，账套 parent 指向本节点）
 INSERT INTO feikong_resource_department(org_id,organization_id,org_name,org_code,type_id,org_type_name,parent_id,status,remark,seq,remove_flag,created_by,updated_by) VALUES
-('root','1','根节点','ROOT','ROOT','根节点',NULL,'S','',0,'N','seed-config-defaults','seed-config-defaults')
+('root','1','武汉市皇冠幸福里食品有限公司','ROOT','ROOT','根节点',NULL,'S','',0,'N','seed-config-defaults','seed-config-defaults')
 ON DUPLICATE KEY UPDATE org_name=VALUES(org_name),org_code=VALUES(org_code),type_id='ROOT',org_type_name='根节点',parent_id=VALUES(parent_id),status=VALUES(status),remove_flag='N',updated_by=VALUES(updated_by),updated_at=CURRENT_TIMESTAMP(3);
 
 -- 账套（parent 指向根节点）

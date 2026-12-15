@@ -12,8 +12,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -34,16 +32,10 @@ public class AccountSetAction {
         return ApiEnvelope.ok(accountSets.list(actors.current(request)));
     }
 
-    @PutMapping("/settings/organization-tree")
-    /** 全量更新组织架构（账套 + 部门树）。 */
-    public ApiEnvelope<List<AccountSet>> updateOrganizationTree(@RequestBody List<AccountSet> body, HttpServletRequest request) {
-        return ApiEnvelope.ok(accountSets.updateOrganizationTree(body, actors.current(request)));
-    }
-
     @GetMapping("/settings/organization-tree")
-    /** 组织架构树，与账套列表返回一致。 */
-    public ApiEnvelope<List<AccountSet>> organizationTree(HttpServletRequest request) {
-        return accounts(request);
+    /** 组织架构树：根节点 + 账套（含部门树）。 */
+    public ApiEnvelope<Map<String, Object>> organizationTree(HttpServletRequest request) {
+        return ApiEnvelope.ok(accountSets.organizationTree(actors.current(request)));
     }
 
     @PostMapping("/settings/organization-tree/sync")

@@ -563,6 +563,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const ocrQueryRef = useRef(false);
   const flowRequest = useRef(0);
   const catalogInFlight = useRef(null);
+  const setupCache = useRef(null);
   const loadedOptions = useRef(new Set());
   const [selectedInvoiceIds, setSelectedInvoiceIds] = useState([]);
   const [paymentRows, setPaymentRows] = useState([emptyPaymentRow()]);
@@ -624,24 +625,42 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     onPageChange?.(false);
   };
 
-  /** 读取或请求数据；无输入参数。 */
-  const loadSetup = async () => {
+  /** 把配置目录和基础选项写入页面状态。 */
+  const applySetup = (setup) => {
+    setCatalog(setup.tree); setAccountSets(setup.books); setDepartments(setup.departments); setRoleOptions(setup.roles);
+    setProjectOptions(setup.projects); setSupplierOptions(setup.suppliers); setStaffOptions(setup.staff); setCurrentStaff(setup.currentStaff);
+  };
+
+  /** 读取或请求数据；同一页面会话内复用已加载的配置目录与基础选项。 */
+  const loadSetup = async (force = false) => {
+    if (!force && setupCache.current) {
+      applySetup(setupCache.current);
+      return setupCache.current;
+    }
+    let incomplete = false;
+    const fallback = (promise, value) => promise.catch(() => { incomplete = true; return value; });
     const [tree, directory, roleList, projectsResult, suppliersResult, staffList, currentStaffRow] = await Promise.all([
       api.getPublishedConfigCatalog().catch(() => api.getConfigCatalog()),
-      api.getApplicationDirectory().catch(() => ({ accounts: [], departments: [] })),
-      api.listRoleOptions().catch(() => []),
-      api.listManagedProjects({ pageNum: 1, pageSize: 100, status: '启用' }).catch(() => ({ records: [] })),
-      api.listSuppliers({ pageNum: 1, pageSize: 100, status: '启用' }).catch(() => ({ records: [] })),
-      api.listStaffOptions().catch(() => []),
-      api.getCurrentStaff().catch(() => null),
+      fallback(api.getApplicationDirectory(), { accounts: [], departments: [] }),
+      fallback(api.listRoleOptions(), []),
+      fallback(api.listManagedProjects({ pageNum: 1, pageSize: 100, status: '启用' }), { records: [] }),
+      fallback(api.listSuppliers({ pageNum: 1, pageSize: 100, status: '启用' }), { records: [] }),
+      fallback(api.listStaffOptions(), []),
+      fallback(api.getCurrentStaff(), null),
     ]);
-    const { accounts: books, departments: departmentsList } = directory;
-    const projects = projectsResult?.records || [];
-    const suppliers = suppliersResult?.records || [];
-    setCatalog(tree || []); setAccountSets(books || []); setDepartments(departmentsList || []); setRoleOptions(roleList || []);
-    setProjectOptions(projects); setSupplierOptions(suppliers); setStaffOptions(staffList || []); setCurrentStaff(currentStaffRow || null);
-    return { tree: tree || [], books: books || [], departments: departmentsList || [], roles: roleList || [], projects, suppliers,
-      staff: staffList || [], currentStaff: currentStaffRow || null };
+    const setup = {
+      tree: tree || [],
+      books: directory.accounts || [],
+      departments: directory.departments || [],
+      roles: roleList || [],
+      projects: projectsResult?.records || [],
+      suppliers: suppliersResult?.records || [],
+      staff: staffList || [],
+      currentStaff: currentStaffRow || null,
+    };
+    if (!incomplete) setupCache.current = setup;
+    applySetup(setup);
+    return setup;
   };
 
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
@@ -682,20 +701,25 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     setPageOpen(true);
     onPageChange?.(true);
     try {
-      const setup = await loadSetup();
-      const detail = await api.getDocument(row.documentType, row.documentId);
+      const [setup, detail] = await Promise.all([
+        loadSetup(),
+        api.getDocument(row.documentType, row.documentId),
+      ]);
       const doc = detail.document;
       const match = findConfigNode(setup.tree, doc.businessTypeId || doc.formId)?.node ||
         flattenConfigForms(setup.tree).find((item) => item.name === (detail.formData?.businessTypeName || doc.documentTypeName));
       const formId = doc.formId || match?.formId || row.documentType;
-      const formConfig = await api.getFormVersion(formId, doc.formVersionId);
       const data = detail.formData || {};
       const other = match?.other || {};
       const needsPreapproval = row.documentType !== 'PREAPPROVAL' && other.requirePreapproval === true;
+      const preapprovalPromise = needsPreapproval ? loadPreapprovalOptions().catch(() => []) : null;
+      const formConfig = await api.getFormVersion(formId, doc.formVersionId);
       let preOptions = [];
-      if (formConfig.schema?.fields?.some((field) => field.key === 'sourcePreapprovalId') || needsPreapproval) {
+      const needsPreapprovalOptions = formConfig.schema?.fields?.some((field) => field.key === 'sourcePreapprovalId') || needsPreapproval;
+      if (needsPreapprovalOptions) {
         try {
-          preOptions = filterPreapprovalOptions(await loadPreapprovalOptions(), other, setup.tree);
+          const sources = await (preapprovalPromise || loadPreapprovalOptions());
+          preOptions = filterPreapprovalOptions(sources, other, setup.tree);
           preOptions = await preserveSelectedPreapproval(preOptions, data.sourcePreapprovalId);
         } catch (_) { preOptions = []; }
       }
@@ -767,9 +791,11 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     onPageChange?.(true);
     setLoading(true);
     try {
+      // 复用同一会话已加载过的目录/角色/当前人员，避免重复请求。
+      const cached = setupCache.current;
       const [{ node, form: activeForm }, directory] = await Promise.all([
         api.getApplicationForm(item.formId || item.id),
-        api.getApplicationDirectory(),
+        cached ? Promise.resolve({ accounts: cached.books, departments: cached.departments }) : api.getApplicationDirectory(),
       ]);
       if (requestId !== flowRequest.current) return;
       const selected = { ...item, label: node.name, other: node.other, accountMappings: node.accountMappings };
@@ -778,8 +804,8 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         field.type === 'select' && field.dataSource === 'dictionary' && field.dictionary === '角色');
       const requiresPreapproval = selected.key !== 'PREAPPROVAL' && selected.other?.requirePreapproval === true;
       const [roles, current, preapprovals] = await Promise.all([
-        needsRoles ? api.listRoleOptions() : [],
-        selected.key !== 'PREAPPROVAL' && auxiliary.has('员工') ? api.getCurrentStaff() : null,
+        needsRoles ? (cached ? cached.roles : api.listRoleOptions()) : [],
+        selected.key !== 'PREAPPROVAL' && auxiliary.has('员工') ? (cached ? cached.currentStaff : api.getCurrentStaff()) : null,
         requiresPreapproval ? loadPreapprovalOptions().catch(() => []) : [],
       ]);
       if (requestId !== flowRequest.current) return;

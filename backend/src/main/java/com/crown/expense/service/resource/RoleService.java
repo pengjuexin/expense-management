@@ -31,7 +31,6 @@ public interface RoleService {
     /** 查询角色下的成员。 */
     List<RoleMember> members(String roleId, Actor actor);
     PageResult<RoleMember> pageMembers(String roleId, int pageNum, int pageSize, String keyword, Actor actor);
-    List<String> memberUserIds(String roleId, Actor actor);
 
     /** 批量分配成员；body 携带 userIds 与 scope。 */
     List<RoleMember> assignMembers(String roleId, JsonNode body, Actor actor);

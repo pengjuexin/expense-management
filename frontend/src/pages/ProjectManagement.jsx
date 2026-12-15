@@ -5,6 +5,8 @@ import { DownloadOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icon
 import { api, reportRequestError } from '../services/api';
 import { readExcelRows, downloadExcel } from '../services/spreadsheets';
 
+const EMPTY_QUERY = { code: '', name: '', organization: '', manager: '' };
+
 export default function ProjectManagement() {
   const [rows, setRows] = useState([]);
   const [page, setPage] = useState({ pageNum: 1, pageSize: 10, total: 0 });
@@ -12,8 +14,8 @@ export default function ProjectManagement() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [form] = Form.useForm();
-  const [query, setQuery] = useState({ keyword: '' });
-  const [appliedQuery, setAppliedQuery] = useState({ keyword: '' });
+  const [query, setQuery] = useState(EMPTY_QUERY);
+  const [appliedQuery, setAppliedQuery] = useState(EMPTY_QUERY);
 
   const importFile = async (event) => {
     const file = event.target.files?.[0];
@@ -117,9 +119,14 @@ export default function ProjectManagement() {
       </Space>
     </div>
     <Card className="document-filter-card" bordered={false}>
-      <Space wrap><Input allowClear placeholder="按编码、名称、组织或项目经理查询" value={query.keyword} onChange={(event) => setQuery((current) => ({ ...current, keyword: event.target.value }))} style={{ width: 300 }} />
+      <Space wrap>
+        <Input allowClear placeholder="项目编码" value={query.code} onChange={(event) => setQuery((current) => ({ ...current, code: event.target.value }))} style={{ width: 150 }} />
+        <Input allowClear placeholder="项目名称" value={query.name} onChange={(event) => setQuery((current) => ({ ...current, name: event.target.value }))} style={{ width: 220 }} />
+        <Input allowClear placeholder="组织" value={query.organization} onChange={(event) => setQuery((current) => ({ ...current, organization: event.target.value }))} style={{ width: 200 }} />
+        <Input allowClear placeholder="项目经理姓名" value={query.manager} onChange={(event) => setQuery((current) => ({ ...current, manager: event.target.value }))} style={{ width: 150 }} />
         <Button type="primary" onClick={() => { setAppliedQuery(query); load(1, page.pageSize, query); }}>查询</Button>
-        <Button onClick={() => { const empty = { keyword: '' }; setQuery(empty); setAppliedQuery(empty); load(1, page.pageSize, empty); }}>重置</Button></Space>
+        <Button onClick={() => { setQuery(EMPTY_QUERY); setAppliedQuery(EMPTY_QUERY); load(1, page.pageSize, EMPTY_QUERY); }}>重置</Button>
+      </Space>
     </Card>
     <Card className="catalog-management-card" bodyStyle={{ padding: 0 }}>
       <Table rowKey="id" columns={columns} dataSource={rows} loading={loading || busy}

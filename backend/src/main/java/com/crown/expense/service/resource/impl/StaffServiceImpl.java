@@ -3,32 +3,22 @@
  */
 package com.crown.expense.service.resource.impl;
 
-import com.crown.expense.common.ApiException;
-import com.crown.expense.common.Jsons;
 import com.crown.expense.common.PageResult;
 import com.crown.expense.dao.resource.StaffMapper;
 import com.crown.expense.pojo.resource.Staff;
 import com.crown.expense.security.Actor;
 import com.crown.expense.service.resource.StaffService;
-import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
 
 @Service
 public class StaffServiceImpl implements StaffService {
     private final StaffMapper mapper;
-    private final Jsons jsons;
 
-    public StaffServiceImpl(StaffMapper mapper, Jsons jsons) {
+    public StaffServiceImpl(StaffMapper mapper) {
         this.mapper = mapper;
-        this.jsons = jsons;
     }
 
     @Override
@@ -38,12 +28,12 @@ public class StaffServiceImpl implements StaffService {
 
     @Override
     public PageResult<Staff> page(int pageNum, int pageSize, String keyword, String status, String department,
-                                  String accountSetCode, List<String> departmentIds, List<String> departmentNames, Actor actor) {
+                                  List<String> departmentIds, Actor actor) {
         int safePage = Math.max(1, pageNum);
         int safeSize = Math.min(100, Math.max(1, pageSize));
         long offset = (long) (safePage - 1) * safeSize;
-        List<Staff> records = mapper.page(actor.organizationId(), keyword, filterValue(status), filterValue(department), filterValue(accountSetCode),
-                departmentIds, departmentNames, safeSize, offset);
+        List<Staff> records = mapper.page(actor.organizationId(), keyword, filterValue(status), filterValue(department),
+                departmentIds, safeSize, offset);
         long total = records.isEmpty() ? 0 : records.get(0).getTotalCount();
         return new PageResult<>(safePage, safeSize, total, records);
     }
@@ -63,53 +53,14 @@ public class StaffServiceImpl implements StaffService {
     }
 
     @Override
-    @Transactional
-    public List<Staff> updateAll(JsonNode body, Actor actor) {
-        if (body == null) throw ApiException.badRequest("员工数据不能为空");
-        String organizationId = actor.organizationId();
-        List<Staff> rows = new ArrayList<>();
-        JsonNode items = body.isArray() ? body : body.get("rows");
-        if (items != null && items.isArray()) {
-            for (JsonNode row : items) rows.add(toStaff(row));
-        } else {
-            rows.add(toStaff(body));
-        }
-        Set<String> kept = new HashSet<>();
-        for (Staff staff : rows) {
-            String requested = staff.getId();
-            staff.setId(requested == null || requested.isBlank() ? UUID.randomUUID().toString() : requested);
-            staff.setCompId(emptyIfNull(staff.getCompId()));
-            staff.setOrgId(emptyIfNull(staff.getOrgId()));
-            staff.setEmpNo(emptyIfNull(staff.getEmpNo()));
-            staff.setName(emptyIfNull(staff.getName()));
-            staff.setEmpSts(emptyIfNull(staff.getEmpSts()));
-            mapper.upsert(staff, organizationId, actor.id());
-            kept.add(staff.getId());
-        }
-        for (Staff existing : mapper.selectAll(organizationId)) {
-            if (!kept.contains(existing.getId())) mapper.delete(organizationId, existing.getId());
-        }
-        return mapper.selectAll(organizationId);
-    }
-
-    @Override
     public Map<String, Object> sync(Actor actor) {
         List<Staff> rows = list(actor);
         return Map.of("items", rows, "staffCount", rows.size(), "source", "local-database");
-    }
-
-    /** 将请求 JSON 转为员工对象。 */
-    private Staff toStaff(JsonNode node) {
-        return node == null ? new Staff() : jsons.mapper().convertValue(node, Staff.class);
     }
 
     /** 空字符串过滤条件转为 null，表示不限制。 */
     private static String filterValue(String value) {
         if (value == null || value.isBlank()) return null;
         return value.trim();
-    }
-
-    private static String emptyIfNull(String value) {
-        return value == null ? "" : value;
     }
 }

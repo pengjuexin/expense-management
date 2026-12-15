@@ -46,17 +46,4 @@
       AND BINARY s.name = BINARY #{name}
     LIMIT 2
   </select>
-  <insert id="upsert">
-    INSERT INTO feikong_resource_staff(id, organization_id, comp_id, name, org_id, emp_no, emp_sts,
-      created_by, updated_by, sync_time)
-    VALUES(#{staff.id}, #{organizationId}, #{staff.compId}, #{staff.name}, #{staff.orgId},
-      #{staff.empNo}, #{staff.empSts}, #{actorId}, #{actorId}, CURRENT_TIMESTAMP(3))
-    ON DUPLICATE KEY UPDATE comp_id=VALUES(comp_id), name=VALUES(name), org_id=VALUES(org_id),
-      emp_no=VALUES(emp_no), emp_sts=VALUES(emp_sts), updated_by=VALUES(updated_by),
-      updated_at=CURRENT_TIMESTAMP(3), sync_time=CURRENT_TIMESTAMP(3)
-  </insert>
-  <delete id="delete">
-    DELETE FROM feikong_resource_staff
-    WHERE organization_id = #{organizationId} AND id = #{id}
-  </delete>
 </mapper>

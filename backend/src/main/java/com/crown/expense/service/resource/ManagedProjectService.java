@@ -11,11 +11,10 @@ import java.util.List;
 
 public interface ManagedProjectService {
     List<ManagedProject> options(Actor actor);
-    /** 查询组织下全部项目。 */
-    List<ManagedProject> list(Actor actor);
 
     /** 分页查询项目。 */
-    PageResult<ManagedProject> page(int pageNum, int pageSize, String keyword, Actor actor);
+    PageResult<ManagedProject> page(int pageNum, int pageSize, String code, String name, String organization,
+                                    String manager, Actor actor);
 
     /** 查询单个项目。 */
     ManagedProject get(String id, Actor actor);
