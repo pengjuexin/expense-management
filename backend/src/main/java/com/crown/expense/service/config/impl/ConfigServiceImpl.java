@@ -27,6 +27,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class ConfigServiceImpl implements ConfigService {
@@ -40,6 +41,9 @@ public class ConfigServiceImpl implements ConfigService {
     private final Jsons jsons;
     private final ConfigVersionWriter versionWriter;
     private final BusinessFieldService businessFields;
+    /** 表单/流程版本不可变，按 versionId 缓存还原后的 JSON，避免设计器和单据每次重复查多张明细表。 */
+    private final Map<Long, JsonNode> formVersionCache = new ConcurrentHashMap<>();
+    private final Map<Long, JsonNode> flowVersionCache = new ConcurrentHashMap<>();
 
     public ConfigServiceImpl(ConfigMapper mapper, Jsons jsons, ConfigVersionWriter versionWriter,
                              BusinessFieldService businessFields) {
@@ -491,6 +495,8 @@ public class ConfigServiceImpl implements ConfigService {
 
     /** 把关系表还原成设计器使用的表单 JSON。 */
     private JsonNode formByVersionId(Long versionId) {
+        JsonNode cached = versionId == null ? null : formVersionCache.get(versionId);
+        if (cached != null) return cached.deepCopy();
         Map<String, Object> header = mapper.selectVersionHeader(versionId);
         if (header == null) return null;
         String kind = string(header, "configKind");
@@ -556,7 +562,8 @@ public class ConfigServiceImpl implements ConfigService {
             if (amountMax != null) rules.put("amountMax", amountMax);
             if (bool(setting.get("amountAllowNegative"))) rules.put("amountAllowNegative", true);
         }
-        return form;
+        if (versionId != null) formVersionCache.put(versionId, form);
+        return form.deepCopy();
     }
 
     private ObjectNode fieldNode(Map<String, Object> field, Map<Long, ArrayNode> optionsByField,
@@ -596,6 +603,8 @@ public class ConfigServiceImpl implements ConfigService {
 
     /** 把关系表还原成设计器使用的流程 JSON。 */
     private JsonNode flowByVersionId(Long versionId) {
+        JsonNode cached = versionId == null ? null : flowVersionCache.get(versionId);
+        if (cached != null) return cached.deepCopy();
         Map<String, Object> header = mapper.selectVersionHeader(versionId);
         if (header == null || !"flow".equals(string(header, "configKind"))) return null;
         List<Map<String, Object>> nodes = mapper.selectFlowNodes(versionId);
@@ -663,7 +672,8 @@ public class ConfigServiceImpl implements ConfigService {
                 }
             }
         }
-        return flow;
+        if (versionId != null) flowVersionCache.put(versionId, flow);
+        return flow.deepCopy();
     }
 
     private Map<String, Object> firstRole(List<Map<String, Object>> roles, String assignmentType) {

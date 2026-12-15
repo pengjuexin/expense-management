@@ -832,7 +832,10 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
           return;
         }
       }
-      const invoiceNumbers = populatedInvoiceRows.map((row) => String(row.invoiceNo).trim().toLocaleUpperCase());
+    }
+    if (invoiceCheckEnabled && populatedInvoiceRows.length) {
+      const invoiceNumbers = populatedInvoiceRows
+        .map((row) => String(row.invoiceNo || '').trim().toUpperCase()).filter(Boolean);
       if (new Set(invoiceNumbers).size !== invoiceNumbers.length) { message.error('发票号码重复，请检查发票明细'); return; }
     }
     if (submitForApproval && showPaymentSection) {
@@ -1062,7 +1065,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     const type = editDocument?.documentType || selection?.key;
     if (!type || !rows.length) return [];
     const invoiceNoCounts = new Map();
-    rows.forEach((row) => {
+    (feeRowsRef.current || feeRows).forEach((row) => {
       const invoiceNo = String(row.invoiceNo || '').trim().toUpperCase();
       if (invoiceNo) invoiceNoCounts.set(invoiceNo, (invoiceNoCounts.get(invoiceNo) || 0) + 1);
     });
@@ -1711,7 +1714,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
                     disabled={readOnly || !feeRows.length} title="全选"
                     onChange={(event) => toggleAllInvoiceSelection(event.target.checked)} />
                 </th>
-                <th><span className="required-mark">*</span> 项目名称</th><th><span className="required-mark">*</span> 发票类型</th><th>发票代码</th><th>发票号码</th><th>税率</th><th>开票日期</th>
+                <th><span className="required-mark">*</span> 项目名称</th><th><span className="required-mark">*</span> 发票类型</th><th>发票代码</th><th><span className="required-mark">*</span> 发票号码</th><th>税率</th><th><span className="required-mark">*</span> 开票日期</th>
                 <th>金额(含税)</th><th>税额</th><th>不含税金额</th><th>校验码（如有）</th><th>查验结果</th><th>操作</th>
               </tr></thead><tbody>{feeRows.map((row, index) => {
                 const rowLocked = readOnly || String(row.ocrStatus || '').toUpperCase() === 'PENDING';

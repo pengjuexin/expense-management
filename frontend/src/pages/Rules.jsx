@@ -124,10 +124,10 @@ export default function Rules() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([api.getConfigCatalog(), api.listConfigTemplates(), api.listRoleOptions(), api.getLedgerSubjects()])
-      .then(([tree, formTemplates, roleRows, subjectRows]) => {
+    Promise.all([api.getConfigCatalog(), api.listConfigTemplates(), api.listRoleOptions()])
+      .then(([tree, formTemplates, roleRows]) => {
         if (!active) return;
-        setCatalog(tree || []); setTemplates(formTemplates || []); setRoles(roleRows || []); setLedgerSubjects(subjectRows || []);
+        setCatalog(tree || []); setTemplates(formTemplates || []); setRoles(roleRows || []);
         const forms = flattenConfigForms(tree || []); setSelectedId(forms[0]?.id || tree?.[0]?.id || '');
         loaded.current = true;
       })
@@ -135,6 +135,26 @@ export default function Rules() {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; clearTimeout(saveTimer.current); };
   }, []);
+
+  // 账簿科目（600+ 条）只在打开科目映射弹窗时按需加载，避免拖慢业务管理页打开。
+  const ledgerSubjectsRef = useRef([]);
+  const ledgerSubjectsPromise = useRef(null);
+  /** 按需读取账簿科目并缓存；并发调用复用同一个请求。 */
+  const ensureLedgerSubjects = async () => {
+    if (ledgerSubjectsRef.current.length) return ledgerSubjectsRef.current;
+    if (!ledgerSubjectsPromise.current) {
+      ledgerSubjectsPromise.current = api.getLedgerSubjects().then((rows) => {
+        const list = rows || [];
+        ledgerSubjectsRef.current = list;
+        setLedgerSubjects(list);
+        return list;
+      }).catch((failure) => {
+        ledgerSubjectsPromise.current = null;
+        throw failure;
+      });
+    }
+    return ledgerSubjectsPromise.current;
+  };
 
   useEffect(() => {
     if (!loaded.current || !dirty) return undefined;
@@ -431,7 +451,7 @@ export default function Rules() {
                   <Space>
                     <Input.Search allowClear value={mappingListQuery} onChange={(event) => setMappingListQuery(event.target.value)}
                       placeholder="按科目代码、名称或部门分类查询" style={{ width: 300 }} />
-                    <Button type="link" className="account-mapping-add" icon={<PlusOutlined />} onClick={openMappingDialog}>添加</Button>
+                    <Button type="link" className="account-mapping-add" icon={<PlusOutlined />} onClick={() => openMappingDialog()}>添加</Button>
                   </Space>
                 </div>
                 <Table className="account-mapping-table" size="small" rowKey="id" pagination={false} dataSource={filteredAccountMappingRows} scroll={{ x: 570 }} columns={[
@@ -515,7 +535,15 @@ export default function Rules() {
   </>;
 
   /** 实现此模块的界面或数据处理逻辑；关键参数：index。 */
-  function openMappingDialog(index = null) {
+  async function openMappingDialog(index = null) {
+    let subjects;
+    try {
+      subjects = await ensureLedgerSubjects();
+    } catch (failure) {
+      reportRequestError(failure, '账簿科目加载失败');
+      return;
+    }
+    const subjectByCode = new Map(subjects.map((subject) => [subject.code, subject]));
     const mappings = node?.accountMappings || [];
     const mapping = index === null ? {} : mappings[index] || {};
     mappingForm.resetFields();
@@ -526,7 +554,7 @@ export default function Rules() {
       feeType: node?.name || mapping.feeType || undefined,
       departmentFeeCategory: mapping.departmentFeeCategory || mapping.departmentCategory || (index === null ? '管理部门' : ''),
       subjectCode: mapping.subjectCode || '',
-      subjectName: ledgerSubjectName(ledgerSubjectByCode.get(mapping.subjectCode)) || mapping.subjectName || '',
+      subjectName: ledgerSubjectName(subjectByCode.get(mapping.subjectCode)) || mapping.subjectName || '',
       auxiliaryAccounting,
     });
     setEditingMappingIndex(index);

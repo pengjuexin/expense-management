@@ -49,6 +49,19 @@
     LIMIT 1
   </select>
 
+  <select id="activeWorkflowByInvoiceNo" resultType="map">
+    SELECT d.document_no AS documentNo, d.status AS status
+    FROM feikong_invoice_detail i
+    INNER JOIN feikong_document d
+      ON d.organization_id=i.organization_id AND d.document_type=i.document_type AND d.document_id=i.document_id
+    WHERE i.organization_id=#{organizationId}
+      AND UPPER(i.invoice_no)=#{invoiceNo}
+      AND d.deleted=0
+      AND d.status IN ('PENDING_APPROVAL','APPROVED','PAID','COMPLETED')
+      <if test="documentId != null and documentId != ''">AND d.document_id&lt;&gt;#{documentId}</if>
+    LIMIT 1
+  </select>
+
   <delete id="deleteById">DELETE FROM feikong_invoice_detail WHERE invoice_detail_id=#{invoiceDetailId}</delete>
 
   <delete id="deleteByDocument">

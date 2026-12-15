@@ -107,10 +107,37 @@ public class InvoiceDetailServiceImpl implements InvoiceDetailService {
     }
 
     @Override
+    public String activeWorkflowConflict(String organizationId, String invoiceNo, String documentId) {
+        String normalized = InvoiceDetailService.normalizeInvoiceNo(invoiceNo);
+        if (normalized.isBlank()) return null;
+        Map<String, Object> owner = mapper.activeWorkflowByInvoiceNo(organizationId, normalized, documentId);
+        if (owner == null) return null;
+        String documentNo = string(owner, "documentNo", "document_no");
+        String status = string(owner, "status", "status");
+        String statusLabel = "PENDING_APPROVAL".equalsIgnoreCase(status) ? "正在审批" : "审批完成";
+        return "发票号码“" + normalized + "”已在" + statusLabel + "的单据"
+                + (documentNo.isBlank() ? "" : "“" + documentNo + "”") + "中使用，不能重复提交";
+    }
+
+    @Override
+    public void assertInvoiceNumbersAvailable(String organizationId, String documentId, JsonNode invoiceRows) {
+        if (invoiceRows == null || !invoiceRows.isArray()) return;
+        Set<String> seen = new LinkedHashSet<>();
+        for (JsonNode node : invoiceRows) {
+            String invoiceNo = InvoiceDetailService.row(node).invoiceNo();
+            if (invoiceNo.isBlank()) continue;
+            if (!seen.add(invoiceNo)) throw ApiException.badRequest("单据内发票号码重复：" + invoiceNo);
+            String conflict = activeWorkflowConflict(organizationId, invoiceNo, documentId);
+            if (conflict != null) throw ApiException.conflict(conflict);
+        }
+    }
+
+    @Override
     public void assertVerified(String organizationId, String type, String documentId, JsonNode invoiceRows) {
         if (invoiceRows == null || !invoiceRows.isArray()) {
             throw ApiException.conflict("请至少添加一条发票明细并完成查验");
         }
+        assertInvoiceNumbersAvailable(organizationId, documentId, invoiceRows);
         List<InvoiceRow> rows = new ArrayList<>();
         for (JsonNode node : invoiceRows) {
             InvoiceRow row = InvoiceDetailService.row(node);
