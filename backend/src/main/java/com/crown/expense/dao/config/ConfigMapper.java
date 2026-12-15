@@ -43,12 +43,10 @@ public interface ConfigMapper {
     List<Map<String, Object>> selectFormGroups(@Param("versionId") Long versionId);
     List<Map<String, Object>> selectFormFields(@Param("versionId") Long versionId);
     List<Map<String, Object>> selectFormFieldOptions(@Param("versionId") Long versionId);
-    List<Map<String, Object>> selectFormFieldColumns(@Param("versionId") Long versionId);
     Map<String, Object> selectFormSetting(@Param("versionId") Long versionId);
     int insertFormGroup(Map<String, Object> group);
     int insertFormField(Map<String, Object> field);
     int insertFormFieldOption(Map<String, Object> option);
-    int insertFormFieldColumn(Map<String, Object> column);
     int insertFormSetting(Map<String, Object> setting);
 
     List<Map<String, Object>> selectFlowNodes(@Param("versionId") Long versionId);

@@ -9,7 +9,7 @@ import DateField from '../components/DateField';
 
 const componentTypes = [
   ['text', '单行文本输入'], ['textarea', '多行文本输入'], ['number', '数字输入框'], ['amount', '金额输入框'],
-  ['date', '日期时间选择'], ['select', '下拉选择'], ['file', '上传附件'], ['table', '表格'],
+  ['date', '日期时间选择'], ['select', '下拉选择'], ['file', '上传附件'],
 ];
 const dictionaries = ['费用类型', '所属部门', '账套类别', '角色'];
 const conditionFields = ['金额', '费用类型', '所属部门', '账套'];
@@ -653,16 +653,8 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
   const [groupDialog, setGroupDialog] = useState(false);
   const [previewVisible, setPreviewVisible] = useState(false);
   const [previewValues, setPreviewValues] = useState({});
-  const [businessFields, setBusinessFields] = useState([]);
   const designerLabel = isFolder ? '文件夹' : familyLabel(family);
-  useEffect(() => {
-    if (!visible) return undefined;
-    let active = true;
-    api.getBusinessFields()
-      .then((rows) => { if (active) setBusinessFields(rows || []); })
-      .catch(() => { if (active) setBusinessFields([]); });
-    return () => { active = false; };
-  }, [visible]);
+
   const engineeringTemplateIds = ['tpl-renovation', 'tpl-aircon', 'tpl-soft-decoration', 'tpl-water-electric'];
   const availableTemplates = templates.filter((template) => {
     const templateFormId = template.formId || (engineeringTemplateIds.includes(template.id) ? 'engineering-preapproval' : '');
@@ -672,16 +664,9 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
   const field = activeGroup?.fields.find((item) => item.__designerId === selectedField);
   const selectedFieldIndex = activeGroup?.fields.findIndex((item) => item.__designerId === selectedField) ?? -1;
   const selectedFieldWidth = Math.max(1, Math.min(24, Math.round(Number(field?.width) || 12)));
-  const usedBusinessFields = new Set(groups.flatMap((group) => group.fields)
-    .filter((item) => item.__designerId !== selectedField)
-    .map((item) => item.businessField)
-    .filter(Boolean));
-  const businessFieldOptions = businessFields
-    .filter((item) => !usedBusinessFields.has(item.businessFieldKey))
-    .map((item) => ({ value: item.businessFieldKey, label: item.fieldLabel + '（' + item.targetColumn + '）' }));
   /** 实现此模块的界面或数据处理逻辑；关键参数：key、nextValue。 */
   const updateField = (key, nextValue) => setGroups((current) => current.map((group, index) => index !== selectedGroup ? group : ({
-    ...group, fields: group.fields.map((item) => item.__designerId === selectedField ? { ...item, [key]: nextValue } : item),
+    ...group, fields: group.fields.map((item) => item.__designerId === selectedField ? { ...item, [key]: nextValue, ...(key === 'optionText' ? { options: [...new Set(nextValue.split('/').map((option) => option.trim()).filter(Boolean))], dataSource: 'static', dictionary: undefined } : {}) } : item),
   })));
   /** 实现此模块的界面或数据处理逻辑；关键参数：type。 */
   const appendField = (type) => {
@@ -722,7 +707,7 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const commit = () => {
     const persistedGroups = groups.map((group) => ({
-      ...group, fields: group.fields.map(({ __designerId, ...item }) => item),
+      ...group, fields: group.fields.map(({ __designerId, optionText, ...item }) => item),
     }));
     const fields = persistedGroups.flatMap((group) => group.fields);
     const keys = fields.map((item) => item.key);
@@ -741,7 +726,6 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
       if (item.type === 'select') return <Select disabled size="small" placeholder={item.placeholder || '请选择'} options={(item.options || []).map((option) => ({ value: option.value ?? option, label: option.label || option }))} />;
       if (item.type === 'date') return <DateField disabled size="small" style={{ width: '100%' }} />;
       if (item.type === 'file') return <Button size="small" disabled icon={<PaperClipOutlined />}>上传附件</Button>;
-      if (item.type === 'table') return <div className="designer-table-placeholder"><span>{(item.columns || ['明细名称', '数量', '金额']).join('　│　')}</span><small>＋ 添加一行</small></div>;
       return <Input disabled size="small" placeholder={item.placeholder || '请输入'} />;
     }
     const value = previewValues[item.key];
@@ -754,16 +738,6 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
       return <DateField size="small" value={date?.isValid() ? date : null} onChange={(next) => setPreviewValue(item.key, next?.format('YYYY-MM-DD') || '')} style={{ width: '100%' }} />;
     }
     if (item.type === 'file') return <Input size="small" type="file" onChange={(event) => setPreviewValue(item.key, event.target.files?.[0]?.name || '')} />;
-    if (item.type === 'table') {
-      const columns = item.columns?.length ? item.columns : ['明细名称', '数量', '金额'];
-      const rows = Array.isArray(value) ? value : [Object.fromEntries(columns.map((column) => [column, '']))];
-      /** 实现此模块的界面或数据处理逻辑；关键参数：rowIndex、column、nextValue。 */
-      const updateCell = (rowIndex, column, nextValue) => setPreviewValue(item.key, rows.map((row, index) => index === rowIndex ? { ...row, [column]: nextValue } : row));
-      return <div className="designer-preview-table-wrap"><table className="designer-preview-table"><thead><tr>{columns.map((column) => <th key={column}>{column}</th>)}<th>操作</th></tr></thead>
-        <tbody>{rows.map((row, rowIndex) => <tr key={row.id || rowIndex}>{columns.map((column) => <td key={column}><Input size="small" value={row[column] ?? ''} onChange={(event) => updateCell(rowIndex, column, event.target.value)} /></td>)}
-          <td><Button type="link" danger size="small" disabled={rows.length === 1} onClick={() => setPreviewValue(item.key, rows.filter((_, index) => index !== rowIndex))}>删除</Button></td></tr>)}</tbody></table>
-        <Button type="link" size="small" onClick={() => setPreviewValue(item.key, [...rows, Object.fromEntries(columns.map((column) => [column, '']))])}>＋ 添加一行</Button></div>;
-    }
     return <Input size="small" value={value ?? ''} onChange={(event) => setPreviewValue(item.key, event.target.value)} placeholder={placeholder} />;
   };
   /** 实现此模块的界面或数据处理逻辑；关键参数：template。 */
@@ -784,7 +758,7 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
     </div>
     {group.fields.length ? <div className="form-group-fields-grid">{group.fields.map((item) => <div key={item.__designerId}
       className={'form-field-preview' + (!preview && selectedField === item.__designerId && selectedGroup === index ? ' selected' : '')}
-      style={{ gridColumn: 'span ' + (item.type === 'table' ? 24 : Math.max(1, Math.min(24, Math.round(Number(item.width) || 12)))) }}
+      style={{ gridColumn: 'span ' + Math.max(1, Math.min(24, Math.round(Number(item.width) || 12))) }}
       onClick={preview ? (event) => event.stopPropagation() : (event) => { event.stopPropagation(); setSelectedGroup(index); setSelectedField(item.__designerId); }} role={preview ? undefined : 'button'} tabIndex={preview ? undefined : 0}
       onKeyDown={preview ? undefined : (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedGroup(index); setSelectedField(item.__designerId); } }}>
       <label>{item.label}{item.required && <em>*</em>}</label>{previewControl(item, preview)}
@@ -809,26 +783,14 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
           <div className="designer-panel-title">组件属性 · {field.label}</div>
           <label className="designer-label">字段名称</label><Input value={field.label} onChange={(event) => updateField('label', event.target.value)} />
           <label className="designer-label">绑定字段</label><Input value={field.key} disabled={['summary', 'amount', 'totalAmount', 'sourcePreapprovalId'].includes(field.key)} onChange={(event) => updateField('key', event.target.value.replace(/\s/g, ''))} />
-          <label className="designer-label">业务字段</label>
-          <Select allowClear showSearch optionFilterProp="label" value={field.businessField || undefined}
-            placeholder={['table', 'file'].includes(field.type) ? '表格/附件字段不支持映射' : '未映射（存字段级扩展表）'}
-            disabled={['table', 'file'].includes(field.type)}
-            options={businessFieldOptions}
-            onChange={(value) => updateField('businessField', value || undefined)} />
-          <div className="designer-hint">映射后单据直接写入对应 typed 业务列；留空则走字段级扩展表。</div>
-          <label className="designer-label">控件类型</label><Select value={field.type} onChange={(value) => { updateField('type', value); if (['table', 'file'].includes(value)) updateField('businessField', undefined); }} options={componentTypes.map(([value, label]) => ({ value, label }))} />
+          <label className="designer-label">控件类型</label><Select value={field.type} onChange={(value) => { updateField('type', value); }} options={componentTypes.map(([value, label]) => ({ value, label }))} />
           <label className="designer-label">字段类型</label><Select value={['amount', 'number'].includes(field.type) ? 'Number' : field.type === 'date' ? 'Date' : 'String'} options={['String', 'Number', 'Date', 'Boolean'].map((value) => ({ value }))} onChange={(value) => updateField('valueType', value)} />
           <label className="designer-label">组件宽度（24 栅格）</label>
           <div className="designer-width-control"><Slider min={1} max={24} step={1} value={selectedFieldWidth} onChange={(value) => updateField('width', value)} /><span>{selectedFieldWidth}/24</span></div>
           <label className="designer-label">占位提示</label><Input value={field.placeholder || ''} onChange={(event) => updateField('placeholder', event.target.value)} />
           <Checkbox checked={!!field.required} onChange={(event) => updateField('required', event.target.checked)}>是否必填</Checkbox>
           {preapproval && <Checkbox checked={!!field.showWhenLinked} onChange={(event) => updateField('showWhenLinked', event.target.checked)}>关联立项时展示</Checkbox>}
-          {field.type === 'select' && <>
-            <label className="designer-label">下拉类型</label><Select value={field.dataSource || 'static'} onChange={(value) => updateField('dataSource', value)} options={[{ value: 'static', label: '静态选项' }, { value: 'dictionary', label: '数据字典' }]} />
-            {field.dataSource === 'dictionary' ? <><label className="designer-label">数据字典</label><Select value={field.dictionary || dictionaries[0]} onChange={(value) => updateField('dictionary', value)} options={dictionaries.map((value) => ({ value }))} /></>
-              : <><label className="designer-label">选项（用 / 分隔）</label><Input value={(field.options || []).join('/')} onChange={(event) => updateField('options', event.target.value.split('/').map((item) => item.trim()).filter(Boolean))} /></>}
-          </>}
-          {field.type === 'table' && <><label className="designer-label">表格列（用 / 分隔）</label><Input value={(field.columns || []).join('/')} onChange={(event) => updateField('columns', event.target.value.split('/').map((item) => item.trim()).filter(Boolean))} /></>}
+          {field.type === 'select' && <><label className="designer-label">选项（用 / 分隔）</label><Input value={field.optionText ?? (field.options || []).map((item) => item.label ?? item).join('/')} onChange={(event) => updateField('optionText', event.target.value)} /></>}
           <div className="designer-field-position-actions">
             <label className="designer-label">位置调节</label>
             <div className="designer-field-position-row">

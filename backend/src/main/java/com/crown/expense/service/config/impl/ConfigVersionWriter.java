@@ -78,14 +78,13 @@ public class ConfigVersionWriter {
         row.put("formGroupId", groupId);
         row.put("fieldKey", key);
         row.put("fieldLabel", jsons.text(field, "label", key));
-        row.put("componentType", jsons.text(field, "type", "text"));
+        row.put("componentType", supportedComponentType(field));
         row.put("valueType", jsons.text(field, "valueType", null));
         row.put("isRequired", field.path("required").asBoolean(false) ? 1 : 0);
         row.put("gridWidth", (int) jsons.number(field, "width", 12));
         row.put("placeholder", jsons.text(field, "placeholder", null));
         row.put("dataSource", jsons.text(field, "dataSource", null));
         row.put("dictionaryKey", jsons.text(field, "dictionary", null));
-        row.put("businessFieldKey", businessFieldKey(field));
         row.put("showWhenLinked", field.path("showWhenLinked").asBoolean(false) ? 1 : 0);
         row.put("sortOrder", sortOrder);
         row.put("maxLength", field.hasNonNull("maxLength") ? field.path("maxLength").asInt() : null);
@@ -107,26 +106,16 @@ public class ConfigVersionWriter {
             optionRow.put("sortOrder", i);
             mapper.insertFormFieldOption(optionRow);
         }
+    }
 
-        JsonNode columns = field.path("columns");
-        for (int i = 0; columns.isArray() && i < columns.size(); i++) {
-            JsonNode column = columns.get(i);
-            Map<String, Object> columnRow = new LinkedHashMap<>();
-            columnRow.put("formFieldId", fieldId.longValue());
-            columnRow.put("columnKey", column.isObject() ? jsons.text(column, "key", "column-" + i) : column.asText());
-            columnRow.put("columnLabel", column.isObject() ? jsons.text(column, "label", column.path("key").asText()) : column.asText());
-            columnRow.put("columnType", column.isObject() ? jsons.text(column, "type", null) : null);
-            columnRow.put("sortOrder", i);
-            mapper.insertFormFieldColumn(columnRow);
+    private String supportedComponentType(JsonNode field) {
+        String type = jsons.text(field, "type", "text");
+        if ("table".equals(type)) {
+            throw ApiException.badRequest("表格控件已移除，请更换或删除该控件");
         }
+        return type;
     }
 
-    private String businessFieldKey(JsonNode field) {
-        JsonNode value = field.path("businessField");
-        String key = value.isObject() ? jsons.text(value, "key", "") : value.asText("");
-        key = key == null ? "" : key.trim();
-        return key.isBlank() ? null : key;
-    }
 
     /** 写入一份流程版本的节点、角色和条件。 */
     public void writeFlow(Long versionId, JsonNode flow, String organizationId) {
@@ -224,7 +213,7 @@ public class ConfigVersionWriter {
             fieldRow.put("templateId", templateId);
             fieldRow.put("fieldKey", jsons.text(field, "key", "field_" + i));
             fieldRow.put("fieldLabel", jsons.text(field, "label", "未命名字段"));
-            fieldRow.put("componentType", jsons.text(field, "type", "text"));
+            fieldRow.put("componentType", supportedComponentType(field));
             fieldRow.put("isRequired", field.path("required").asBoolean(false) ? 1 : 0);
             fieldRow.put("gridWidth", (int) jsons.number(field, "width", 12));
             fieldRow.put("showWhenLinked", field.path("showWhenLinked").asBoolean(false) ? 1 : 0);

@@ -71,7 +71,6 @@ export const api = {
     method: 'POST', body: JSON.stringify({ action: 'push', allowWithoutWireFee }),
   }),
   getConfigCatalog: () => request('/config/catalog/tree'),
-  getBusinessFields: () => request('/config/business-fields'),
   getLedgerSubjects: () => request('/config/ledger-subjects'),
   getPublishedConfigCatalog: () => request('/config/catalog/tree/active'),
   getApplicationCatalog: () => request('/config/application/catalog'),

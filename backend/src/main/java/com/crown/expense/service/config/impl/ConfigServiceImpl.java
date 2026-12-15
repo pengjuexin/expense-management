@@ -10,7 +10,6 @@ import com.crown.expense.common.ApiException;
 import com.crown.expense.common.Jsons;
 import com.crown.expense.dao.config.ConfigMapper;
 import com.crown.expense.security.Actor;
-import com.crown.expense.service.config.BusinessFieldService;
 import com.crown.expense.service.config.ConfigService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -39,14 +38,11 @@ public class ConfigServiceImpl implements ConfigService {
     private final ConfigMapper mapper;
     private final Jsons jsons;
     private final ConfigVersionWriter versionWriter;
-    private final BusinessFieldService businessFields;
 
-    public ConfigServiceImpl(ConfigMapper mapper, Jsons jsons, ConfigVersionWriter versionWriter,
-                             BusinessFieldService businessFields) {
+    public ConfigServiceImpl(ConfigMapper mapper, Jsons jsons, ConfigVersionWriter versionWriter) {
         this.mapper = mapper;
         this.jsons = jsons;
         this.versionWriter = versionWriter;
-        this.businessFields = businessFields;
     }
 
     /** 查询目录树；目录为空说明初始化种子尚未执行。 */
@@ -450,7 +446,6 @@ public class ConfigServiceImpl implements ConfigService {
     public long publish(String kind, String key, JsonNode value, Actor actor) {
         String normalizedKind = "flow".equals(kind) ? "flow" : "form";
         JsonNode config = jsons.object(value);
-        if (!"flow".equals(normalizedKind)) businessFields.validateForm(key, config);
         Long versionId = insertVersion(normalizedKind, key, false, actor.id());
         if ("flow".equals(normalizedKind)) versionWriter.writeFlow(versionId, config, actor.organizationId());
         else versionWriter.writeForm(versionId, config);
@@ -510,20 +505,10 @@ public class ConfigServiceImpl implements ConfigService {
                     : jsons.mapper().createObjectNode().put("value", optionValue).put("label", optionLabel);
             optionsByField.computeIfAbsent(longValue(option.get("formFieldId")), ignored -> jsons.mapper().createArrayNode()).add(item);
         }
-        Map<Long, ArrayNode> columnsByField = new HashMap<>();
-        for (Map<String, Object> column : mapper.selectFormFieldColumns(versionId)) {
-            ObjectNode item = jsons.mapper().createObjectNode();
-            item.put("key", value(column, "columnKey"));
-            item.put("label", value(column, "columnLabel"));
-            String type = value(column, "columnType");
-            if (type != null) item.put("type", type);
-            columnsByField.computeIfAbsent(longValue(column.get("formFieldId")), ignored -> jsons.mapper().createArrayNode()).add(item);
-        }
-
         Map<Long, ArrayNode> groupFields = new HashMap<>();
         ArrayNode ungrouped = jsons.mapper().createArrayNode();
         for (Map<String, Object> field : fields) {
-            ObjectNode item = fieldNode(field, optionsByField, columnsByField);
+            ObjectNode item = fieldNode(field, optionsByField);
             Long groupId = longValue(field.get("formGroupId"));
             if (groupId == null) ungrouped.add(item);
             else groupFields.computeIfAbsent(groupId, ignored -> jsons.mapper().createArrayNode()).add(item);
@@ -559,8 +544,7 @@ public class ConfigServiceImpl implements ConfigService {
         return form;
     }
 
-    private ObjectNode fieldNode(Map<String, Object> field, Map<Long, ArrayNode> optionsByField,
-                                 Map<Long, ArrayNode> columnsByField) {
+    private ObjectNode fieldNode(Map<String, Object> field, Map<Long, ArrayNode> optionsByField) {
         ObjectNode item = jsons.mapper().createObjectNode();
         Long fieldId = longValue(field.get("formFieldId"));
         item.put("key", value(field, "fieldKey"));
@@ -576,8 +560,6 @@ public class ConfigServiceImpl implements ConfigService {
         if (dataSource != null) item.put("dataSource", dataSource);
         String dictionary = value(field, "dictionaryKey");
         if (dictionary != null) item.put("dictionary", dictionary);
-        String businessField = value(field, "businessFieldKey");
-        if (businessField != null) item.put("businessField", businessField);
         if (bool(field.get("showWhenLinked"))) item.put("showWhenLinked", true);
         Object maxLength = field.get("maxLength");
         if (maxLength instanceof Number number) item.put("maxLength", number.intValue());
@@ -589,8 +571,6 @@ public class ConfigServiceImpl implements ConfigService {
         if (defaultValue != null) item.put("defaultValue", defaultValue);
         ArrayNode options = optionsByField.get(fieldId);
         if (options != null && !options.isEmpty()) item.set("options", options);
-        ArrayNode columns = columnsByField.get(fieldId);
-        if (columns != null && !columns.isEmpty()) item.set("columns", columns);
         return item;
     }
 
