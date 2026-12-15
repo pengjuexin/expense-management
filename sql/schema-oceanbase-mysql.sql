@@ -97,7 +97,7 @@ CREATE TABLE IF NOT EXISTS feikong_config_version (
 ) COMMENT='表单和审批流程的不可变版本头';
 ALTER TABLE feikong_config_version AUTO_INCREMENT = 2;
 
--- 表单版本的分组、字段、选项、表格列和业务规则。
+-- 表单版本的分组、字段、选项和业务规则。
 CREATE TABLE IF NOT EXISTS feikong_form_group (
   form_group_id BIGINT NOT NULL AUTO_INCREMENT,
   form_version_id BIGINT NOT NULL COMMENT '所属配置版本',
@@ -118,14 +118,13 @@ CREATE TABLE IF NOT EXISTS feikong_form_field (
   form_group_id BIGINT NULL COMMENT '所属分组；为空表示未分组字段',
   field_key VARCHAR(128) NOT NULL COMMENT '绑定字段名，原 field.key',
   field_label VARCHAR(160) NOT NULL COMMENT '字段显示名，原 field.label',
-  component_type VARCHAR(24) NOT NULL COMMENT 'text/textarea/number/amount/date/select/file/table',
+  component_type VARCHAR(24) NOT NULL COMMENT 'text/textarea/number/amount/date/select/file',
   value_type VARCHAR(16) NULL COMMENT 'String/Number/Date/Boolean',
   is_required TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否必填',
   grid_width TINYINT NOT NULL DEFAULT 12 COMMENT '24 栅格宽度',
   placeholder VARCHAR(255) NULL COMMENT '占位提示',
   data_source VARCHAR(16) NULL COMMENT 'static/dictionary',
   dictionary_key VARCHAR(64) NULL COMMENT '数据字典标识',
-  business_field_key VARCHAR(64) NULL COMMENT '对应 feikong_business_field.business_field_key，决定单据落哪一业务列',
   show_when_linked TINYINT(1) NOT NULL DEFAULT 0 COMMENT '关联立项时是否展示',
   sort_order INT NOT NULL DEFAULT 0 COMMENT '组内或未分组字段顺序',
   max_length INT NULL COMMENT '最大长度',
@@ -154,20 +153,6 @@ CREATE TABLE IF NOT EXISTS feikong_form_field_option (
   CONSTRAINT fk_form_field_option FOREIGN KEY (form_field_id)
     REFERENCES feikong_form_field (form_field_id) ON DELETE CASCADE
 ) COMMENT='表单静态下拉选项';
-
-CREATE TABLE IF NOT EXISTS feikong_form_field_column (
-  form_field_column_id BIGINT NOT NULL AUTO_INCREMENT,
-  form_field_id BIGINT NOT NULL,
-  column_key VARCHAR(128) NOT NULL COMMENT '表格列标识',
-  column_label VARCHAR(160) NOT NULL COMMENT '表格列显示名',
-  column_type VARCHAR(24) NULL COMMENT '列数据类型',
-  sort_order INT NOT NULL DEFAULT 0,
-  PRIMARY KEY (form_field_column_id),
-  UNIQUE KEY uk_form_field_column (form_field_id, column_key),
-  KEY idx_form_field_column_order (form_field_id, sort_order),
-  CONSTRAINT fk_form_field_column FOREIGN KEY (form_field_id)
-    REFERENCES feikong_form_field (form_field_id) ON DELETE CASCADE
-) COMMENT='表单表格控件列定义';
 
 -- 业务字段字典：表单字段通过 feikong_form_field.business_field_key 映射到 typed 业务列。
 CREATE TABLE IF NOT EXISTS feikong_business_field (

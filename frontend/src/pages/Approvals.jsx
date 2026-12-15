@@ -50,7 +50,6 @@ function formatDetailValue(value, field) {
   }
   if (field?.type === 'number') return String(value);
   if (field?.type === 'file' && typeof value === 'object') return value.name || value.fileName || '附件';
-  if (field?.type === 'table' && Array.isArray(value)) return value.map((row) => Object.entries(row || {}).map(([key, item]) => key + '：' + item).join(' / ')).join('；');
   if (Array.isArray(value)) return value.map((item) => typeof item === 'object' ? JSON.stringify(item) : String(item)).join('、');
   if (typeof value === 'object') return JSON.stringify(value);
   return String(value);

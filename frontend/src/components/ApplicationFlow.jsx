@@ -344,19 +344,6 @@ function renderControl(field, disabled, dynamicOptions = {}) {
   return <Input {...common} />;
 }
 
-/** 实现此模块的界面或数据处理逻辑；关键参数：{ value、onChange、columns: fieldColumns、disabled }。 */
-function DynamicTableField({ value, onChange, columns: fieldColumns, disabled }) {
-  const columns = fieldColumns?.length ? fieldColumns : ['明细名称', '数量', '金额', '说明'];
-  const rows = Array.isArray(value) ? value : [];
-  /** 实现此模块的界面或数据处理逻辑；关键参数：rowIndex、key、nextValue。 */
-  const update = (rowIndex, key, nextValue) => onChange?.(rows.map((row, index) => index === rowIndex ? { ...row, [key]: nextValue } : row));
-  return <div className="dynamic-form-table-wrap"><table className="dynamic-form-table"><thead><tr>{columns.map((column) => <th key={column}>{column}</th>)}<th>操作</th></tr></thead>
-    <tbody>{rows.map((row, rowIndex) => <tr key={row.id || rowIndex}>{columns.map((column) => <td key={column}><Input size="small" value={row[column] || ''} disabled={disabled} onChange={(event) => update(rowIndex, column, event.target.value)} /></td>)}
-      <td><button type="button" className="table-action" disabled={disabled} onClick={() => onChange?.(rows.filter((_, index) => index !== rowIndex))}>删除</button></td></tr>)}</tbody></table>
-    {!disabled && <button type="button" className="inline-add" onClick={() => onChange?.([...rows, Object.fromEntries(columns.map((column) => [column, '']))])}>＋ 添加一行</button>}
-  </div>;
-}
-
 /** 实现此模块的界面或数据处理逻辑；关键参数：{ value、onChange、disabled、placeholder }。 */
 function FileNameField({ value, onChange, disabled, placeholder }) {
   const name = typeof value === 'object' ? value.name : value;
@@ -456,7 +443,6 @@ function linkedFieldValue(field, value) {
   if (field.type === 'amount') return formatCnyAmount(value);
   if (field.type === 'date' && moment(value).isValid()) return moment(value).format('YYYY-MM-DD');
   if (Array.isArray(value)) {
-    if (field.type === 'table') return value.length + ' 项';
     return value.map((item) => typeof item === 'object' ? item.label || item.name || '已填写' : item).join('、');
   }
   if (typeof value === 'object') return value.label || value.name || value.fileName || '已填写';
@@ -1488,14 +1474,10 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     '角色': roleOptions.map((item) => ({ value: item.name, label: item.name })) };
   /** 转换或呈现数据；关键参数：field。 */
   const renderField = (field) => (
-    <div className={'report-field' + (['textarea', 'table'].includes(field.type) ? ' report-field-wide' : '')} key={field.key}
-      style={field.type === 'textarea' || field.type === 'table' ? { flexBasis: '100%' } : { flexBasis: Math.max(1, Math.min(24, Number(field.width) || 12)) / 24 * 100 + '%' }}>
+    <div className="report-field" key={field.key}
+      style={{ gridColumn: 'span ' + Math.max(1, Math.min(24, Math.round(Number(field.width) || 12))) }}>
       <label className={field.required ? 'required' : ''}>{field.label}</label>
-      {field.type === 'table'
-        ? <Form.Item name={field.key} noStyle rules={field.required ? [{ type: 'array', min: 1, required: true, message: '请添加' + field.label }] : []}>
-          <DynamicTableField columns={field.columns} disabled={readOnly} />
-        </Form.Item>
-        : field.type === 'file'
+      {field.type === 'file'
         ? <Form.Item name={field.key} noStyle rules={field.required ? [{ required: true, message: '请上传' + field.label }] : []}>
           <FileNameField disabled={readOnly} placeholder={field.placeholder} />
         </Form.Item>
@@ -1675,7 +1657,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
 
         {mainGroups.map((group) => <React.Fragment key={group.id}>
           <div className="form-section-title">{group.name || '申请内容'}</div>
-          <div className="report-row report-row-two">{group.fields.map(renderField)}</div>
+          <div className="report-row report-field-grid">{group.fields.map(renderField)}</div>
         </React.Fragment>)}
 
         {applicationAmountField && <>

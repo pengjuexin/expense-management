@@ -1,10 +1,4 @@
-/**
- * 表单字段 key 到业务字段字典 key 的兼容别名表。
- *
- * 新表单由配置中心显式指定 businessField；这里的别名仅用于两类场景：
- * 1. 存量表单启动时回填 business_field_key；
- * 2. 尚未配置映射的表单继续按旧字段名落到 typed 业务列。
- */
+/** Built-in field keys for standard document columns. */
 package com.crown.expense.service.document.typed;
 
 import java.util.LinkedHashMap;

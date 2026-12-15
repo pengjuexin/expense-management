@@ -9,7 +9,6 @@ package com.crown.expense.service.document.typed;
 
 import com.crown.expense.common.Jsons;
 import com.crown.expense.dao.document.DocumentTypedMapper;
-import com.crown.expense.service.config.BusinessFieldService;
 import com.crown.expense.service.config.ConfigService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -46,15 +45,12 @@ public class DocumentTypedStore {
     private final DocumentTypedMapper mapper;
     private final Jsons jsons;
     private final ConfigService configs;
-    private final BusinessFieldService businessFields;
     private final Map<String, FormShape> formShapeCache = new java.util.concurrent.ConcurrentHashMap<>();
 
-    public DocumentTypedStore(DocumentTypedMapper mapper, Jsons jsons, ConfigService configs,
-                              BusinessFieldService businessFields) {
+    public DocumentTypedStore(DocumentTypedMapper mapper, Jsons jsons, ConfigService configs) {
         this.mapper = mapper;
         this.jsons = jsons;
         this.configs = configs;
-        this.businessFields = businessFields;
     }
 
     /** 保存单据 formData 到 typed 侧表。 */
@@ -64,7 +60,7 @@ public class DocumentTypedStore {
         FormShape shape = formShape(formId, formVersion);
         List<String> formKeys = shape.keys();
         if (formKeys.isEmpty()) formKeys = fieldNames(formData);
-        Map<String, String> uniqueColumns = uniqueBusinessMappings(shape.businessFields(), formKeys);
+        Map<String, String> uniqueColumns = uniqueBusinessMappings(formKeys);
 
         Map<String, Object> business = new LinkedHashMap<>();
         List<Map<String, Object>> items = new ArrayList<>();
@@ -187,7 +183,7 @@ public class DocumentTypedStore {
                                      List<Map<String, Object>> attachments, List<Map<String, Object>> attributes) {
         FormShape shape = formShape(input.formId(), input.formVersion());
         List<String> formKeys = shape.keys();
-        Map<String, String> uniqueColumns = uniqueBusinessMappings(shape.businessFields(), formKeys);
+        Map<String, String> uniqueColumns = uniqueBusinessMappings(formKeys);
         Map<String, Map<String, Object>> attributesByKey = new LinkedHashMap<>();
         for (Map<String, Object> attribute : attributes) {
             attributesByKey.put(string(attribute.get("fieldKey")), attribute);
@@ -308,36 +304,16 @@ public class DocumentTypedStore {
         mapper.deleteAttributes(type, id);
     }
 
-    /**
-     * 解析表单字段到 typed 列。
-     * 显式业务字段映射优先；未显式映射的字段继续按旧别名解析，
-     * 显式映射可以与旧别名“抢占”同一列，从而在配置中心消解历史歧义。
-     */
-    private Map<String, String> uniqueBusinessMappings(Map<String, String> formBusinessFields, List<String> formKeys) {
-        Map<String, String> explicit = new LinkedHashMap<>();
-        Map<String, Integer> explicitCounts = new HashMap<>();
-        for (String key : formKeys) {
-            String column = businessFields.column(formBusinessFields.get(key));
-            if (column != null) {
-                explicit.put(key, column);
-                explicitCounts.merge(column, 1, Integer::sum);
-            }
-        }
+    private Map<String, String> uniqueBusinessMappings(List<String> formKeys) {
         Map<String, Integer> fallbackCounts = new HashMap<>();
         for (String key : formKeys) {
-            if (explicit.containsKey(key)) continue;
             String column = BusinessFieldAliases.canonical(key);
             if (column != null) fallbackCounts.merge(column, 1, Integer::sum);
         }
         Map<String, String> result = new HashMap<>();
-        for (Map.Entry<String, String> entry : explicit.entrySet()) {
-            if (explicitCounts.getOrDefault(entry.getValue(), 0) == 1) result.put(entry.getKey(), entry.getValue());
-        }
         for (String key : formKeys) {
-            if (explicit.containsKey(key)) continue;
             String column = BusinessFieldAliases.canonical(key);
-            if (column != null && explicitCounts.getOrDefault(column, 0) == 0
-                    && fallbackCounts.getOrDefault(column, 0) == 1) {
+            if (column != null && fallbackCounts.getOrDefault(column, 0) == 1) {
                 result.put(key, column);
             }
         }
@@ -357,30 +333,25 @@ public class DocumentTypedStore {
         }
         if (form == null) return FormShape.EMPTY;
         List<String> keys = new ArrayList<>();
-        Map<String, String> mappings = new LinkedHashMap<>();
-        collectFields(form.path("schema").path("fields"), keys, mappings);
+        collectFields(form.path("schema").path("fields"), keys);
         JsonNode groups = form.path("groups");
-        if (groups.isArray()) for (JsonNode group : groups) collectFields(group.path("fields"), keys, mappings);
-        FormShape shape = new FormShape(keys, mappings);
+        if (groups.isArray()) for (JsonNode group : groups) collectFields(group.path("fields"), keys);
+        FormShape shape = new FormShape(keys);
         if (!keys.isEmpty()) formShapeCache.put(cacheKey, shape);
         return shape;
     }
 
-    private void collectFields(JsonNode fields, List<String> keys, Map<String, String> mappings) {
+    private void collectFields(JsonNode fields, List<String> keys) {
         if (!fields.isArray()) return;
         for (JsonNode field : fields) {
             String key = field.path("key").asText("");
             if (key.isBlank() || keys.contains(key)) continue;
             keys.add(key);
-            JsonNode businessField = field.path("businessField");
-            String businessFieldKey = businessField.isObject()
-                    ? businessField.path("key").asText("") : businessField.asText("");
-            if (!businessFieldKey.isBlank()) mappings.put(key, businessFieldKey.trim());
         }
     }
 
-    private record FormShape(List<String> keys, Map<String, String> businessFields) {
-        private static final FormShape EMPTY = new FormShape(List.of(), Map.of());
+    private record FormShape(List<String> keys) {
+        private static final FormShape EMPTY = new FormShape(List.of());
     }
 
     private List<String> fieldNames(JsonNode formData) {
