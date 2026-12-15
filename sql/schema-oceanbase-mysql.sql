@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS feikong_config_catalog_node (
 CREATE TABLE IF NOT EXISTS feikong_config_account_mapping (
   mapping_id VARCHAR(200) NOT NULL COMMENT '科目映射唯一标识',
   form_node_id VARCHAR(128) NOT NULL COMMENT '所属表单节点标识',
-  account_set_code VARCHAR(64) NULL COMMENT '账套编码；为空表示所有账套',
+  account_set_code VARCHAR(64) NULL COMMENT '账套编码；兼容旧映射数据',
   department_fee_category VARCHAR(100) NOT NULL COMMENT '部门费用分类',
   subject_code VARCHAR(64) NOT NULL COMMENT '科目代码',
   subject_name VARCHAR(200) NOT NULL COMMENT '科目名称',
@@ -687,8 +687,6 @@ CREATE TABLE IF NOT EXISTS feikong_voucher (
   document_id VARCHAR(64) NOT NULL COMMENT '来源单据唯一标识',
   document_no VARCHAR(64) NOT NULL COMMENT '来源单据编号',
   document_type_name VARCHAR(255) NOT NULL DEFAULT '' COMMENT '来源单据类型名称',
-  voucher_type VARCHAR(255) NOT NULL DEFAULT '' COMMENT '凭证类型名称',
-  voucher_no VARCHAR(64) NOT NULL DEFAULT '' COMMENT 'U9 凭证编号',
   summary VARCHAR(512) NOT NULL DEFAULT '' COMMENT '凭证摘要',
   department VARCHAR(255) NOT NULL DEFAULT '' COMMENT '所属部门',
   account_set_code VARCHAR(64) NOT NULL DEFAULT '' COMMENT '账套编码',
@@ -712,7 +710,7 @@ CREATE TABLE IF NOT EXISTS feikong_voucher (
   pushed_at DATETIME(3) NULL COMMENT '凭证成功推送时间',
   UNIQUE KEY uk_voucher_document (organization_id, document_type, document_id),
   KEY idx_voucher_document_no (document_no),
-  KEY idx_voucher_type_name (document_type_name),
+  KEY idx_voucher_document_type_name (document_type_name),
   KEY idx_voucher_status (push_status, created_at),
   KEY idx_voucher_payment_status (payment_status, created_at)
 ) COMMENT='凭证头字段、分录 JSON、付款状态和 U9 推送状态';

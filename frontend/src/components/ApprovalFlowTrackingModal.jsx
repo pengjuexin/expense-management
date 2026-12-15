@@ -32,7 +32,7 @@ export function buildFlowTrackingRows(data) {
       handler: task?.assignedUserName || task?.assignedRole || '待审批人员',
       status: '待审批',
       action: '待处理',
-      time: task?.arrivedAt ? String(task.arrivedAt).replace('T', ' ').slice(0, 16) : '—',
+      time: '—',
       opinion: '—',
     });
   });

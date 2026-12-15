@@ -4,8 +4,8 @@ import { Button, Card, Checkbox, Dropdown, Empty, Form, Input, Menu, Modal, Radi
 import { MoreOutlined, PlusOutlined, TeamOutlined } from '@ant-design/icons';
 import { api, reportRequestError } from '../services/api';
 
-/** 实现此模块的界面或数据处理逻辑；关键参数：rows、keyword。 */
-function toTree(rows, keyword = '') {
+/** 实现此模块的界面或数据处理逻辑；关键参数：rows、keyword、root。 */
+function toTree(rows, keyword = '', root = null) {
   const groups = new Map();
   const byId = new Map();
   (rows || []).forEach((row) => {
@@ -16,10 +16,12 @@ function toTree(rows, keyword = '') {
   (rows || []).forEach((row) => {
     const item = byId.get(row.id);
     if (!item) return;
-    const parent = row.parentId ? byId.get(row.parentId) : groups.get(row.accountSetCode);
+    const parent = (row.parentId && byId.get(row.parentId)) || groups.get(row.accountSetCode);
     if (parent) parent.children.push(item);
   });
-  return [...groups.values()].filter((group) => group.children.length);
+  const groupNodes = [...groups.values()].filter((group) => group.children.length);
+  if (!root) return groupNodes;
+  return [{ title: root.name, key: root.id, selectable: false, children: groupNodes }];
 }
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：{ value、onChange、treeData }。 */
@@ -31,6 +33,7 @@ function ScopeEditor({ value, onChange, treeData }) {
   /** 实现此模块的界面或数据处理逻辑；关键参数：items。 */
   const filterTree = (items) => (items || []).map((item) => ({ ...item, children: filterTree(item.children) }))
     .filter((item) => !search.trim() || String(item.title).toLowerCase().includes(search.trim().toLowerCase()) || item.children?.length);
+  const rootKey = treeData?.[0] && !String(treeData[0].key).startsWith('book:') ? treeData[0].key : null;
   return <>
     <Radio.Group value={scope.type} onChange={(event) => set({ type: event.target.value })} className="role-scope-options">
       <Radio value="department">本部门 + 本门店 <Tag>默认</Tag></Radio>
@@ -41,39 +44,42 @@ function ScopeEditor({ value, onChange, treeData }) {
     {scope.type === 'selected' && <div className="role-org-section">
       <Input allowClear value={search} placeholder="输入门店或部门" onChange={(event) => setSearch(event.target.value)} />
       <div className="role-org-picker"><Tree checkable selectable={false} defaultExpandAll treeData={filterTree(treeData)} checkedKeys={scope.departments || []}
-        onCheck={(keys) => set({ departments: keys.filter((key) => !String(key).startsWith('book:')) })} /></div>
+        onCheck={(keys) => set({ departments: keys.filter((key) => !String(key).startsWith('book:') && key !== rootKey) })} /></div>
       <small>已选 <b>{scope.departments?.length || 0}</b> 个组织</small>
     </div>}
     <div className="role-scope-help">默认“本部门 + 本门店”：只处理本人所在部门或门店的单据；“所在组织及下级组织”：可处理本组织及全部下级；“指定组织”：手动选择门店或部门。</div>
   </>;
 }
 
+const EMPTY_MEMBER_QUERY = { name: '', department: '' };
+
 export default function Roles() {
   const [roles, setRoles] = useState([]);
   const [staff, setStaff] = useState([]);
   const [departments, setDepartments] = useState([]);
+  const [organizationRoot, setOrganizationRoot] = useState(null);
   const [activeId, setActiveId] = useState('');
   const [members, setMembers] = useState([]);
   const [selected, setSelected] = useState([]);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(EMPTY_MEMBER_QUERY);
   const [dialog, setDialog] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [form] = Form.useForm();
   const [assignForm] = Form.useForm();
-  const treeData = useMemo(() => toTree(departments), [departments]);
+  const treeData = useMemo(() => toTree(departments, '', organizationRoot), [departments, organizationRoot]);
   const active = roles.find((role) => role.id === activeId);
 
   /** 读取或请求数据；关键参数：preferredId。 */
   const load = async (preferredId) => {
     setLoading(true);
     try {
-      const [roleResult, staffRows, deptRows] = await Promise.all([api.listRoles({ pageNum: 1, pageSize: 100 }), api.listStaffOptions(), api.listDepartments()]);
+      const [roleResult, staffRows, deptRows, organization] = await Promise.all([api.listRoles({ pageNum: 1, pageSize: 100 }), api.listStaffOptions(), api.listDepartments(), api.listOrganizationTree().catch(() => null)]);
       // 角色列表接口已批量附带成员，无需再逐角色请求成员分页。
       const hydratedRoles = (roleResult?.records || []).map((role) => ({
         ...role, members: Array.isArray(role.members) ? role.members : [],
       }));
-      setRoles(hydratedRoles); setStaff(staffRows || []); setDepartments(deptRows || []);
+      setRoles(hydratedRoles); setStaff(staffRows || []); setDepartments(deptRows || []); setOrganizationRoot(organization?.root || null);
       const nextId = preferredId || hydratedRoles.find((role) => role.id === activeId)?.id || hydratedRoles[0]?.id || '';
       setActiveId(nextId);
       const nextRole = hydratedRoles.find((role) => role.id === nextId);
@@ -85,7 +91,7 @@ export default function Roles() {
 
   /** 实现此模块的界面或数据处理逻辑；关键参数：role。 */
   const selectRole = (role) => {
-    setActiveId(role.id); setMembers(role.members || []); setSelected([]); setQuery('');
+    setActiveId(role.id); setMembers(role.members || []); setSelected([]); setQuery(EMPTY_MEMBER_QUERY);
   };
   /** 实现此模块的界面或数据处理逻辑；关键参数：mode、role。 */
   const openRole = (mode, role) => {
@@ -147,8 +153,12 @@ export default function Roles() {
     } });
   };
 
-  const visibleMembers = members.filter((member) => [member.name, member.department]
-    .some((value) => String(value || '').toLowerCase().includes(query.trim().toLowerCase())));
+  const visibleMembers = members.filter((member) => {
+    const nameKeyword = query.name.trim().toLowerCase();
+    const departmentKeyword = query.department.trim().toLowerCase();
+    return String(member.name || '').toLowerCase().includes(nameKeyword)
+      && String(member.department || '').toLowerCase().includes(departmentKeyword);
+  });
   /** 实现此模块的界面或数据处理逻辑；关键参数：member。 */
   const scopeName = (member) => ({ department: '本部门 + 本门店', children: '所在组织及下级组织', selected: '指定组织', organization: '全部组织' }[member.scope?.type] || '本部门 + 本门店');
   const columns = [
@@ -185,7 +195,8 @@ export default function Roles() {
               <Typography.Text type="secondary">{active.members?.length || members.length} 位成员</Typography.Text>
             </div>
             <div className="role-search-row">
-              <Input.Search value={query} placeholder="请输入姓名或所属部门" allowClear onChange={(event) => setQuery(event.target.value)} />
+              <Input allowClear placeholder="姓名" value={query.name} onChange={(event) => setQuery((current) => ({ ...current, name: event.target.value }))} style={{ width: 150 }} />
+              <Input allowClear placeholder="所属部门" value={query.department} onChange={(event) => setQuery((current) => ({ ...current, department: event.target.value }))} style={{ width: 180 }} />
               <span className="role-toolbar-spacer" />
               <Button disabled={!selected.length || busy} onClick={() => removeMembers(selected)}>批量删除</Button>
               <Button type="primary" disabled={!active || busy} onClick={openAssign}>分配用户</Button>

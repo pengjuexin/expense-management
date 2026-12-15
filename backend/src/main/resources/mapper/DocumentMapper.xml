@@ -8,10 +8,18 @@
     ON DUPLICATE KEY UPDATE sequence_value=LAST_INSERT_ID(sequence_value+1)
   </insert>
   <select id="lastInsertId" resultType="long">SELECT LAST_INSERT_ID()</select>
-  <select id="countActiveTasks" resultType="int">
-    SELECT COUNT(*) FROM feikong_approval_task
-    WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId}
-      AND task_status='PENDING' AND assigned_user_id=#{userId}
+  <select id="nextPendingApprovalStep" resultType="map">
+    SELECT t.step_index AS stepIndex,t.node_id AS nodeId,t.node_name AS nodeName,
+      GROUP_CONCAT(DISTINCT COALESCE(NULLIF(t.assigned_user_name,''),NULLIF(t.assigned_role,''),'待分配')
+        ORDER BY t.assigned_user_name SEPARATOR '、') AS handler,MIN(t.arrived_at) AS arrivedAt
+    FROM feikong_approval_task t
+    INNER JOIN feikong_approval_instance i ON i.instance_id=t.instance_id
+      AND i.organization_id=t.organization_id AND i.status='ACTIVE'
+    WHERE t.organization_id=#{organizationId} AND t.document_type=#{type} AND t.document_id=#{documentId}
+      AND t.task_status='PENDING'
+    GROUP BY t.step_index,t.node_id,t.node_name
+    ORDER BY t.step_index
+    LIMIT 1
   </select>
   <select id="countUserApprovalRecords" resultType="int">
     SELECT (SELECT COUNT(*) FROM feikong_approval_task

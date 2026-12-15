@@ -1,6 +1,6 @@
 /** 报销申请步骤和事前审批选择。 */
 import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Checkbox, Form, Input, InputNumber, message, Modal, Select, Spin, Tag, Tooltip, Upload } from 'antd';
+import { Alert, Button, Checkbox, Form, Input, InputNumber, message, Modal, Select, Spin, Tag, Tooltip, TreeSelect, Upload } from 'antd';
 import moment from 'moment';
 import { api, reportRequestError } from '../services/api';
 import { documentFamilies, findConfigNode, flattenConfigForms } from '../services/configSeed';
@@ -17,6 +17,46 @@ const INVOICE_VERIFY_CONCURRENCY = 6;
 const TYPE_NAMES = {
   PREAPPROVAL: '事前审批单', ADVANCE: '预付款单', LOAN: '借支单', REIMBURSEMENT: '报销单',
 };
+
+/** 所属部门只允许选择当前账套下没有下级部门的叶子节点。 */
+function leafDepartments(departments, accountSetCode) {
+  const scoped = (departments || []).filter((item) => item.name && item.accountSetCode === accountSetCode);
+  const parentIds = new Set(scoped.map((item) => String(item.parentId || '')).filter(Boolean));
+  return scoped.filter((item) => !parentIds.has(String(item.id)));
+}
+
+/** 把扁平部门列表按 parentId 组装为账套根节点下的树。 */
+function departmentTreeData(departments, account) {
+  if (!account) return [];
+  const scoped = (departments || []).filter((item) => item.name && item.accountSetCode === account.code);
+  const nodes = new Map(scoped.map((item) => [String(item.id), {
+    key: String(item.id), value: String(item.id), title: item.name, selectable: false, children: [],
+  }]));
+  const roots = [];
+  scoped.forEach((item) => {
+    const node = nodes.get(String(item.id));
+    const parent = nodes.get(String(item.parentId || ''));
+    if (parent) parent.children.push(node);
+    else roots.push(node);
+  });
+  const setLeafSelectability = (node) => {
+    node.selectable = node.children.length === 0;
+    node.children.forEach(setLeafSelectability);
+  };
+  roots.forEach(setLeafSelectability);
+  return [{
+    key: 'account:' + account.code,
+    value: 'account:' + account.code,
+    title: account.name,
+    selectable: false,
+    children: roots,
+  }];
+}
+
+function isLeafDepartment(departments, departmentId, accountSetCode) {
+  return !!departmentId && leafDepartments(departments, accountSetCode)
+    .some((item) => String(item.id) === String(departmentId));
+}
 
 /** 发票类型编码以税局口径为准，页面仅展示中文名称；编码随查验请求上送。 */
 const INVOICE_TYPE_OPTIONS = [
@@ -517,6 +557,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const [editDocument, setEditDocument] = useState(null);
   const [accountSetCode, setAccountSetCode] = useState('');
   const [department, setDepartment] = useState('');
+  const [departmentId, setDepartmentId] = useState('');
   const [feeRows, setFeeRows] = useState([]);
   const feeRowsRef = useRef([]);
   const ocrQueryRef = useRef(false);
@@ -558,6 +599,9 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     setSelection(null);
     setConfig(null);
     setEditDocument(null);
+    setAccountSetCode('');
+    setDepartment('');
+    setDepartmentId('');
     setReadOnly(false);
     setChangeMode(false);
     setChangeReason('');
@@ -686,7 +730,13 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       setConfig(resolvedFormConfig);
       setEditDocument({ ...detail.document, documentId: row.documentId, documentType: row.documentType });
       setAccountSetCode(detail.document.accountSetCode || '');
-      setDepartment(data.department || setup.departments.find((item) => item.accountSetCode === detail.document.accountSetCode)?.name || setup.departments[0]?.name || '');
+      const existingDepartment = setup.departments.find((item) => String(item.id) === String(data.departmentId)
+        && item.accountSetCode === detail.document.accountSetCode)
+        || setup.departments.find((item) => item.accountSetCode === detail.document.accountSetCode
+          && item.name === data.department);
+      const fallbackDepartment = leafDepartments(setup.departments, detail.document.accountSetCode)[0];
+      setDepartment(data.department || fallbackDepartment?.name || '');
+      setDepartmentId(existingDepartment?.id || (!data.department ? fallbackDepartment?.id : '') || '');
       setSelectedPreapprovalId(data.sourcePreapprovalId || '');
       setBudgetSupplementPending(preOptions.some((option) => option.value === data.sourcePreapprovalId && option.status === 'CHANGE_PENDING'));
       const invoiceDetailMap = new Map((detail.invoiceDetails || [])
@@ -766,10 +816,12 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       const formDepartments = directory.departments || [];
       const code = books.find((account) => account.enabled !== false)?.code
         || (process.env.NODE_ENV === 'development' ? 'SET-01' : '');
+      const defaultDepartment = leafDepartments(formDepartments, code)[0];
       setAccountSets(books);
       setDepartments(formDepartments);
       setAccountSetCode(code);
-      setDepartment(formDepartments.find((department) => department.accountSetCode === code)?.name || formDepartments[0]?.name || '');
+      setDepartment(defaultDepartment?.name || '');
+      setDepartmentId(defaultDepartment?.id || '');
       setRoleOptions(roles || []);
       setCurrentStaff(current);
       if (['REIMBURSEMENT', 'ADVANCE', 'LOAN'].includes(selected.key) && selected.other?.needInvoice === true) {
@@ -811,7 +863,9 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     setReadOnly(false);
     setEditDocument(null);
     form.resetFields();
-    setDepartment(departments[0]?.name || '');
+    const defaultDepartment = leafDepartments(departments, accountSetCode)[0];
+    setDepartment(defaultDepartment?.name || '');
+    setDepartmentId(defaultDepartment?.id || '');
     setFeeRows([]);
     setSelectedInvoiceIds([]);
     setPaymentRows([emptyPaymentRow()]);
@@ -832,18 +886,15 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       message.error('请填写账套编码');
       return;
     }
+    if (!isLeafDepartment(departments, departmentId, accountSetCode)) {
+      message.error('请选择当前账套下的末级部门');
+      return;
+    }
     const populatedInvoiceRows = feeRows.filter((row) => row.invoiceNo || row.feeType || row.invoiceType || row.amount !== '' || row.attachmentId);
     const invoiceTotal = populatedInvoiceRows.reduce((sum, row) => sum + numericValue(row.amount), 0);
     if (submitForApproval && invoiceCheckEnabled) {
       const invoiceError = invoiceRowsError(populatedInvoiceRows);
       if (invoiceError) { message.error(invoiceError); return; }
-      if (selection?.accountMappings?.length) {
-        if (populatedInvoiceRows.some((row) => !String(row.feeType || '').trim())) { message.error('请选择项目名称'); return; }
-        if (invoiceProjectOptions.length && populatedInvoiceRows.some((row) => !invoiceProjectOptions.includes(String(row.feeType || '').trim()))) {
-          message.error('项目名称只能选择当前申请单科目映射中的项目');
-          return;
-        }
-      }
     }
     if (invoiceCheckEnabled && populatedInvoiceRows.length) {
       const invoiceNumbers = populatedInvoiceRows
@@ -932,6 +983,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       const formData = {
         ...values,
         department,
+        departmentId,
         businessTypeName: selection?.label,
         ...(needsEmployee ? { auxiliaryEmployeeStaffId: currentEmployeeStaffId } : {}),
         ...(needsBusinessPerson ? {
@@ -1191,7 +1243,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         ...latestRows,
         {
           ...emptyInvoiceRow(), id: rowId,
-          feeType: '',
+          feeType: fileName,
           invoiceFileName: fileName,
           attachmentId: attachment?.attachmentId,
           ocrStatus: 'PENDING',
@@ -1201,18 +1253,13 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         const result = await api.recognizeInvoice(attachment.attachmentId);
         const items = result?.items || result?.invoices || [];
         if (items.length) {
-          const recognized = items.map((item) => {
-            const row = {
-              ...emptyInvoiceRow(), ...item,
-              feeType: '',
-              invoiceFileName: item.invoiceFileName || fileName,
-              attachmentId: item.attachmentId || attachment?.attachmentId,
-              ocrStatus: item.ocrStatus || 'PASSED',
-            };
-            // OCR 识别出的项目名称不作为默认值，必须由用户从科目映射项目中手动选择。
-            delete row.projectName;
-            return row;
-          });
+          const recognized = items.map((item) => ({
+            ...emptyInvoiceRow(), ...item,
+            feeType: item.projectName || item.feeType || fileName,
+            invoiceFileName: item.invoiceFileName || fileName,
+            attachmentId: item.attachmentId || attachment?.attachmentId,
+            ocrStatus: item.ocrStatus || 'PASSED',
+          }));
           updateInvoiceRows((feeRowsRef.current || []).flatMap((row) =>
             row.id === rowId ? normalizeInvoiceRows(recognized) : [row]));
           if (recognized.some((row) => String(row.ocrStatus || '').toUpperCase() === 'PENDING')) {
@@ -1291,14 +1338,6 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const isAdvanceOrLoan = ['ADVANCE', 'LOAN'].includes(selection?.key);
   const isPreapproval = selection?.key === 'PREAPPROVAL';
   const mappingAuxTypes = [...new Set((selection?.accountMappings || []).flatMap((mapping) => mapping.auxiliaryAccounting || mapping.auxiliary || []))];
-  const invoiceProjectOptions = useMemo(() => {
-    const names = [];
-    (selection?.accountMappings || []).forEach((mapping) => {
-      const name = String(mapping?.departmentFeeCategory || mapping?.departmentCategory || '').trim();
-      if (name && !names.includes(name)) names.push(name);
-    });
-    return names;
-  }, [selection]);
   const needsProjectCode = !isPreapproval && mappingAuxTypes.includes('项目');
   const needsSupplierCode = !isPreapproval && mappingAuxTypes.includes('供应商');
   const needsEmployee = !isPreapproval && mappingAuxTypes.includes('员工');
@@ -1427,16 +1466,10 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const verifySelected = async () => {
     if (!invoiceCheckEnabled || readOnly || submitting) return;
     if (!accountSetCode.trim()) { message.error('请选择账套类别'); return; }
+    if (!isLeafDepartment(departments, departmentId, accountSetCode)) { message.error('请选择当前账套下的末级部门'); return; }
     const allRows = feeRowsRef.current || feeRows;
     const rows = allRows.filter((row) => selectedInvoiceIds.includes(row.id));
     if (!rows.length) { message.error('请先勾选需要校验的发票'); return; }
-    if (selection?.accountMappings?.length) {
-      if (rows.some((row) => !String(row.feeType || '').trim())) { message.error('请先选择项目名称'); return; }
-      if (invoiceProjectOptions.length && rows.some((row) => !invoiceProjectOptions.includes(String(row.feeType || '').trim()))) {
-        message.error('项目名称只能选择当前申请单科目映射中的项目');
-        return;
-      }
-    }
     const invoiceError = invoiceRowsError(rows);
     if (invoiceError) { message.error(invoiceError); return; }
     const type = editDocument?.documentType || selection?.key;
@@ -1448,6 +1481,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       const formData = {
         ...values,
         department,
+        departmentId,
         businessTypeName: selection?.label,
         ...(showPaymentSection ? {
           paymentDetails: paymentRows.map((row) => ({ ...row, amount: numericValue(row.amount) })),
@@ -1489,13 +1523,27 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       !(isReimbursement && selection?.other?.needApplicationContent === false)),
   })).filter((group) => group.fields.length);
   const applicationAmountField = amountInApplication ? { ...schemaAmount, label: '金额' } : null;
-  // 不同账套下存在同名部门（如多个“行政管理部”），按当前账套过滤并去重，避免下拉出现重复项。
+  // 字典型所属部门字段也只提供当前账套下的叶子部门。
   const departmentOptions = Array.from(new Set(
-    departments
-      .filter((item) => item.name && (!accountSetCode || item.accountSetCode === accountSetCode))
-      .map((item) => item.name),
+    leafDepartments(departments, accountSetCode).map((item) => item.name),
   )).map((name) => ({ value: name, label: name }));
   const accountOptions = accountSets.filter((item) => item.enabled !== false).map((item) => ({ value: item.code, label: item.name }));
+  const currentAccount = accountSets.find((item) => item.code === accountSetCode);
+  const currentDepartment = departments.find((item) => String(item.id) === String(departmentId)
+    && item.accountSetCode === accountSetCode)
+    || departments.find((item) => item.accountSetCode === accountSetCode && item.name === department);
+  const departmentTreeValue = currentDepartment ? String(currentDepartment.id) : department ? '__legacy_department__' : undefined;
+  const departmentTreeOptions = useMemo(() => {
+    const tree = departmentTreeData(departments, currentAccount);
+    if (!tree.length || !department || currentDepartment) return tree;
+    return [{
+      ...tree[0],
+      children: [{
+        key: '__legacy_department__', value: '__legacy_department__',
+        title: `${department}（不在当前账套的部门资料中）`, selectable: false, disabled: true,
+      }, ...(tree[0].children || [])],
+    }];
+  }, [departments, currentAccount, department, currentDepartment]);
   const dictionaryOptions = { '所属部门': departmentOptions, '账套类别': accountOptions,
     '角色': roleOptions.map((item) => ({ value: item.name, label: item.name })) };
   /** 转换或呈现数据；关键参数：field。 */
@@ -1604,13 +1652,23 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
               options={accountOptions}
               onChange={(value) => {
                 setAccountSetCode(value);
-                const stillValid = departments.some((item) => item.accountSetCode === value && item.name === department);
-                if (!stillValid) setDepartment(departments.find((item) => item.accountSetCode === value)?.name || '');
+                if (!isLeafDepartment(departments, departmentId, value)) {
+                  const nextDepartment = leafDepartments(departments, value)[0];
+                  setDepartment(nextDepartment?.name || '');
+                  setDepartmentId(nextDepartment?.id || '');
+                }
               }} />
           </div>
           <div className="report-field"><label className="required">所属部门</label>
-            <Select value={department || undefined} disabled={readOnly} showSearch optionFilterProp="label" options={departmentOptions}
-              onChange={setDepartment} />
+            <TreeSelect value={departmentTreeValue} disabled={readOnly} allowClear showSearch
+              treeDefaultExpandAll treeNodeFilterProp="title" treeData={departmentTreeOptions}
+              placeholder="请选择末级部门" dropdownStyle={{ maxHeight: 400, overflow: 'auto' }}
+              onChange={(value) => {
+                const nextDepartment = departments.find((item) => String(item.id) === String(value)
+                  && item.accountSetCode === accountSetCode);
+                setDepartment(nextDepartment?.name || '');
+                setDepartmentId(nextDepartment?.id || '');
+              }} />
           </div>
         </div>
         {(needsEmployee || needsProjectCode || needsSupplierCode || needsBusinessPerson) && <div className="report-row report-row-two">
@@ -1722,7 +1780,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
                     disabled={readOnly || !feeRows.length} title="全选"
                     onChange={(event) => toggleAllInvoiceSelection(event.target.checked)} />
                 </th>
-                <th><span className="required-mark">*</span> 项目名称</th><th><span className="required-mark">*</span> 发票类型</th><th>发票代码</th><th><span className="required-mark">*</span> 发票号码</th><th>税率</th><th><span className="required-mark">*</span> 开票日期</th>
+                <th>项目名称</th><th><span className="required-mark">*</span> 发票类型</th><th>发票代码</th><th><span className="required-mark">*</span> 发票号码</th><th>税率</th><th><span className="required-mark">*</span> 开票日期</th>
                 <th>金额(含税)</th><th>税额</th><th>不含税金额</th><th>校验码（如有）</th><th>查验结果</th><th>操作</th>
               </tr></thead><tbody>{feeRows.map((row, index) => {
                 const rowLocked = readOnly || String(row.ocrStatus || '').toUpperCase() === 'PENDING';
@@ -1731,11 +1789,8 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
                   <Checkbox checked={selectedInvoiceIds.includes(row.id)} disabled={readOnly}
                     title="选择此发票" onChange={(event) => toggleInvoiceSelection(row.id, event.target.checked)} />
                 </td>
-                <td><Select value={row.feeType || undefined} disabled={rowLocked} placeholder="请选择项目名称"
-                  style={{ width: '100%' }} options={invoiceProjectOptions.map((name) => ({ value: name, label: name }))}
-                  showSearch optionFilterProp="label" popupClassName="invoice-project-dropdown"
-                  dropdownMatchSelectWidth={false} dropdownStyle={{ width: 240 }}
-                  onChange={(value) => editFeeRow(index, 'feeType', value || '')} /></td>
+                <td><Input value={row.feeType} disabled={rowLocked} placeholder="请输入项目名称"
+                  onChange={(event) => editFeeRow(index, 'feeType', event.target.value)} /></td>
                 <td><Select value={row.invoiceType || undefined} disabled={rowLocked} placeholder="请选择发票类型"
                   style={{ width: '100%' }} options={INVOICE_TYPE_OPTIONS} showSearch optionFilterProp="label"
                   popupClassName="invoice-type-dropdown" dropdownMatchSelectWidth={false}
@@ -1748,11 +1803,11 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
                   style={{ width: '100%' }}
                   onChange={(_date, dateString) => editFeeRow(index, 'invoiceDate', dateString || '')} /></td>
                 <td><InputNumber min={0} precision={2} value={row.amount === '' ? null : numericValue(row.amount)} disabled={rowLocked} placeholder="0.00"
-                  formatter={readOnly ? formatCurrencyAmountInput : formatAmountInput} parser={parseAmountInput} onChange={(value) => editFeeRow(index, 'amount', value ?? '')} /></td>
+                  formatter={readOnly ? formatCurrencyAmountInput : rowLocked ? formatAmountInput : undefined} parser={rowLocked ? parseAmountInput : undefined} onChange={(value) => editFeeRow(index, 'amount', value ?? '')} /></td>
                 <td><InputNumber min={0} precision={2} value={row.taxAmount === '' ? null : numericValue(row.taxAmount)} disabled={rowLocked} placeholder="0.00"
-                  formatter={readOnly ? formatCurrencyAmountInput : formatAmountInput} parser={parseAmountInput} onChange={(value) => editFeeRow(index, 'taxAmount', value ?? '')} /></td>
+                  formatter={readOnly ? formatCurrencyAmountInput : rowLocked ? formatAmountInput : undefined} parser={rowLocked ? parseAmountInput : undefined} onChange={(value) => editFeeRow(index, 'taxAmount', value ?? '')} /></td>
                 <td><InputNumber min={0} precision={2} value={row.netAmount === '' ? null : numericValue(row.netAmount)} disabled={rowLocked} placeholder="0.00"
-                  formatter={readOnly ? formatCurrencyAmountInput : formatAmountInput} parser={parseAmountInput} onChange={(value) => editFeeRow(index, 'netAmount', value ?? '')} /></td>
+                  formatter={readOnly ? formatCurrencyAmountInput : rowLocked ? formatAmountInput : undefined} parser={rowLocked ? parseAmountInput : undefined} onChange={(value) => editFeeRow(index, 'netAmount', value ?? '')} /></td>
                 <td><Input value={row.checkCode} disabled={rowLocked} placeholder="校验码后 6 位数字" maxLength={6} inputMode="numeric"
                   onChange={(event) => editFeeRow(index, 'checkCode', event.target.value.replace(/\D/g, '').slice(0, 6))} /></td>
                 <td className="invoice-verify-cell">{invoiceVerifyTag(row)}</td>

@@ -11,7 +11,6 @@ import com.crown.expense.common.PageResult;
 import com.crown.expense.common.Jsons;
 import com.crown.expense.service.config.ConfigService;
 import com.crown.expense.service.document.DocumentService;
-import com.crown.expense.service.finance.AccountMappingMatcher;
 import com.crown.expense.service.finance.FinanceService;
 import com.crown.expense.service.invoice.InvoiceDetailService;
 import com.crown.expense.service.invoice.InvoiceOcrTaskService;
@@ -407,12 +406,37 @@ public class FinanceServiceImpl implements FinanceService {
         JsonNode document = documents.findRaw(type, documentId);
         JsonNode formData = document.path("formData");
         String accountSetCode = document.path("accountSetCode").asText("");
+        String departmentId = formData.path("departmentId").asText("");
         String departmentName = formData.path("department").asText(document.path("department").asText(""));
         List<Department> departmentRows = accountSets.departments(actor);
-        Department department = departmentRows.stream()
-                .filter(item -> departmentName.equals(item.getName()))
-                .filter(item -> accountSetCode.isBlank() || accountSetCode.equals(item.getAccountSetCode()))
-                .findFirst().orElse(null);
+        Department department;
+        if (!departmentId.isBlank()) {
+            Department selectedDepartment = departmentRows.stream()
+                    .filter(item -> departmentId.equals(item.getId()))
+                    .filter(item -> accountSetCode.equals(item.getAccountSetCode()))
+                    .findFirst().orElse(null);
+            if (selectedDepartment == null) {
+                throw ApiException.badRequest("单据所属部门不存在或不属于所选账套");
+            }
+            boolean hasChildren = departmentRows.stream()
+                    .anyMatch(item -> selectedDepartment.getId().equals(item.getParentId()));
+            if (hasChildren) {
+                throw ApiException.badRequest("单据所属部门必须选择末级部门");
+            }
+            department = selectedDepartment;
+        } else {
+            // 兼容尚未保存 departmentId 的历史单据。
+            List<Department> legacyMatches = departmentRows.stream()
+                    .filter(item -> departmentName.equals(item.getName()))
+                    .filter(item -> accountSetCode.isBlank() || accountSetCode.equals(item.getAccountSetCode()))
+                    .filter(item -> departmentRows.stream()
+                            .noneMatch(child -> item.getId().equals(child.getParentId())))
+                    .toList();
+            if (legacyMatches.size() > 1) {
+                throw ApiException.badRequest("历史单据的所属部门无法唯一确定，请核对账套和部门");
+            }
+            department = legacyMatches.isEmpty() ? null : legacyMatches.get(0);
+        }
         String departmentCode = department == null ? "" : department.getCode();
         String departmentCategory = department == null ? "" : department.getCategory();
 
@@ -446,6 +470,7 @@ public class FinanceServiceImpl implements FinanceService {
         if (mappings == null || !mappings.isArray() || mappings.isEmpty()) {
             throw ApiException.badRequest("该单据尚未配置科目映射，无法生成凭证");
         }
+        JsonNode subjectMapping = selectAccountMapping(mappings, departmentCategory);
 
         ArrayNode lines = jsons.mapper().createArrayNode();
         BigDecimal debitTotal = BigDecimal.ZERO;
@@ -461,10 +486,7 @@ public class FinanceServiceImpl implements FinanceService {
                         gross.subtract(tax).max(BigDecimal.ZERO));
                 if (net.signum() == 0 && tax.signum() == 0) continue;
 
-                String feeType = firstNonBlank(expense.path("feeType").asText(""),
-                        expense.path("feeTypeName").asText(""), expense.path("projectName").asText(""));
-                JsonNode mapping = selectAccountMapping(mappings, feeType, accountSetCode, departmentCategory);
-                ObjectNode expenseLine = accountLine(mapping, formData, departmentName, departmentCode,
+                ObjectNode expenseLine = accountLine(subjectMapping, formData, departmentName, departmentCode,
                         employeeStaffId, supplierCode, projectCode, firstBankAccount, businessPersonStaffId,
                         expense.path("memo").asText(formData.path("summary").asText("")), net, BigDecimal.ZERO);
                 lines.add(expenseLine);
@@ -478,10 +500,7 @@ public class FinanceServiceImpl implements FinanceService {
             BigDecimal amount = firstPositive(lineAmount(document, "totalAmount", "amount"),
                     lineAmount(formData, "amount", "totalAmount"));
             if (amount.signum() <= 0) throw ApiException.badRequest("单据金额为零，无法生成凭证");
-            JsonNode mapping = selectAccountMapping(mappings,
-                    firstNonBlank(formData.path("feeType").asText(""), catalogNode.path("name").asText("")),
-                    accountSetCode, departmentCategory);
-            lines.add(accountLine(mapping, formData, departmentName, departmentCode, employeeStaffId,
+            lines.add(accountLine(subjectMapping, formData, departmentName, departmentCode, employeeStaffId,
                     supplierCode, projectCode, firstBankAccount, businessPersonStaffId,
                     formData.path("summary").asText(document.path("summary").asText("")), amount, BigDecimal.ZERO));
             debitTotal = amount;
@@ -550,8 +569,6 @@ public class FinanceServiceImpl implements FinanceService {
         voucher.put("documentId", documentId);
         voucher.put("documentNo", documentNo);
         voucher.put("documentTypeName", text(record.get("documentTypeName")));
-        voucher.put("voucherType", text(record.get("voucherType")));
-        voucher.put("voucherNo", text(record.get("voucherNo")));
         voucher.put("summary", text(record.get("summary")));
         voucher.put("department", text(record.get("department")));
         voucher.put("accountSetCode", text(record.get("accountSetCode")));
@@ -587,8 +604,6 @@ public class FinanceServiceImpl implements FinanceService {
         values.put("documentId", documentId);
         values.put("documentNo", jsons.text(voucher, "documentNo", ""));
         values.put("documentTypeName", jsons.text(voucher, "documentTypeName", ""));
-        values.put("voucherType", jsons.text(voucher, "voucherType", ""));
-        values.put("voucherNo", jsons.text(voucher, "voucherNo", ""));
         values.put("summary", jsons.text(voucher, "summary", ""));
         values.put("department", jsons.text(voucher, "department", ""));
         values.put("accountSetCode", jsons.text(voucher, "accountSetCode", ""));
@@ -662,8 +677,20 @@ public class FinanceServiceImpl implements FinanceService {
         return null;
     }
 
-    private JsonNode selectAccountMapping(JsonNode mappings, String feeType, String accountSetCode, String departmentCategory) {
-        return AccountMappingMatcher.select(mappings, feeType, accountSetCode, departmentCategory);
+    private JsonNode selectAccountMapping(JsonNode mappings, String departmentCategory) {
+        if (departmentCategory == null || departmentCategory.isBlank()) {
+            throw ApiException.badRequest("单据所属部门未配置部门费用分类，无法匹配科目映射");
+        }
+        List<JsonNode> candidates = new ArrayList<>();
+        for (JsonNode mapping : mappings) {
+            String mappingCategory = mapping.path("departmentFeeCategory").asText("");
+            if (departmentCategory.equals(mappingCategory)) candidates.add(mapping);
+        }
+        if (candidates.size() == 1) return candidates.get(0);
+        if (candidates.isEmpty()) {
+            throw ApiException.badRequest("未找到部门费用分类“" + departmentCategory + "”对应的科目映射");
+        }
+        throw ApiException.badRequest("部门费用分类“" + departmentCategory + "”对应多个科目映射，无法唯一确定科目");
     }
 
     private ObjectNode accountLine(JsonNode mapping, JsonNode formData, String departmentName, String departmentCode,

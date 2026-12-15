@@ -450,7 +450,7 @@ export default function Rules() {
                   <Typography.Title level={5}>科目映射</Typography.Title>
                   <Space>
                     <Input.Search allowClear value={mappingListQuery} onChange={(event) => setMappingListQuery(event.target.value)}
-                      placeholder="按科目代码、名称或部门分类查询" style={{ width: 300 }} />
+                      placeholder="按科目代码、名称或部门费用分类查询" style={{ width: 300 }} />
                     <Button type="link" className="account-mapping-add" icon={<PlusOutlined />} onClick={() => openMappingDialog()}>添加</Button>
                   </Space>
                 </div>
@@ -634,14 +634,13 @@ export default function Rules() {
     const subject = ledgerSubjectByCode.get(values.subjectCode);
     if (!subject && (!existing || existing.subjectCode !== values.subjectCode)) { message.error('请选择账簿科目表中的科目'); return; }
     const duplicate = mappings.some((item, index) => index !== editingMappingIndex &&
-      (item.departmentFeeCategory || item.departmentCategory || '') === (values.departmentFeeCategory || '') &&
-      item.subjectCode === values.subjectCode);
-    if (duplicate) { message.error('此部门费用分类下已存在该科目映射'); return; }
+      (item.departmentFeeCategory || item.departmentCategory || '') === (values.departmentFeeCategory || ''));
+    if (duplicate) { message.error('此单据类型下已存在相同部门费用分类的科目映射'); return; }
     const nextMapping = {
       ...(existing || {}),
       ...values,
       feeType: node.name,
-      id: existing?.id || [node.id, values.departmentFeeCategory, values.subjectCode].join('-'),
+      id: existing?.id || idFor([node.id, values.departmentFeeCategory, values.subjectCode].join('-')),
       sortOrder: existing?.sortOrder ?? mappings.length,
       subjectName: ledgerSubjectName(subject) || values.subjectName || existing?.subjectName || '',
       auxiliaryAccounting: values.auxiliaryAccounting || [],

@@ -5,13 +5,14 @@ import { ApartmentOutlined, DownOutlined, RightOutlined, SyncOutlined } from '@a
 import { api, reportRequestError } from '../services/api';
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：accounts。 */
-function buildOrganizationTree(accounts) {
+function buildOrganizationTree(accounts, root) {
   const byKey = new Map();
-  const roots = (accounts || []).map((account) => ({
+  const rootKey = root ? 'root:' + root.id : null;
+  const accountNodes = (accounts || []).map((account) => ({
     ...account,
     key: 'account:' + account.id,
     kind: 'account',
-    parentKey: null,
+    parentKey: rootKey,
     accountId: account.id,
     accountName: account.name,
     accountCode: account.code,
@@ -34,14 +35,31 @@ function buildOrganizationTree(accounts) {
     return node;
   };
 
-  roots.forEach((account) => {
+  accountNodes.forEach((account) => {
     const source = (accounts || []).find((item) => item.id === account.id);
     account.children = (source?.departments || []).map((department) => mapDepartment(department, account, account.key));
   });
+  const roots = root ? [{
+    ...root,
+    key: rootKey,
+    kind: 'root',
+    parentKey: null,
+    accountId: null,
+    accountName: '',
+    accountCode: '',
+    children: accountNodes,
+  }] : accountNodes;
   /** 实现此模块的界面或数据处理逻辑；关键参数：nodes。 */
   const index = (nodes) => nodes.forEach((node) => { byKey.set(node.key, node); index(node.children); });
   index(roots);
   return { roots, byKey };
+}
+
+/** 默认展开根节点和全部账套。 */
+function expandedKeysOf(root, accounts) {
+  const keys = (accounts || []).map((item) => 'account:' + item.id);
+  if (root) keys.unshift('root:' + root.id);
+  return new Set(keys);
 }
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：node、keyword。 */
@@ -53,6 +71,7 @@ function containsMatch(node, keyword) {
 
 export default function Accounts() {
   const [accounts, setAccounts] = useState([]);
+  const [organizationRoot, setOrganizationRoot] = useState(null);
   const [selectedKey, setSelectedKey] = useState('');
   const [expanded, setExpanded] = useState(new Set());
   const [query, setQuery] = useState('');
@@ -63,9 +82,11 @@ export default function Accounts() {
   const load = async () => {
     setLoading(true);
     try {
-      const items = await api.listOrganizationTree() || [];
+      const organization = await api.listOrganizationTree() || {};
+      const items = organization.accounts || [];
+      setOrganizationRoot(organization.root || null);
       setAccounts(items);
-      setExpanded(new Set(items.map((item) => 'account:' + item.id)));
+      setExpanded(expandedKeysOf(organization.root, items));
     } catch (failure) {
       reportRequestError(failure, '组织架构加载失败');
     } finally {
@@ -80,8 +101,9 @@ export default function Accounts() {
     try {
       const result = await api.syncOrganizationTree();
       const items = result?.accounts || [];
+      setOrganizationRoot(result?.root || null);
       setAccounts(items);
-      setExpanded(new Set(items.map((item) => 'account:' + item.id)));
+      setExpanded(expandedKeysOf(result?.root, items));
       message.success('已同步本地测试组织数据：' + (result?.accountCount || 0) + ' 个账套、' + (result?.departmentCount || 0) + ' 个部门');
     } catch (failure) {
       reportRequestError(failure, '组织架构同步失败');
@@ -90,14 +112,15 @@ export default function Accounts() {
     }
   };
 
-  const { roots, byKey } = useMemo(() => buildOrganizationTree(accounts), [accounts]);
+  const { roots, byKey } = useMemo(() => buildOrganizationTree(accounts, organizationRoot), [accounts, organizationRoot]);
   useEffect(() => {
     if (!roots.length) {
       if (selectedKey) setSelectedKey('');
       return;
     }
     if (!selectedKey || !byKey.has(selectedKey)) {
-      setSelectedKey((roots[0].children[0] || roots[0]).key);
+      const firstAccount = roots[0].kind === 'root' ? roots[0].children[0] : roots[0];
+      setSelectedKey((firstAccount?.children[0] || firstAccount || roots[0]).key);
     }
   }, [roots, byKey, selectedKey]);
 
@@ -113,11 +136,13 @@ export default function Accounts() {
     return path;
   }, [selected, byKey]);
 
-  const totalOrganizationCount = useMemo(() => roots.reduce((sum, root) => {
+  const totalOrganizationCount = useMemo(() => {
+    let count = 0;
     /** 实现此模块的界面或数据处理逻辑；关键参数：node。 */
-    const countNodes = (node) => 1 + node.children.reduce((total, child) => total + countNodes(child), 0);
-    return sum + countNodes(root) - 1;
-  }, 0), [roots]);
+    const countNodes = (node) => { if (node.kind === 'department') count += 1; node.children.forEach(countNodes); };
+    roots.forEach(countNodes);
+    return count;
+  }, [roots]);
 
   /** 实现此模块的界面或数据处理逻辑；关键参数：node。 */
   const pickNode = (node) => {
@@ -195,7 +220,7 @@ export default function Accounts() {
             <div className="organization-info-grid">
               <div><label>组织名称</label><strong>{selected.name}</strong></div>
               <div><label>组织编码</label><strong>{selected.code || '—'}</strong></div>
-              <div><label>所属账套</label><strong>{selected.kind === 'account' ? selected.name : selected.accountName}</strong></div>
+              <div><label>所属账套</label><strong>{selected.kind === 'account' ? selected.name : selected.accountName || '—'}</strong></div>
               <div><label>费用分类</label><strong>{selected.kind === 'account' ? '—' : selected.category || '—'}</strong></div>
               <div><label>上级组织</label><strong>{selectedParent?.name || '—'}</strong></div>
               <div><label>下级组织</label><strong>{selected.children.length} 个</strong></div>

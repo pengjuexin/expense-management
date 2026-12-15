@@ -7,13 +7,15 @@
     category, region, industry, office_address AS address, language
   </sql>
   <sql id="filters">
-    <if test="keyword != null and keyword != ''">AND (supplier_code LIKE CONCAT('%',#{keyword},'%') OR supplier_name LIKE CONCAT('%',#{keyword},'%') OR short_name LIKE CONCAT('%',#{keyword},'%') OR category LIKE CONCAT('%',#{keyword},'%') OR region LIKE CONCAT('%',#{keyword},'%') OR industry LIKE CONCAT('%',#{keyword},'%') OR office_address LIKE CONCAT('%',#{keyword},'%') OR language LIKE CONCAT('%',#{keyword},'%'))</if>
+    <if test="code != null and code != ''">AND supplier_code LIKE CONCAT('%',#{code},'%')</if>
+    <if test="name != null and name != ''">AND supplier_name LIKE CONCAT('%',#{name},'%')</if>
+    <if test="shortName != null and shortName != ''">AND short_name LIKE CONCAT('%',#{shortName},'%')</if>
+    <if test="category != null and category != ''">AND category LIKE CONCAT('%',#{category},'%')</if>
+    <if test="region != null and region != ''">AND region LIKE CONCAT('%',#{region},'%')</if>
+    <if test="industry != null and industry != ''">AND industry LIKE CONCAT('%',#{industry},'%')</if>
+    <if test="address != null and address != ''">AND office_address LIKE CONCAT('%',#{address},'%')</if>
+    <if test="language != null and language != ''">AND language LIKE CONCAT('%',#{language},'%')</if>
   </sql>
-  <select id="selectAll" resultType="com.crown.expense.pojo.resource.Supplier">
-    SELECT <include refid="supplierColumns"/> FROM feikong_resource_supplier
-    WHERE organization_id = #{organizationId}
-    ORDER BY supplier_code
-  </select>
   <select id="countByCode" resultType="long">
     SELECT COUNT(*) FROM feikong_resource_supplier
     WHERE organization_id = #{organizationId} AND LOWER(TRIM(supplier_code)) = LOWER(TRIM(#{code}))

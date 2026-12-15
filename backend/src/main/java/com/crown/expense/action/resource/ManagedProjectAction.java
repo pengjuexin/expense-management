@@ -28,11 +28,14 @@ public class ManagedProjectAction {
     private ActorProvider actors;
 
     @GetMapping("/settings/projects")
-    /** 查询项目列表；支持分页和关键字过滤。 */
+    /** 查询项目列表；支持分页和按各字段过滤。 */
     public ApiEnvelope<?> projects(@RequestParam(required = false) Integer pageNum, @RequestParam(required = false) Integer pageSize,
-                                   @RequestParam(required = false) String keyword, HttpServletRequest request) {
+                                   @RequestParam(required = false) String code, @RequestParam(required = false) String name,
+                                   @RequestParam(required = false) String organization, @RequestParam(required = false) String manager,
+                                   HttpServletRequest request) {
         var actor = actors.current(request);
-        return ApiEnvelope.ok(projectService.page(pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize, keyword, actor));
+        return ApiEnvelope.ok(projectService.page(pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize,
+                code, name, organization, manager, actor));
     }
 
     @GetMapping("/directory/application-options/projects")

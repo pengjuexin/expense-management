@@ -13,13 +13,6 @@
        WHERE s.organization_id = d.organization_id AND s.org_id = d.org_id AND s.emp_sts &lt;&gt; '6') AS employeeNum
   </sql>
 
-  <select id="selectRoots" resultType="com.crown.expense.pojo.resource.Department">
-    SELECT <include refid="orgColumns"/>
-    FROM feikong_resource_department d
-    WHERE d.organization_id = #{organizationId}
-      AND (d.parent_id IS NULL OR d.parent_id = '')
-    ORDER BY d.seq, d.org_code
-  </select>
   <select id="selectOrgs" resultType="com.crown.expense.pojo.resource.Department">
     SELECT <include refid="orgColumns"/>
     FROM feikong_resource_department d
@@ -32,22 +25,4 @@
     WHERE organization_id = #{organizationId}
     ORDER BY parent_id, seq, org_code
   </select>
-  <insert id="upsertOrg">
-    INSERT INTO feikong_resource_department(org_id, organization_id, org_name, org_code, enterprise_id,
-      parent_id, manager, manager_name, status, remark, seq, category,
-      created_by, updated_by)
-    VALUES(#{org.id}, #{organizationId}, #{org.name}, #{org.code}, IFNULL(#{org.enterpriseId}, ''),
-      #{org.parentId}, IFNULL(#{org.manager}, ''),
-      IFNULL(#{org.managerName}, ''), IFNULL(#{org.status}, 'S'), IFNULL(#{org.remark}, ''),
-      IFNULL(#{org.seq}, 0), IFNULL(#{org.category}, ''), #{actorId}, #{actorId})
-    ON DUPLICATE KEY UPDATE org_name=VALUES(org_name), org_code=VALUES(org_code),
-      enterprise_id=VALUES(enterprise_id), parent_id=VALUES(parent_id),
-      manager=VALUES(manager), manager_name=VALUES(manager_name),
-      status=VALUES(status), remark=VALUES(remark), seq=VALUES(seq), category=VALUES(category),
-      updated_by=VALUES(updated_by), updated_at=CURRENT_TIMESTAMP(3)
-  </insert>
-  <delete id="deleteOrg">
-    DELETE FROM feikong_resource_department
-    WHERE organization_id = #{organizationId} AND org_id = #{id}
-  </delete>
 </mapper>

@@ -13,9 +13,7 @@ import com.crown.expense.security.Actor;
 import com.crown.expense.service.document.DocumentQuery;
 import com.crown.expense.service.document.DocumentService;
 import com.crown.expense.service.document.typed.DocumentTypedStore;
-import com.crown.expense.service.finance.AccountMappingMatcher;
 import com.crown.expense.service.invoice.InvoiceDetailService;
-import com.crown.expense.pojo.resource.Department;
 import com.crown.expense.service.resource.AccountSetService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -141,6 +139,17 @@ public class DocumentServiceImpl implements DocumentService {
         ObjectNode detail = jsons.mapper().createObjectNode(); detail.set("document", doc); detail.set("formData", doc.path("formData")); detail.set("history", jsons.mapper().valueToTree(logs));
         detail.set("invoiceDetails", jsons.mapper().valueToTree(
                 invoiceDetails.detailsJson(actor.organizationId(), type, id)));
+        Map<String, Object> nextStep = mapper.nextPendingApprovalStep(actor.organizationId(), type, id);
+        if (nextStep != null) {
+            ObjectNode pending = jsons.mapper().createObjectNode();
+            put(pending, "stepIndex", value(nextStep, "stepIndex", "step_index"));
+            put(pending, "nodeId", value(nextStep, "nodeId", "node_id"));
+            put(pending, "nodeName", value(nextStep, "nodeName", "node_name"));
+            put(pending, "handler", value(nextStep, "handler", "handler"));
+            Object arrivedAt = value(nextStep, "arrivedAt", "arrived_at");
+            if (arrivedAt != null) pending.put("arrivedAt", formatTimestamp(arrivedAt));
+            detail.set("nextPendingStep", pending);
+        }
         return detail;
     }
 
@@ -273,7 +282,6 @@ public class DocumentServiceImpl implements DocumentService {
         if (options == null) options = jsons.mapper().createObjectNode();
         boolean checkInvoice = options.path("needInvoice").asBoolean();
         validateInvoiceRows(checkInvoice, existing.path("formData"));
-        if (checkInvoice) validateInvoiceAccountMappings(formId, existing, actor);
         validatePreapprovalAndBudget(existing, options, checkInvoice);
         if (checkInvoice) {
             // 未查验通过、查验结果与当前发票不一致或已被其他单据使用的，禁止提交审核。
@@ -767,47 +775,6 @@ public class DocumentServiceImpl implements DocumentService {
     private boolean hasApprovalAccess(String type, String id, String userId, String organizationId) {
         Integer count = mapper.countUserApprovalRecords(organizationId, type, id, userId);
         return count != null && count > 0;
-    }
-
-    /** 提交审核前校验发票明细所选项目名称与当前申请单科目映射的对应关系。 */
-    private void validateInvoiceAccountMappings(String formId, JsonNode document, Actor actor) {
-        JsonNode node = findCatalogNode(configs.catalog(true), formId);
-        JsonNode mappings = node == null ? null : node.path("accountMappings");
-        if (mappings == null || !mappings.isArray() || mappings.isEmpty()) return;
-        JsonNode rows = invoiceRows(document.path("formData"));
-        if (rows == null || !rows.isArray() || rows.isEmpty()) return;
-        String accountSetCode = document.path("accountSetCode").asText("");
-        String departmentName = document.path("formData").path("department").asText("");
-        if (departmentName.isBlank()) departmentName = document.path("department").asText("");
-        String departmentCategory = "";
-        if (!departmentName.isBlank()) {
-            for (Department department : accountSetService.departments(actor)) {
-                if (!departmentName.equals(department.getName())) continue;
-                if (!accountSetCode.isBlank() && !accountSetCode.equals(department.getAccountSetCode())) continue;
-                if (department.getCategory() != null && !department.getCategory().isBlank()) {
-                    departmentCategory = department.getCategory();
-                    break;
-                }
-            }
-        }
-        for (JsonNode row : rows) {
-            String feeType = row.path("feeType").asText("").trim();
-            if (feeType.isBlank()) feeType = row.path("feeTypeName").asText("").trim();
-            if (feeType.isBlank()) feeType = row.path("projectName").asText("").trim();
-            if (feeType.isBlank()) throw ApiException.badRequest("请选择发票明细的项目名称");
-            AccountMappingMatcher.requireMatch(mappings, feeType, accountSetCode, departmentCategory);
-        }
-    }
-
-    /** 按节点标识在配置目录中查找表单节点。 */
-    private JsonNode findCatalogNode(JsonNode nodes, String id) {
-        if (nodes == null || !nodes.isArray()) return null;
-        for (JsonNode node : nodes) {
-            if (id.equals(node.path("id").asText()) || id.equals(node.path("formId").asText())) return node;
-            JsonNode child = findCatalogNode(node.path("children"), id);
-            if (child != null) return child;
-        }
-        return null;
     }
 
     /** 执行业务处理；关键参数：document、actor。 */

@@ -61,9 +61,6 @@
     WHERE organization_id=#{organizationId} AND role_id=#{roleId}<include refid="memberFilters"/>
     ORDER BY role_member_id LIMIT #{limit} OFFSET #{offset}
   </select>
-  <select id="memberUserIds" resultType="string">
-    SELECT user_id FROM feikong_resource_role_member WHERE organization_id=#{organizationId} AND role_id=#{roleId}
-  </select>
   <select id="selectMember" resultType="com.crown.expense.pojo.resource.RoleMember">
     SELECT <include refid="memberColumns"/> FROM feikong_resource_role_member
     WHERE organization_id = #{organizationId} AND role_member_id = #{id}
