@@ -23,23 +23,26 @@ public class ManagedProjectServiceImpl implements ManagedProjectService {
     }
 
     @Override
-    public List<ManagedProject> list(Actor actor) {
-        return mapper.selectAll(actor.organizationId());
-    }
-
-    @Override
     public List<ManagedProject> options(Actor actor) {
         return mapper.selectOptions(actor.organizationId());
     }
 
     @Override
-    public PageResult<ManagedProject> page(int pageNum, int pageSize, String keyword, Actor actor) {
+    public PageResult<ManagedProject> page(int pageNum, int pageSize, String code, String name, String organization,
+                                           String manager, Actor actor) {
         int safePage = Math.max(1, pageNum);
         int safeSize = Math.min(100, Math.max(1, pageSize));
         long offset = (long) (safePage - 1) * safeSize;
-        List<ManagedProject> records = mapper.page(actor.organizationId(), keyword, safeSize, offset);
+        List<ManagedProject> records = mapper.page(actor.organizationId(), filterValue(code), filterValue(name),
+                filterValue(organization), filterValue(manager), safeSize, offset);
         long total = records.isEmpty() ? 0 : records.get(0).getTotalCount();
         return new PageResult<>(safePage, safeSize, total, records);
+    }
+
+    /** 空字符串过滤条件转为 null，表示不限制。 */
+    private static String filterValue(String value) {
+        if (value == null || value.isBlank()) return null;
+        return value.trim();
     }
 
     @Override

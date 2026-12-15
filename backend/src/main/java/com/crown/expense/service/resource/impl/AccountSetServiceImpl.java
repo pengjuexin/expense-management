@@ -7,7 +7,6 @@ import com.crown.expense.pojo.resource.Department;
 import com.crown.expense.security.Actor;
 import com.crown.expense.service.resource.AccountSetService;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -16,7 +15,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * 统一机构服务：层级完全由 parent_id 推导。
@@ -46,36 +44,6 @@ public class AccountSetServiceImpl implements AccountSetService {
         AccountSet account = toAccountSet(node);
         account.setDepartments(buildTree(departmentsUnderAccount(account.getId(), orgs, byId)));
         return account;
-    }
-
-    @Override
-    @Transactional
-    public List<AccountSet> updateOrganizationTree(List<AccountSet> body, Actor actor) {
-        if (body == null) throw ApiException.badRequest("组织架构数据不能为空");
-        String organizationId = actor.organizationId();
-        Department root = ensureRoot(organizationId, actor.id());
-        Set<String> kept = new HashSet<>();
-        kept.add(root.getId());
-        for (AccountSet source : body) {
-            if (source == null) continue;
-            String accountId = text(source.getId());
-            Department account = new Department();
-            account.setId(accountId == null ? UUID.randomUUID().toString() : accountId);
-            account.setParentId(root.getId());
-            account.setCode(nullToEmpty(source.getCode()));
-            account.setName(nullToEmpty(source.getName()));
-            account.setStatus(Boolean.FALSE.equals(source.getEnabled()) ? "I" : "S");
-            upsertOrg(account, organizationId, actor.id());
-            kept.add(account.getId());
-            List<Department> departments = source.getDepartments() == null ? List.of() : source.getDepartments();
-            for (Department department : departments) {
-                upsertDepartmentTree(account.getId(), department, kept, actor);
-            }
-        }
-        for (Department org : mapper.selectOrgs(organizationId)) {
-            if (!kept.contains(org.getId())) mapper.deleteOrg(organizationId, org.getId(), actor.id());
-        }
-        return list(actor);
     }
 
     @Override
@@ -116,10 +84,23 @@ public class AccountSetServiceImpl implements AccountSetService {
     }
 
     @Override
+    public Map<String, Object> organizationTree(Actor actor) {
+        List<Department> orgs = mapper.selectOrgs(actor.organizationId());
+        Map<String, Department> byId = index(orgs);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("root", rootNode(orgs, byId));
+        result.put("accounts", assembleAccounts(orgs, byId));
+        return result;
+    }
+
+    @Override
     public Map<String, Object> syncOrganizationTree(Actor actor) {
         // 同步按钮当前仅读取现有组织数据，不写库。
-        List<AccountSet> accounts = assembleAccounts(actor.organizationId());
+        List<Department> orgs = mapper.selectOrgs(actor.organizationId());
+        Map<String, Department> byId = index(orgs);
+        List<AccountSet> accounts = assembleAccounts(orgs, byId);
         Map<String, Object> result = new LinkedHashMap<>();
+        result.put("root", rootNode(orgs, byId));
         result.put("accounts", accounts);
         result.put("accountCount", accounts.size());
         result.put("departmentCount", countDepartments(actor.organizationId()));
@@ -145,7 +126,10 @@ public class AccountSetServiceImpl implements AccountSetService {
     /** 读取全部机构节点并按 parent_id 组装账套与其部门树（纯查询）。 */
     private List<AccountSet> assembleAccounts(String organizationId) {
         List<Department> orgs = mapper.selectOrgs(organizationId);
-        Map<String, Department> byId = index(orgs);
+        return assembleAccounts(orgs, index(orgs));
+    }
+
+    private List<AccountSet> assembleAccounts(List<Department> orgs, Map<String, Department> byId) {
         Map<String, List<Department>> grouped = new HashMap<>();
         List<Department> accountNodes = new ArrayList<>();
         for (Department org : orgs) {
@@ -175,18 +159,20 @@ public class AccountSetServiceImpl implements AccountSetService {
         return count;
     }
 
-    /** 确保租户下存在顶层根节点；不存在时创建一个（不依赖固定 id/type）。 */
-    private Department ensureRoot(String organizationId, String actorId) {
-        List<Department> roots = mapper.selectRoots(organizationId);
-        if (!roots.isEmpty()) return roots.get(0);
-        Department root = new Department();
-        root.setId(UUID.randomUUID().toString());
-        root.setName("根节点");
-        root.setCode("");
-        root.setParentId(null);
-        root.setStatus("S");
-        upsertOrg(root, organizationId, actorId);
-        return root;
+    /** 顶层机构节点（根节点）；不存在时返回 null。 */
+    private Department rootNode(List<Department> orgs, Map<String, Department> byId) {
+        for (Department org : orgs) {
+            if (!isTopLevel(org, byId)) continue;
+            Department root = new Department();
+            root.setId(org.getId());
+            root.setName(org.getName());
+            root.setCode(org.getCode());
+            root.setParentId(null);
+            root.setStatus(org.getStatus());
+            root.setChildren(new ArrayList<>());
+            return root;
+        }
+        return null;
     }
 
     private Map<String, Department> index(List<Department> orgs) {
@@ -260,45 +246,9 @@ public class AccountSetServiceImpl implements AccountSetService {
         return roots;
     }
 
-    /** 递归写入部门树，并把已写入的节点标识收集到 kept 中。 */
-    private void upsertDepartmentTree(String parentId, Department source, Set<String> kept, Actor actor) {
-        if (source == null) return;
-        Department department = new Department();
-        String sourceId = text(source.getId());
-        department.setId(sourceId == null ? UUID.randomUUID().toString() : sourceId);
-        department.setParentId(parentId);
-        department.setCode(nullToEmpty(source.getCode()));
-        department.setName(nullToEmpty(source.getName()));
-        department.setCategory(nullToEmpty(source.getCategory()));
-        department.setRemark(nullToEmpty(source.getNote()));
-        department.setStatus(normalizeStatus(source.getStatus()));
-        department.setSeq(source.getSeq() == null ? 0 : source.getSeq());
-        upsertOrg(department, actor.organizationId(), actor.id());
-        kept.add(department.getId());
-        List<Department> children = source.getChildren() == null ? List.of() : source.getChildren();
-        for (Department child : children) {
-            upsertDepartmentTree(department.getId(), child, kept, actor);
-        }
-    }
-
-    private void upsertOrg(Department org, String organizationId, String actorId) {
-        org.setStatus(normalizeStatus(org.getStatus()));
-        mapper.upsertOrg(org, organizationId, actorId);
-    }
-
-    private static String normalizeStatus(String status) {
-        String normalized = text(status);
-        if (normalized == null) return "S";
-        return "I".equalsIgnoreCase(normalized) ? "I" : "S";
-    }
-
     private static String text(String value) {
         if (value == null) return null;
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    private static String nullToEmpty(String value) {
-        return value == null ? "" : value;
     }
 }

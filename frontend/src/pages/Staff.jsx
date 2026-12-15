@@ -6,13 +6,14 @@ import { api, reportRequestError } from '../services/api';
 import { downloadExcel } from '../services/spreadsheets';
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：accounts。 */
-function buildOrganizationTree(accounts) {
+function buildOrganizationTree(accounts, root) {
   const departments = [];
-  const roots = (accounts || []).map((account) => ({
+  const rootKey = root ? 'root:' + root.id : null;
+  const accountNodes = (accounts || []).map((account) => ({
     ...account,
     key: 'account:' + account.id,
     kind: 'account',
-    parentKey: null,
+    parentKey: rootKey,
     accountId: account.id,
     accountName: account.name,
     accountCode: account.code,
@@ -37,11 +38,28 @@ function buildOrganizationTree(accounts) {
     return node;
   }
 
+  const roots = root ? [{
+    ...root,
+    key: rootKey,
+    kind: 'root',
+    parentKey: null,
+    accountId: null,
+    accountName: '',
+    accountCode: '',
+    children: accountNodes,
+  }] : accountNodes;
   const byKey = new Map();
   /** 实现此模块的界面或数据处理逻辑；关键参数：nodes。 */
   const index = (nodes) => nodes.forEach((node) => { byKey.set(node.key, node); index(node.children); });
   index(roots);
   return { roots, departments, byKey };
+}
+
+/** 默认展开根节点和全部账套。 */
+function expandedKeysOf(root, accounts) {
+  const keys = (accounts || []).map((item) => 'account:' + item.id);
+  if (root) keys.unshift('root:' + root.id);
+  return new Set(keys);
 }
 
 const EMP_STATUS_LABELS = { '1': '放弃入职', '2': '待入职', '3': '试用', '4': '正式', '5': '已离职', '6': '已删除' };
@@ -72,6 +90,7 @@ export default function Staff() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [accounts, setAccounts] = useState([]);
+  const [organizationRoot, setOrganizationRoot] = useState(null);
   const [selectedKey, setSelectedKey] = useState('');
   const [expanded, setExpanded] = useState(new Set());
   const [nameQuery, setNameQuery] = useState('');
@@ -85,9 +104,11 @@ export default function Staff() {
   const loadOrganization = async () => {
     setOrgLoading(true);
     try {
-      const organization = await api.listOrganizationTree();
-      setAccounts(organization || []);
-      setExpanded(new Set((organization || []).map((item) => 'account:' + item.id)));
+      const organization = await api.listOrganizationTree() || {};
+      const items = organization.accounts || [];
+      setOrganizationRoot(organization.root || null);
+      setAccounts(items);
+      setExpanded(expandedKeysOf(organization.root, items));
     } catch (failure) {
       reportRequestError(failure, '组织架构加载失败');
     } finally {
@@ -105,7 +126,7 @@ export default function Staff() {
     return () => clearTimeout(timer);
   }, [nameQuery]);
 
-  const { roots, departments, byKey } = useMemo(() => buildOrganizationTree(accounts), [accounts]);
+  const { roots, departments, byKey } = useMemo(() => buildOrganizationTree(accounts, organizationRoot), [accounts, organizationRoot]);
   const departmentsById = useMemo(() => new Map(departments.map((item) => [String(item.id), item])), [departments]);
 
   useEffect(() => {
@@ -114,7 +135,9 @@ export default function Staff() {
       return;
     }
     if (!selectedKey || !byKey.has(selectedKey)) {
-      setSelectedKey((roots[0].children[0] || roots[0]).key);
+      // 进入页面默认选中根节点，查询整个 root 组织下的员工。
+      if (roots[0].kind === 'root') setSelectedKey(roots[0].key);
+      else setSelectedKey((roots[0].children[0] || roots[0]).key);
     }
   }, [roots, byKey, selectedKey]);
 
@@ -132,6 +155,8 @@ export default function Staff() {
   // 当前选中节点的员工范围：账套 = 账套自身 + 其下全部部门；部门 = 自身 + 全部下级部门。
   const scopeIds = useMemo(() => {
     if (!selected) return [];
+    // 根节点不限定部门范围，后端按租户 organization_id 返回全部员工。
+    if (selected.kind === 'root') return [];
     const ids = [String(selected.id)];
     if (selected.kind === 'account') {
       departments.forEach((item) => {

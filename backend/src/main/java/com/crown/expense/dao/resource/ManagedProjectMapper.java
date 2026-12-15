@@ -12,18 +12,15 @@ import java.util.List;
 @Mapper
 public interface ManagedProjectMapper {
     List<ManagedProject> selectOptions(@Param("organizationId") String organizationId);
-    /** 查询组织下全部项目。 */
-    List<ManagedProject> selectAll(@Param("organizationId") String organizationId);
-
-    /** 统计组织下符合条件的项目数量。 */
 
     /** 检查同一组织内是否已有其他项目使用该编码。 */
     long countByCode(@Param("organizationId") String organizationId, @Param("code") String code,
                      @Param("excludeId") String excludeId);
 
     /** 分页查询组织下符合条件的项目。 */
-    List<ManagedProject> page(@Param("organizationId") String organizationId, @Param("keyword") String keyword,
-                              @Param("limit") int limit, @Param("offset") long offset);
+    List<ManagedProject> page(@Param("organizationId") String organizationId, @Param("code") String code,
+                              @Param("name") String name, @Param("organization") String organization,
+                              @Param("manager") String manager, @Param("limit") int limit, @Param("offset") long offset);
 
     /** 查询单个项目。 */
     ManagedProject selectOne(@Param("organizationId") String organizationId, @Param("id") String id);

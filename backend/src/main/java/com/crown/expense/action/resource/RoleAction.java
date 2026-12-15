@@ -80,11 +80,6 @@ public class RoleAction {
         return ApiEnvelope.ok(roleService.pageMembers(id, pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize, keyword, actors.current(request)));
     }
 
-    @GetMapping("/settings/roles/{id}/members/ids")
-    public ApiEnvelope<List<String>> roleMemberIds(@PathVariable String id, HttpServletRequest request) {
-        return ApiEnvelope.ok(roleService.memberUserIds(id, actors.current(request)));
-    }
-
     @PostMapping("/settings/roles/{id}/members")
     /** 批量分配成员；body 携带 userIds 与 scope。 */
     public ApiEnvelope<List<RoleMember>> assignMembers(@PathVariable String id, @RequestBody JsonNode body, HttpServletRequest request) {

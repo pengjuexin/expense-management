@@ -23,23 +23,28 @@ public class SupplierServiceImpl implements SupplierService {
     }
 
     @Override
-    public List<Supplier> list(Actor actor) {
-        return mapper.selectAll(actor.organizationId());
-    }
-
-    @Override
     public List<Supplier> options(Actor actor) {
         return mapper.selectOptions(actor.organizationId());
     }
 
     @Override
-    public PageResult<Supplier> page(int pageNum, int pageSize, String keyword, Actor actor) {
+    public PageResult<Supplier> page(int pageNum, int pageSize, String code, String name, String shortName,
+                                     String category, String region, String industry, String address, String language,
+                                     Actor actor) {
         int safePage = Math.max(1, pageNum);
         int safeSize = Math.min(100, Math.max(1, pageSize));
         long offset = (long) (safePage - 1) * safeSize;
-        List<Supplier> records = mapper.page(actor.organizationId(), keyword, safeSize, offset);
+        List<Supplier> records = mapper.page(actor.organizationId(), filterValue(code), filterValue(name),
+                filterValue(shortName), filterValue(category), filterValue(region), filterValue(industry),
+                filterValue(address), filterValue(language), safeSize, offset);
         long total = records.isEmpty() ? 0 : records.get(0).getTotalCount();
         return new PageResult<>(safePage, safeSize, total, records);
+    }
+
+    /** 空字符串过滤条件转为 null，表示不限制。 */
+    private static String filterValue(String value) {
+        if (value == null || value.isBlank()) return null;
+        return value.trim();
     }
 
     @Override

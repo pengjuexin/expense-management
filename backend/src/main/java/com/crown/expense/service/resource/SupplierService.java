@@ -11,11 +11,11 @@ import java.util.List;
 
 public interface SupplierService {
     List<Supplier> options(Actor actor);
-    /** 查询组织下全部供应商。 */
-    List<Supplier> list(Actor actor);
 
     /** 分页查询供应商。 */
-    PageResult<Supplier> page(int pageNum, int pageSize, String keyword, Actor actor);
+    PageResult<Supplier> page(int pageNum, int pageSize, String code, String name, String shortName,
+                              String category, String region, String industry, String address, String language,
+                              Actor actor);
 
     /** 查询单个供应商。 */
     Supplier get(String id, Actor actor);

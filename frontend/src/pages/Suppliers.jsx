@@ -5,6 +5,8 @@ import { DownloadOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icon
 import { api, reportRequestError } from '../services/api';
 import { readExcelRows, downloadExcel } from '../services/spreadsheets';
 
+const EMPTY_QUERY = { code: '', name: '', shortName: '', category: '', region: '', industry: '', address: '', language: '' };
+
 export default function Suppliers() {
   const [rows, setRows] = useState([]);
   const [page, setPage] = useState({ pageNum: 1, pageSize: 10, total: 0 });
@@ -12,8 +14,8 @@ export default function Suppliers() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [form] = Form.useForm();
-  const [query, setQuery] = useState({ keyword: '' });
-  const [appliedQuery, setAppliedQuery] = useState({ keyword: '' });
+  const [query, setQuery] = useState(EMPTY_QUERY);
+  const [appliedQuery, setAppliedQuery] = useState(EMPTY_QUERY);
 
   const importFile = async (event) => {
     const file = event.target.files?.[0];
@@ -126,9 +128,18 @@ export default function Suppliers() {
       </Space>
     </div>
     <Card className="document-filter-card" bordered={false}>
-      <Space wrap><Input allowClear placeholder="按编码、名称、简称、分类、地区、行业、地址或语言查询" value={query.keyword} onChange={(event) => setQuery((current) => ({ ...current, keyword: event.target.value }))} style={{ width: 340 }} />
+      <Space wrap>
+        <Input allowClear placeholder="供应商编码" value={query.code} onChange={(event) => setQuery((current) => ({ ...current, code: event.target.value }))} style={{ width: 150 }} />
+        <Input allowClear placeholder="名称" value={query.name} onChange={(event) => setQuery((current) => ({ ...current, name: event.target.value }))} style={{ width: 180 }} />
+        <Input allowClear placeholder="简称" value={query.shortName} onChange={(event) => setQuery((current) => ({ ...current, shortName: event.target.value }))} style={{ width: 130 }} />
+        <Input allowClear placeholder="分类" value={query.category} onChange={(event) => setQuery((current) => ({ ...current, category: event.target.value }))} style={{ width: 120 }} />
+        <Input allowClear placeholder="地区" value={query.region} onChange={(event) => setQuery((current) => ({ ...current, region: event.target.value }))} style={{ width: 120 }} />
+        <Input allowClear placeholder="行业" value={query.industry} onChange={(event) => setQuery((current) => ({ ...current, industry: event.target.value }))} style={{ width: 120 }} />
+        <Input allowClear placeholder="办公地址" value={query.address} onChange={(event) => setQuery((current) => ({ ...current, address: event.target.value }))} style={{ width: 200 }} />
+        <Input allowClear placeholder="语言" value={query.language} onChange={(event) => setQuery((current) => ({ ...current, language: event.target.value }))} style={{ width: 100 }} />
         <Button type="primary" onClick={() => { setAppliedQuery(query); load(1, page.pageSize, query); }}>查询</Button>
-        <Button onClick={() => { const empty = { keyword: '' }; setQuery(empty); setAppliedQuery(empty); load(1, page.pageSize, empty); }}>重置</Button></Space>
+        <Button onClick={() => { setQuery(EMPTY_QUERY); setAppliedQuery(EMPTY_QUERY); load(1, page.pageSize, EMPTY_QUERY); }}>重置</Button>
+      </Space>
     </Card>
     <Card className="catalog-management-card" bodyStyle={{ padding: 0 }}>
       <Table rowKey="id" columns={columns} dataSource={rows} loading={loading || busy}
