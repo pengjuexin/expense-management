@@ -24,13 +24,13 @@ repositories {
 }
 
 dependencies {
+    // Web / REST（Spring MVC、Jackson、内嵌 Tomcat）
     implementation 'org.springframework.boot:spring-boot-starter-web'
+
+    // 数据库：连接池（HikariCP）与 MySQL/OceanBase 驱动
     implementation 'org.springframework.boot:spring-boot-starter-jdbc'
-    implementation 'org.springframework.boot:spring-boot-starter-validation'
-    implementation 'org.mybatis.spring.boot:mybatis-spring-boot-starter:3.0.4'
-    implementation 'org.bouncycastle:bcprov-jdk18on:1.78.1'
-    implementation 'org.bouncycastle:bcpkix-jdk18on:1.78.1'
-    // 爱信诺 CA 加解密厂商 JAR（aisinoEnc / ca.api）放入该目录后自动加载。
-    implementation fileTree(dir: 'libs', include: ['*.jar'])
     runtimeOnly 'com.mysql:mysql-connector-j'
+
+    // 持久层：MyBatis 与 Spring Boot 集成
+    implementation 'org.mybatis.spring.boot:mybatis-spring-boot-starter:3.0.4'
 }
