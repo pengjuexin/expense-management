@@ -19,6 +19,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api")
 public class SuppliersAction {
@@ -49,6 +51,11 @@ public class SuppliersAction {
     /** 新增供应商；关键参数：body、request。 */
     public ApiEnvelope<Supplier> createSupplier(@RequestBody Supplier body, HttpServletRequest request) {
         return ApiEnvelope.ok(supplierService.save(null, body, actors.current(request)));
+    }
+
+    @PostMapping("/settings/suppliers/batch")
+    public ApiEnvelope<?> importSuppliers(@RequestBody List<Supplier> suppliers, HttpServletRequest request) {
+        return ApiEnvelope.ok(java.util.Map.of("imported", supplierService.importBatch(suppliers, actors.current(request))));
     }
 
     @PutMapping("/settings/suppliers/{id}")

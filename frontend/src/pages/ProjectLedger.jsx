@@ -11,7 +11,7 @@ const { Option } = Select;
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：value、fallback。 */
 function amountOf(value, fallback = 0) {
-  if (value === null || value === undefined || value === '') return fallback;
+  if (value === null || value === undefined || value === '') return '\u2014';
   const amount = Number(value);
   return Number.isFinite(amount) ? amount : fallback;
 }
@@ -51,6 +51,42 @@ function preapprovalNumber(row) {
 /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function preapprovalTitle(row) {
   return row.preapprovalTitle || row.relatedDocumentName || '事前审批';
+}
+
+const DETAIL_HIDDEN_KEYS = new Set(['summary', 'amount', 'totalAmount', 'department', 'businessTypeName']);
+
+function detailValue(field, value) {
+  if (value === null || value === undefined || value === '') return '\u2014';
+  if (field?.type === 'amount') return formatCnyAmount(value);
+  if (typeof value === 'boolean') return value ? '\u662f' : '\u5426';
+  if (Array.isArray(value)) return value.map((item) => detailValue(field, item)).join('\u3001');
+  if (typeof value === 'object') return value.label || value.name || value.fileName || JSON.stringify(value);
+  if (field?.type === 'select' && Array.isArray(field.options)) {
+    const option = field.options.find((item) => String(typeof item === 'object'
+      ? item.value ?? item.label ?? '' : item) === String(value));
+    if (option) return typeof option === 'object' ? option.label || option.value : option;
+  }
+  return String(value);
+}
+
+function projectDetailGroups(formConfig, formData) {
+  const seen = new Set();
+  const groups = (formConfig?.groups || []).map((group) => ({
+    id: group.id || group.name,
+    name: group.name,
+    fields: (group.fields || []).filter((field) => {
+      if (!field.key || seen.has(field.key) || DETAIL_HIDDEN_KEYS.has(field.key) || formData[field.key] === undefined) return false;
+      seen.add(field.key);
+      return true;
+    }).map((field) => ({ ...field, value: detailValue(field, formData[field.key]) })),
+  })).filter((group) => group.fields.length);
+  const ungrouped = (formConfig?.schema?.fields || []).filter((field) => {
+    if (!field.key || seen.has(field.key) || DETAIL_HIDDEN_KEYS.has(field.key) || formData[field.key] === undefined) return false;
+    seen.add(field.key);
+    return true;
+  }).map((field) => ({ ...field, value: detailValue(field, formData[field.key]) }));
+  if (ungrouped.length) groups.unshift({ id: 'base-fields', name: '\u57fa\u672c\u4fe1\u606f', fields: ungrouped });
+  return groups;
 }
 
 export default function ProjectLedger() {
@@ -139,15 +175,8 @@ export default function ProjectLedger() {
 
   const detailDocument = selectedDetail?.document || {};
   const detailForm = selectedDetail?.formData || detailDocument.formData || {};
+  const detailGroups = projectDetailGroups(selectedDetail?.formConfig, detailForm);
   const selectedAmount = selectedRow ? projectAmount(detailDocument.totalAmount ? { totalAmount: detailDocument.totalAmount } : selectedRow) : 0;
-  const detailFields = selectedRow ? [
-    ['项目名称', detailForm.projectName || selectedRow.projectName || selectedRow.summary || '—'],
-    ['项目类型', detailForm.projectType || selectedRow.projectType || '—'],
-    ['预估含税金额', formatCnyAmount(detailForm.estimatedTaxInclusiveAmount ?? detailForm.estimate ?? selectedAmount)],
-    ['约定税率', detailForm.agreedTaxRate || detailForm.taxRate || '—'],
-    ['约定发票类型', detailForm.agreedInvoiceType || detailForm.invoiceType || '—'],
-    ['立项金额', formatCnyAmount(detailDocument.totalAmount ?? selectedRow.projectAmount ?? selectedAmount)],
-  ] : [];
 
   return <>
     <div className="page-heading">
@@ -192,9 +221,16 @@ export default function ProjectLedger() {
         <section className="project-ledger-detail-card">
           <div className="project-ledger-detail-heading"><b>事前审批信息</b><span>{preapprovalNumber(selectedRow)}</span></div>
           <div className="project-ledger-detail-rows">
-            {detailLoading ? <div className="project-ledger-detail-row"><span>正在加载详情…</span></div> : detailFields.map(([label, value]) => <div className="project-ledger-detail-row" key={label}>
-              <label>{label}</label><span>{value}</span>
-            </div>)}
+            {detailLoading ? <div className="project-ledger-detail-row"><span>正在加载详情…</span></div> : <>
+              <div className="project-ledger-detail-row"><label>{"\u6458\u8981"}</label><span>{detailDocument.summary || selectedRow.summary || "\u2014"}</span></div>
+              <div className="project-ledger-detail-row"><label>{"\u7533\u8bf7\u91d1\u989d"}</label><span>{formatCnyAmount(detailDocument.totalAmount ?? selectedRow.projectAmount ?? selectedAmount)}</span></div>
+              {detailGroups.map((group) => <React.Fragment key={group.id}>
+                {group.name && <div className="project-ledger-detail-group-title">{group.name}</div>}
+                {group.fields.map((field) => <div className="project-ledger-detail-row" key={field.key}>
+                  <label>{field.label || field.key}</label><span>{field.value}</span>
+                </div>)}
+              </React.Fragment>)}
+            </>}
           </div>
         </section>
       </div>}

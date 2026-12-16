@@ -12,6 +12,7 @@ import com.crown.expense.pojo.resource.Role;
 import com.crown.expense.service.config.ConfigService;
 import com.crown.expense.service.document.DocumentService;
 import com.crown.expense.service.finance.FinanceService;
+import com.crown.expense.service.lease.LeaseService;
 import com.crown.expense.security.Actor;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.slf4j.Logger;
@@ -37,15 +38,18 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
     private final DocumentService documents;
     private final ApprovalRoleResolver roleResolver;
     private final FinanceService finance;
+    private final LeaseService leases;
 
     public ApprovalWorkflowServiceImpl(ApprovalService queries, Jsons jsons, ConfigService configs,
-                           DocumentService documents, ApprovalRoleResolver roleResolver, FinanceService finance) {
+                           DocumentService documents, ApprovalRoleResolver roleResolver, FinanceService finance,
+                           LeaseService leases) {
         this.queries = queries;
         this.jsons = jsons;
         this.configs = configs;
         this.documents = documents;
         this.roleResolver = roleResolver;
         this.finance = finance;
+        this.leases = leases;
     }
 
     /** 查询数据；关键参数：tab、actor。 */
@@ -143,9 +147,12 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
             documents.updateApprovalStatus(type, id, actor.organizationId(), type.equals("PREAPPROVAL") ? "EFFECTIVE" : "APPROVED");
             queries.setInstanceStatus("COMPLETED", task.instanceId());
             if (documents.latestPendingChange(type, id) != null) documents.resolvePendingChange(type, id, true);
-            if (!"PREAPPROVAL".equalsIgnoreCase(type)) {
-                finance.generateForApprovedDocument(type, id, body.path("paymentMethodId").asText(""), actor);
+            if ("PREAPPROVAL".equals(type)) {
+                JsonNode approved = documents.findRaw(type, id);
+                leases.syncApprovedPreapproval(approved, actor);
+                return approved;
             }
+            finance.generateForApprovedDocument(type, id, body.path("paymentMethodId").asText(""), actor);
         } else {
             queries.setInstanceStep(nextIndex, task.instanceId());
             createTasks(task.instanceId(), type, id, nextIndex, steps.get(nextIndex), actor);

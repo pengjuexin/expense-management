@@ -188,7 +188,9 @@ public class DocumentServiceImpl implements DocumentService {
         String id = UUID.randomUUID().toString();
         String formId = jsons.text(payload, "formId", type);
         String businessTypeId = jsons.text(payload, "businessTypeId", formId);
-        boolean checkInvoice = requireDocumentOptions(formId).path("needInvoice").asBoolean();
+        JsonNode options = requireDocumentOptions(formId);
+        boolean checkInvoice = options.path("needInvoice").asBoolean();
+        boolean paymentDetailsEnabled = options.path("needDetail").asBoolean(false);
         JsonNode validationForm = resolveDraftForm(formId, payload);
         long formVersion = payload.path("formVersionId").asLong(jsons.number(validationForm, "formVersionId", 1));
         String documentNo = nextDocumentNo(type);
@@ -204,7 +206,7 @@ public class DocumentServiceImpl implements DocumentService {
         BigDecimal amount = amountFor(checkInvoice, formData);
         mapper.insertDocument(type, id, actor.organizationId(), documentNo, formId, businessTypeId, formVersion,
                 documentTypeName, summary, accountSet, actor.id(), actor.name(), jsons.text(formData, "department", null), amount);
-        typedStore.save(type, id, actor.organizationId(), formId, formVersion, formData);
+        typedStore.save(type, id, actor.organizationId(), formId, formVersion, formData, paymentDetailsEnabled);
         if (checkInvoice) {
             // 保存发票与申请单的关联，查验结果初始为 PENDING。
             invoiceDetails.syncAfterSave(actor.organizationId(), type, id, invoiceRows(formData));
@@ -224,7 +226,9 @@ public class DocumentServiceImpl implements DocumentService {
         JsonNode formData = payload.path("formData");
         validateFormDataShape(formData);
         String formId = jsons.text(payload, "formId", existing.path("formId").asText());
-        boolean checkInvoice = requireDocumentOptions(formId).path("needInvoice").asBoolean();
+        JsonNode options = requireDocumentOptions(formId);
+        boolean checkInvoice = options.path("needInvoice").asBoolean();
+        boolean paymentDetailsEnabled = options.path("needDetail").asBoolean(false);
         JsonNode validationForm = resolveDraftForm(formId, payload);
         long formVersion = payload.path("formVersionId").asLong(jsons.number(validationForm, "formVersionId", 1));
         String summary = jsons.text(payload, "summary", jsons.text(formData, "summary", existing.path("summary").asText()));
@@ -239,7 +243,7 @@ public class DocumentServiceImpl implements DocumentService {
         mapper.updateDocument(formId, jsons.text(payload, "businessTypeId", formId), formVersion,
                 documentTypeName, summary, accountSet, jsons.text(formData, "department", null),
                 amountFor(checkInvoice, formData), id);
-        typedStore.save(type, id, actor.organizationId(), formId, formVersion, formData);
+        typedStore.save(type, id, actor.organizationId(), formId, formVersion, formData, paymentDetailsEnabled);
         if (checkInvoice) {
             // 发票号码被删除或关键信息变更时，同步失效/清理原查验结果。
             invoiceDetails.syncAfterSave(actor.organizationId(), type, id, invoiceRows(formData));
@@ -281,6 +285,9 @@ public class DocumentServiceImpl implements DocumentService {
         JsonNode options = configs.documentOptions(formId, true);
         if (options == null) options = jsons.mapper().createObjectNode();
         boolean checkInvoice = options.path("needInvoice").asBoolean();
+        if (!options.path("needDetail").asBoolean(false)) {
+            typedStore.clearPaymentDetails(type, id);
+        }
         validateInvoiceRows(checkInvoice, existing.path("formData"));
         validatePreapprovalAndBudget(existing, options, checkInvoice);
         if (checkInvoice) {
@@ -294,6 +301,9 @@ public class DocumentServiceImpl implements DocumentService {
         Map<String, Object> header = mapper.findById(type, id);
         ObjectNode submitted = existing.deepCopy();
         submitted.put("status", "PENDING_APPROVAL");
+        if (!options.path("needDetail").asBoolean(false) && submitted.path("formData") instanceof ObjectNode formData) {
+            removePaymentDetails(formData);
+        }
         submitted.put("updatedAt", formatTimestamp(value(header, "updatedAt", "updated_at")));
         submitted.put("submittedAt", formatTimestamp(value(header, "submittedAt", "submitted_at")));
         return submitted;
@@ -339,7 +349,10 @@ public class DocumentServiceImpl implements DocumentService {
         change.put("actorId", actor.id());
         mapper.markChangePending(reason, id);
         mapper.insertChange(change);
-        insertChangeFields(changeId, formData);
+        JsonNode options = requireDocumentOptions(formId);
+        ObjectNode changeFormData = formData.deepCopy();
+        if (!options.path("needDetail").asBoolean(false)) removePaymentDetails(changeFormData);
+        insertChangeFields(changeId, changeFormData);
         mapper.updateSubmittedAt(id);
         return findRaw(type, id);
     }
@@ -446,11 +459,19 @@ public class DocumentServiceImpl implements DocumentService {
                     jsons.text(change, "accountSetCode", existing.path("accountSetCode").asText()),
                     jsons.text(change, "department", null), amount, id);
             // 单据主表更新后必须同步 typed 侧表，运行期读取不再回退 JSON。
-            typedStore.save(type, id, organizationId, formId, formVersion, formData);
+            boolean paymentDetailsEnabled = requireDocumentOptions(formId).path("needDetail").asBoolean(false);
+            typedStore.save(type, id, organizationId, formId, formVersion, formData, paymentDetailsEnabled);
         } else {
             mapper.updateChangeReturned(id);
         }
         mapper.resolveChange(approved ? "APPROVED" : "RETURNED", changeId);
+    }
+
+    /** 关联付款关闭时剔除所有新旧付款字段，避免隐藏字段继续写入或随单提交。 */
+    private void removePaymentDetails(ObjectNode formData) {
+        for (String key : List.of("paymentDetails", "paymentRows", "paymentAmount", "payeeName", "payeeUnit", "bankName", "bankAccount")) {
+            formData.remove(key);
+        }
     }
 
     private String truncate(String value, int max) {
@@ -506,22 +527,18 @@ public class DocumentServiceImpl implements DocumentService {
     public JsonNode projectLedgerDetail(String documentId, Actor actor) {
         Map<String, Object> record = mapper.projectLedgerDetail(actor.organizationId(), documentId);
         if (record == null) throw ApiException.notFound("项目台账记录不存在");
-        ObjectNode document = jsons.mapper().createObjectNode();
-        document.put("documentId", stringValue(record.get("documentId")));
-        document.put("documentNo", stringValue(record.get("documentNo")));
-        document.put("documentTypeName", stringValue(record.get("documentTypeName")));
-        document.put("status", stringValue(record.get("status")));
-        document.put("totalAmount", decimalValue(record.get("totalAmount")));
-        ObjectNode formData = jsons.mapper().createObjectNode();
-        put(formData, "projectName", record.get("projectName"));
-        put(formData, "projectType", record.get("projectType"));
-        put(formData, "estimatedTaxInclusiveAmount", record.get("estimatedTaxInclusiveAmount"));
-        Object taxRate = record.get("taxRateText") != null ? record.get("taxRateText") : record.get("taxRate");
-        put(formData, "taxRate", taxRate);
-        put(formData, "invoiceType", record.get("invoiceType"));
+        JsonNode document = row(record, "PREAPPROVAL");
+        String formId = document.path("formId").asText();
+        if (formId.isBlank()) formId = document.path("businessTypeId").asText("PREAPPROVAL");
+        if (formId.isBlank()) formId = "PREAPPROVAL";
+        long storedFormVersionId = document.path("formVersionId").asLong(0L);
+        Long formVersionId = storedFormVersionId > 0 ? storedFormVersionId : null;
+        // Use the form definition version stored on this document, not the currently published version.
+        JsonNode formConfig = configs.form(formId, formVersionId);
         ObjectNode result = jsons.mapper().createObjectNode();
         result.set("document", document);
-        result.set("formData", formData);
+        result.set("formData", document.path("formData"));
+        result.set("formConfig", formConfig);
         return result;
     }
 

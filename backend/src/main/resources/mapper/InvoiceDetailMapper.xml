@@ -63,6 +63,10 @@
   </select>
 
   <delete id="deleteById">DELETE FROM feikong_invoice_detail WHERE invoice_detail_id=#{invoiceDetailId}</delete>
+  <delete id="deleteByIds">
+    DELETE FROM feikong_invoice_detail WHERE invoice_detail_id IN
+    <foreach collection="invoiceDetailIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+  </delete>
 
   <delete id="deleteByDocument">
     DELETE FROM feikong_invoice_detail
@@ -91,5 +95,22 @@
       verify_status=VALUES(verify_status),
       verify_message=VALUES(verify_message),
       verified_at=VALUES(verified_at)
+  </insert>
+  <insert id="upsertBatch">
+    INSERT INTO feikong_invoice_detail(
+      invoice_detail_id, organization_id, document_type, document_id,
+      invoice_type, invoice_code, invoice_no, tax_rate, invoice_date, amount, tax_amount, net_amount, check_code,
+      verify_status, verify_message, verified_at
+    ) VALUES
+    <foreach collection="rows" item="row" separator=",">
+      (#{row.invoiceDetailId}, #{row.organizationId}, #{row.type}, #{row.documentId},
+       #{row.invoiceType}, #{row.invoiceCode}, #{row.invoiceNo}, #{row.taxRate}, NULLIF(#{row.invoiceDate},''),
+       #{row.amount}, #{row.taxAmount}, #{row.netAmount}, #{row.checkCode}, #{row.verifyStatus}, #{row.verifyMessage},
+       IF(#{row.verifyStatus}='PENDING', NULL, CURRENT_TIMESTAMP(3)))
+    </foreach>
+    ON DUPLICATE KEY UPDATE invoice_type=VALUES(invoice_type), invoice_code=VALUES(invoice_code),
+      tax_rate=VALUES(tax_rate), invoice_date=VALUES(invoice_date), amount=VALUES(amount),
+      tax_amount=VALUES(tax_amount), net_amount=VALUES(net_amount), check_code=VALUES(check_code),
+      verify_status=VALUES(verify_status), verify_message=VALUES(verify_message), verified_at=VALUES(verified_at)
   </insert>
 </mapper>

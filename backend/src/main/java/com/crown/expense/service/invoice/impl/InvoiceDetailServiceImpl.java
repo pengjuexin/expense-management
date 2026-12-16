@@ -81,22 +81,28 @@ public class InvoiceDetailServiceImpl implements InvoiceDetailService {
         List<InvoiceDetail> existing = byDocument(organizationId, type, documentId);
         Set<String> currentNos = current.keySet();
         Map<String, InvoiceDetail> existingByNo = new LinkedHashMap<>();
+        List<String> deletedIds = new ArrayList<>();
+        List<Map<String, Object>> pendingRows = new ArrayList<>();
         for (InvoiceDetail detail : existing) {
             String invoiceNo = InvoiceDetailService.normalizeInvoiceNo(detail.invoiceNo());
             existingByNo.put(invoiceNo, detail);
             if (!currentNos.contains(invoiceNo)) {
-                mapper.deleteById(detail.invoiceDetailId());
+                deletedIds.add(detail.invoiceDetailId());
             }
         }
+        if (!deletedIds.isEmpty()) mapper.deleteByIds(deletedIds);
         for (Map.Entry<String, InvoiceRow> entry : current.entrySet()) {
             InvoiceDetail detail = existingByNo.get(entry.getKey());
             if (detail == null) {
                 // 新建单据或新增发票行：先登记关联，查验结果等待查验接口回填。
-                upsertVerification(organizationId, type, documentId, entry.getValue(), "PENDING", null);
+                pendingRows.add(verificationRow(organizationId, type, documentId, entry.getValue(), "PENDING", null));
             } else if (!InvoiceDetailService.sameInvoice(detail, entry.getValue())) {
                 // 发票关键信息发生变化，旧查验结果失效，提交前必须重新查验。
-                upsertVerification(organizationId, type, documentId, entry.getValue(), "PENDING", null);
+                pendingRows.add(verificationRow(organizationId, type, documentId, entry.getValue(), "PENDING", null));
             }
+        }
+        for (int start = 0; start < pendingRows.size(); start += 250) {
+            mapper.upsertBatch(pendingRows.subList(start, Math.min(start + 250, pendingRows.size())));
         }
     }
 
@@ -182,6 +188,27 @@ public class InvoiceDetailServiceImpl implements InvoiceDetailService {
             if (!invoiceNo.isBlank()) result.put(invoiceNo, row);
         }
         return result;
+    }
+
+    private Map<String, Object> verificationRow(String organizationId, String type, String documentId,
+                                                InvoiceRow row, String verifyStatus, String verifyMessage) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("invoiceDetailId", UUID.randomUUID().toString());
+        values.put("organizationId", organizationId);
+        values.put("type", type);
+        values.put("documentId", documentId);
+        values.put("invoiceType", row.invoiceType());
+        values.put("invoiceCode", row.invoiceCode());
+        values.put("invoiceNo", InvoiceDetailService.normalizeInvoiceNo(row.invoiceNo()));
+        values.put("taxRate", row.taxRate());
+        values.put("invoiceDate", blankToNull(row.invoiceDate()));
+        values.put("amount", row.amount());
+        values.put("taxAmount", row.taxAmount());
+        values.put("netAmount", row.netAmount());
+        values.put("checkCode", row.checkCode());
+        values.put("verifyStatus", verifyStatus);
+        values.put("verifyMessage", truncate(verifyMessage));
+        return values;
     }
 
     private InvoiceDetail detail(Map<String, Object> row) {

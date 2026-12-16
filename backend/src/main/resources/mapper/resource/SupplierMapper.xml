@@ -21,6 +21,13 @@
     WHERE organization_id = #{organizationId} AND LOWER(TRIM(supplier_code)) = LOWER(TRIM(#{code}))
       AND supplier_id &lt;&gt; #{excludeId}
   </select>
+  <select id="findExistingCodes" resultType="string">
+    SELECT supplier_code FROM feikong_resource_supplier
+    WHERE organization_id = #{organizationId} AND
+    <foreach collection="codes" item="code" open="(" separator=" OR " close=")">
+      LOWER(TRIM(supplier_code)) = LOWER(TRIM(#{code}))
+    </foreach>
+  </select>
   <select id="page" resultType="com.crown.expense.pojo.resource.Supplier">
     SELECT <include refid="supplierColumns"/>, COUNT(*) OVER() AS totalCount FROM feikong_resource_supplier
     WHERE organization_id = #{organizationId}
@@ -47,6 +54,19 @@
       short_name=VALUES(short_name), category=VALUES(category), region=VALUES(region),
       industry=VALUES(industry), office_address=VALUES(office_address), language=VALUES(language),
       updated_by=VALUES(updated_by)
+  </insert>
+  <insert id="upsertBatch">
+    INSERT INTO feikong_resource_supplier(supplier_id, organization_id, supplier_code, supplier_name, short_name,
+      category, region, industry, office_address, language, created_by, updated_by)
+    VALUES
+    <foreach collection="suppliers" item="supplier" separator=",">
+      (#{supplier.id}, #{organizationId}, #{supplier.code}, #{supplier.name}, #{supplier.shortName},
+       #{supplier.category}, #{supplier.region}, #{supplier.industry}, #{supplier.address}, #{supplier.language},
+       #{actorId}, #{actorId})
+    </foreach>
+    ON DUPLICATE KEY UPDATE supplier_code=VALUES(supplier_code), supplier_name=VALUES(supplier_name),
+      short_name=VALUES(short_name), category=VALUES(category), region=VALUES(region),
+      industry=VALUES(industry), office_address=VALUES(office_address), language=VALUES(language), updated_by=VALUES(updated_by)
   </insert>
   <delete id="delete">
     DELETE FROM feikong_resource_supplier

@@ -37,6 +37,7 @@ public interface ConfigMapper {
 
     Map<String, Object> selectVersionHeader(@Param("versionId") Long versionId);
     Map<String, Object> selectSystemVersion(@Param("kind") String kind, @Param("key") String key);
+    Long selectLatestPublishedVersionId(@Param("kind") String kind, @Param("key") String key);
     Integer nextVersion(@Param("kind") String kind, @Param("key") String key);
     int insertVersionHeader(Map<String, Object> version);
 

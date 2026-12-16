@@ -32,7 +32,7 @@ export default function ProjectManagement() {
         return [key, index < 0 ? '' : String(row[index] || '').trim()];
       }))).filter((row) => row.code && row.name);
       if (!imported.length) throw new Error('找不到有效数据，请检查项目编码和名称列');
-      for (const row of imported) await api.saveManagedProject(null, row);
+      await api.importManagedProjects(imported);
       message.success(`成功导入 ${imported.length} 条项目`);
       await load(1);
     } catch (failure) { reportRequestError(failure, '项目导入失败'); }

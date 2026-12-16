@@ -19,6 +19,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api")
 public class ManagedProjectAction {
@@ -47,6 +49,11 @@ public class ManagedProjectAction {
     /** 新增项目；关键参数：body、request。 */
     public ApiEnvelope<ManagedProject> createProject(@RequestBody ManagedProject body, HttpServletRequest request) {
         return ApiEnvelope.ok(projectService.save(null, body, actors.current(request)));
+    }
+
+    @PostMapping("/settings/projects/batch")
+    public ApiEnvelope<?> importProjects(@RequestBody List<ManagedProject> projects, HttpServletRequest request) {
+        return ApiEnvelope.ok(java.util.Map.of("imported", projectService.importBatch(projects, actors.current(request))));
     }
 
     @PutMapping("/settings/projects/{id}")

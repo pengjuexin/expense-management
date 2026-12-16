@@ -8,10 +8,14 @@ import moment from 'moment';
 import ApplicationFlow from '../components/ApplicationFlow';
 import DateField from '../components/DateField';
 import { api, reportRequestError } from '../services/api';
-import { formatCnyAmount } from '../formatters';
+import { formatCnyAmount, formatPreapprovalDescription } from '../formatters';
 import { downloadExcel } from '../services/spreadsheets';
 
 const { Option } = Select;
+function leasePreapprovalDescription(row) {
+  return formatPreapprovalDescription({ ...row, summary: row.preapprovalSummary, documentTypeName: '租房事项审批' });
+}
+
 const EMPTY_LEASE_FILTERS = { store: '', lessor: '', status: '', range: '', invoice: '', contractNo: '' };
 const STATUS_OPTIONS = ['执行中', '已到期', '已结清'];
 const RANGE_OPTIONS = [
@@ -43,15 +47,16 @@ function termText(months) {
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function daysRemaining(row) {
-  if (Number.isFinite(Number(row.daysRemaining))) return Number(row.daysRemaining);
+  if (typeof row.daysRemaining === 'number' && Number.isFinite(row.daysRemaining)) return row.daysRemaining;
   const end = moment(row.endDate, 'YYYY-MM-DD', true).startOf('day');
-  return end.isValid() ? end.diff(moment().startOf('day'), 'days') : 0;
+  return end.isValid() ? end.diff(moment().startOf('day'), 'days') : null;
 }
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function statusOf(row) {
   if (row.contractStatus === '已结清') return '已结清';
   const days = daysRemaining(row);
+  if (days === null) return '待补充租期';
   if (days < 0) return '已到期';
   if (days <= 7) return '7天内到期';
   if (days <= 30) return '30天内到期';
@@ -256,7 +261,7 @@ function LeaseDetail({ row }) {
     </section>
     <section className="lease-detail-section">
       <div className="lease-detail-section-title">立项租赁信息（事前审批填报）</div>
-      <div className="lease-detail-source">来源：房租专项 · {row.preapprovalSummary || '租房事项审批'}（{row.registrationNo || '—'}）</div>
+      <div className="lease-detail-source">来源：{leasePreapprovalDescription(row)}</div>
       {renderDescriptions([
         ['出租方名称', row.lessor], ['合同编号', row.contractNo], ['地址', row.address], ['面积', row.area ? row.area + ' m²' : '—'],
         ['合同年限', termText(months)], ['月租金（元）', formatCnyAmount(row.monthlyRent)], ['押金（元）', formatCnyAmount(row.deposit)],
@@ -271,7 +276,7 @@ function LeaseDetail({ row }) {
     <section className="lease-detail-section">
       <div className="lease-detail-section-title">关联单证（全量信息）</div>
       {renderDescriptions([
-        ['关联事前审批单', (row.registrationNo || '—') + ' · ' + (row.preapprovalSummary || '房租专项')],
+        ['关联事前审批单', leasePreapprovalDescription(row)],
         ['关联预付款单', prepayments.map((item) => item.documentNo).join('、') || '—'],
         ['关联结算报销单', row.settlementDocumentNo || '—'],
         ['续租申请单', (row.renewals || []).map((item) => item.documentNo).join('、') || '—'],
@@ -482,7 +487,10 @@ export default function Leases() {
           api.listLeases({ pageNum: index + 2, pageSize: 100, range: '30' })));
         pages.forEach((result) => allRows.push(...(result?.records || [])));
       }
-      const eligible = allRows.filter((row) => row.contractStatus !== '已结清' && daysRemaining(row) >= 0 && daysRemaining(row) <= 30);
+      const eligible = allRows.filter((row) => {
+        const days = daysRemaining(row);
+        return row.contractStatus !== '已结清' && days !== null && days >= 0 && days <= 30;
+      });
       const results = await Promise.allSettled(eligible.map((row) => api.createLeaseRenewal(row.id, defaultRenewalPayload(row))));
       const createdCount = results.filter((result) => result.status === 'fulfilled').length;
       const failedCount = results.length - createdCount;
@@ -546,7 +554,7 @@ export default function Leases() {
   const selectedPrepayment = (invoiceRow?.prepayments || []).find((item) => item.documentNo === selectedPrepaymentNo);
   const prepaymentColumns = [
     { title: '预付款单号', dataIndex: 'documentNo', width: 140 },
-    { title: '关联立项', width: 135, render: () => invoiceRow?.registrationNo || '—' },
+    { title: '关联立项', width: 135, render: () => invoiceRow ? leasePreapprovalDescription(invoiceRow) : '—' },
     { title: '项目 / 事项', width: 198, render: () => invoiceRow?.storeName || '—' },
     { title: '可核销金额', dataIndex: 'amount', width: 122, render: formatCnyAmount },
     { title: '票种 / 约定税率', width: 189, render: (_, item) => (item.invoiceMethod || '—') + ' / ' + (item.taxRate || '—') },

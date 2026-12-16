@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 @Component
 public class DocumentTypedStore {
@@ -55,7 +56,8 @@ public class DocumentTypedStore {
 
     /** 保存单据 formData 到 typed 侧表。 */
     @Transactional
-    public void save(String type, String id, String organizationId, String formId, long formVersion, JsonNode formData) {
+    public void save(String type, String id, String organizationId, String formId, long formVersion, JsonNode formData,
+                     boolean paymentDetailsEnabled) {
         if (formData == null || !formData.isObject()) return;
         FormShape shape = formShape(formId, formVersion);
         List<String> formKeys = shape.keys();
@@ -84,6 +86,7 @@ public class DocumentTypedStore {
                 continue;
             }
             if (PAYMENT_KEYS.contains(key)) {
+                if (!paymentDetailsEnabled) continue;
                 paymentCollectionKey = key;
                 appendPayments(payments, type, id, organizationId, value);
                 continue;
@@ -99,7 +102,7 @@ public class DocumentTypedStore {
         }
 
         // 兼容只有 payeeUnit/payeeName/bankAccount 而没有 paymentDetails 的旧表单。
-        if (payments.isEmpty()) {
+        if (paymentDetailsEnabled && payments.isEmpty()) {
             String payee = jsons.text(formData, "payeeUnit", jsons.text(formData, "payeeName", ""));
             if (!payee.isBlank()) {
                 payments.add(payment(type, id, organizationId, 0, formData));
@@ -112,13 +115,19 @@ public class DocumentTypedStore {
         mapper.deleteBusiness(type, id);
         mapper.insertBusiness(type, id, organizationId, business);
         mapper.deleteItems(type, id);
-        for (Map<String, Object> item : items) mapper.insertItem(item);
+        insertBatches(items, mapper::insertItems);
         mapper.deletePayments(type, id);
-        for (Map<String, Object> payment : payments) mapper.insertPayment(payment);
+        insertBatches(payments, mapper::insertPayments);
         mapper.deleteAttachments(type, id);
-        for (Map<String, Object> attachment : attachments) mapper.insertAttachment(attachment);
+        insertBatches(attachments, mapper::insertAttachments);
         mapper.deleteAttributes(type, id);
-        for (Map<String, Object> attribute : attributes) mapper.insertAttribute(attribute);
+        insertBatches(attributes, mapper::insertAttributes);
+    }
+
+    /** 配置关闭关联付款后，清理草稿中的旧付款明细。 */
+    @Transactional
+    public void clearPaymentDetails(String type, String id) {
+        mapper.deletePayments(type, id);
     }
 
     /** 批量组装单据时需要透传的单据头信息。 */
@@ -307,6 +316,12 @@ public class DocumentTypedStore {
         mapper.deletePayments(type, id);
         mapper.deleteAttachments(type, id);
         mapper.deleteAttributes(type, id);
+    }
+
+    private void insertBatches(List<Map<String, Object>> rows, Consumer<List<Map<String, Object>>> insert) {
+        for (int start = 0; start < rows.size(); start += 250) {
+            insert.accept(rows.subList(start, Math.min(start + 250, rows.size())));
+        }
     }
 
     private Map<String, String> uniqueBusinessMappings(List<String> formKeys) {

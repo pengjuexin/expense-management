@@ -17,6 +17,13 @@
     WHERE organization_id = #{organizationId} AND LOWER(TRIM(project_code)) = LOWER(TRIM(#{code}))
       AND managed_project_id &lt;&gt; #{excludeId}
   </select>
+  <select id="findExistingCodes" resultType="string">
+    SELECT project_code FROM feikong_resource_managed_project
+    WHERE organization_id = #{organizationId} AND
+    <foreach collection="codes" item="code" open="(" separator=" OR " close=")">
+      LOWER(TRIM(project_code)) = LOWER(TRIM(#{code}))
+    </foreach>
+  </select>
   <select id="page" resultType="com.crown.expense.pojo.resource.ManagedProject">
     SELECT <include refid="projectColumns"/>, COUNT(*) OVER() AS totalCount FROM feikong_resource_managed_project
     WHERE organization_id = #{organizationId}
@@ -42,6 +49,17 @@
     ON DUPLICATE KEY UPDATE project_code=VALUES(project_code), project_name=VALUES(project_name),
       organization_name=VALUES(organization_name), manager_name=VALUES(manager_name),
       updated_by=VALUES(updated_by)
+  </insert>
+  <insert id="upsertBatch">
+    INSERT INTO feikong_resource_managed_project(managed_project_id, organization_id, project_code, project_name,
+      organization_name, manager_name, created_by, updated_by)
+    VALUES
+    <foreach collection="projects" item="project" separator=",">
+      (#{project.id}, #{organizationId}, #{project.code}, #{project.name}, #{project.organization},
+       #{project.manager}, #{actorId}, #{actorId})
+    </foreach>
+    ON DUPLICATE KEY UPDATE project_code=VALUES(project_code), project_name=VALUES(project_name),
+      organization_name=VALUES(organization_name), manager_name=VALUES(manager_name), updated_by=VALUES(updated_by)
   </insert>
   <delete id="delete">
     DELETE FROM feikong_resource_managed_project

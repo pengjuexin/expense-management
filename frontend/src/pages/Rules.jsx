@@ -250,9 +250,9 @@ export default function Rules() {
       const family = familyRoot?.family || familyRoot?.id || node?.family;
       const newId = idFor(values.name);
       const addition = mode === 'add-folder'
-        ? { id: newId, name: values.name, kind: 'folder', family, enabled: true, ownForm: true, ownFlow: true, children: [] }
+        ? { id: newId, name: values.name, kind: 'folder', family, enabled: true, children: [] }
         : { id: newId, name: values.name, kind: 'form', family, formId: newId, enabled: true,
-          status: '已发布', ownForm: true, ownFlow: true, other: {
+          status: '已发布', other: {
             needInvoice: ['REIMBURSEMENT', 'ADVANCE', 'LOAN'].includes(family),
             needDetail: ['REIMBURSEMENT', 'ADVANCE', 'LOAN'].includes(family),
             needApplicationContent: ['REIMBURSEMENT', 'ADVANCE', 'LOAN'].includes(family),
@@ -283,29 +283,14 @@ export default function Rules() {
     setCatalog(next);
   };
 
-  /** 处理用户操作；关键参数：kind、inherit。 */
-  const handleInheritance = async (kind, inherit) => {
-    const ownKey = kind === 'form' ? 'ownForm' : 'ownFlow';
-    const pointerKey = kind === 'form' ? 'formConfigId' : 'flowConfigId';
-    setSavingConfig(true);
-    try {
-      const saved = await persistNodeSettings({ [ownKey]: !inherit }, (current) => ({
-        ...current,
-        [ownKey]: !inherit,
-        ...(inherit ? { [pointerKey]: null } : {}),
-      }));
-      if (saved) message.success(inherit ? '已切换为继承上级配置' : '已切换为使用独立配置');
-      } catch (failure) { reportRequestError(failure, '保存配置失败'); }
-    finally { setSavingConfig(false); }
-  };
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const openFormDesigner = async () => {
-    const raw = await api.getOwnForm(node.formId || node.id);
+    const raw = await api.getForm(node.formId || node.id);
     setDesignerData(normalizeForm(raw, configFamily)); setDesigner({ type: 'form', nodeId: node.id, family: configFamily, isFolder: node.kind === 'folder' });
   };
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const openFlowDesigner = async () => {
-    const raw = await api.getOwnFlow(node.formId || node.id);
+    const raw = await api.getFlow(node.formId || node.id);
     setDesignerData(normalizeFlow(raw)); setDesigner({ type: 'flow', nodeId: node.id, family: configFamily });
   };
   /** 提交或保存数据；关键参数：value。 */
@@ -315,12 +300,7 @@ export default function Rules() {
     try {
       await saveOwnedConfig(designer.nodeId, type, value);
       setDesigner(null); setDesignerData(null);
-      const savedNode = findNodeById(catalog, designer.nodeId)?.node;
-      const inheritanceKey = type === 'form' ? 'ownForm' : 'ownFlow';
-      const inherited = savedNode?.[inheritanceKey] == null
-        ? savedNode?.kind === 'folder'
-        : savedNode[inheritanceKey] === false;
-      message.success(inherited ? '独立配置已保存，当前仍按继承链生效' : '独立配置已保存并生效');
+      message.success('配置已保存并生效');
     } catch (failure) { reportRequestError(failure, '配置保存失败'); }
     finally { setSavingConfig(false); }
   };
@@ -382,7 +362,6 @@ export default function Rules() {
   const subjectOptions = subjectSearch ? ledgerSubjects.filter((subject) => (
     subject.code.toLowerCase().startsWith(subjectSearch) || ledgerSubjectName(subject).toLowerCase().includes(subjectSearch)
   )).slice(0, 40).map((subject) => ({ value: subject.code, label: subject.code + ' · ' + ledgerSubjectName(subject) })) : [];
-  const canInherit = (selectedRef?.ancestors?.length || 0) > 1;
   const otherOptions = [
     ['needDetail', '关联付款'],
     ['needApplicationContent', '申请内容'],
@@ -393,26 +372,10 @@ export default function Rules() {
   const bankAccountAuxiliaryAllowed = node?.other?.needDetail === true;
   /** 转换或呈现数据；无输入参数。 */
   const renderDesignerCards = () => {
-    const ownerName = node?.kind === 'form' ? '此表单' : '此目录';
-    /** 实现此模块的界面或数据处理逻辑；关键参数：kind。 */
-    const isInheritanceEnabled = (kind) => {
-      const value = node?.[kind === 'form' ? 'ownForm' : 'ownFlow'];
-      return value === false;
-    };
-    /** 实现此模块的界面或数据处理逻辑；关键参数：kind。 */
-    const ownershipText = (kind) => {
-      const owns = node?.[kind === 'form' ? 'ownForm' : 'ownFlow'];
-      if (owns) return kind === 'form' ? '使用' + ownerName + '的独立配置' : '使用' + ownerName + '的独立审批流';
-      if (canInherit && isInheritanceEnabled(kind)) return '继承上级配置';
-      if (node?.kind === 'form') return kind === 'form' ? '使用此表单默认配置' : '使用此表单默认流程';
-      return kind === 'form' ? '使用所属单据类型默认配置' : '使用所属单据类型默认流程';
-    };
     return <div className="config-design-stack">
-      <div className={'config-design-row' + (canInherit ? '' : ' no-inheritance')}><div className="config-design-leading"><span className="config-design-icon"><ProfileOutlined /></span><div className="config-design-copy"><b>表单及业务数据</b><span>{ownershipText('form')}</span></div></div>
-        {canInherit && <><span>继承</span><Switch checked={isInheritanceEnabled('form')} disabled={savingConfig} onChange={(checked) => handleInheritance('form', checked)} /></>}
+      <div className="config-design-row"><div className="config-design-leading"><span className="config-design-icon"><ProfileOutlined /></span><div className="config-design-copy"><b>表单及业务数据</b></div></div>
         <Button icon={<SettingOutlined />} onClick={openFormDesigner}>表单设计器</Button></div>
-      <div className={'config-design-row' + (canInherit ? '' : ' no-inheritance')}><div className="config-design-leading"><span className="config-design-icon"><BranchesOutlined /></span><div className="config-design-copy"><b>审批流程</b><span>{ownershipText('flow')}</span></div></div>
-        {canInherit && <><span>继承</span><Switch checked={isInheritanceEnabled('flow')} disabled={savingConfig} onChange={(checked) => handleInheritance('flow', checked)} /></>}
+      <div className="config-design-row"><div className="config-design-leading"><span className="config-design-icon"><BranchesOutlined /></span><div className="config-design-copy"><b>审批流程</b></div></div>
         <Button icon={<SettingOutlined />} onClick={openFlowDesigner}>流程设计器</Button></div>
     </div>;
   };
@@ -471,7 +434,7 @@ export default function Rules() {
             </div></Tabs.TabPane>
             <Tabs.TabPane tab="其他配置" key="other"><div className="config-section">
               <div className="config-other-list">{otherOptions.map(([key, label]) => <div className="config-other-row" key={key}>
-                <div><b>{label}</b><span>{key === 'needDetail' ? '开启后显示付款明细，并允许报销单关联启用付款明细的事前审批单' : key === 'needApplicationContent' ? '关闭后不显示自定义申请内容表单；费用明细仍可按发票校验和科目映射填写' : key === 'needInvoice' ? '控制单据中的发票校验、OCR识读及发票验真' : key === 'requirePreapproval' ? '必须关联已生效的事前审批单，可进一步限定可关联的审批类型' : node.other?.requirePreapproval ? '超出关联立项额度时拦截提交，并要求先完成补充审批' : '请先开启“关联事前审批”'}</span></div>
+                <div><b>{label}</b><span>{key === 'needDetail' ? '开启后在当前申请单中显示付款明细；不决定可关联的事前审批类型' : key === 'needApplicationContent' ? '关闭后不显示自定义申请内容表单；费用明细仍可按发票校验和科目映射填写' : key === 'needInvoice' ? '控制单据中的发票校验、OCR识读及发票验真' : key === 'requirePreapproval' ? '必须关联已生效的事前审批单；选择允许类型后才按类型筛选，不选择时不限制类型' : node.other?.requirePreapproval ? '超出关联立项额度时拦截提交，并要求先完成补充审批' : '请先开启“关联事前审批”'}</span></div>
                 <Switch checked={key === 'projectBudgetControl'
                   ? !!node.other?.requirePreapproval && !!node.other?.[key]
                   : key === 'needApplicationContent' ? node.other?.[key] !== false : !!node.other?.[key]}
@@ -740,8 +703,15 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
     const keys = fields.map((item) => item.key);
     if (fields.some((item) => !String(item.key || '').trim() || !String(item.label || '').trim())) { message.error('请填写字段名称和绑定字段'); return; }
     if (new Set(keys).size !== keys.length) { message.error('绑定字段不能重复'); return; }
-    const mergedFields = new Map([...(value.schema?.fields || []), ...fields].map((item) => [item.key, item]));
-    onSave(normalizeForm({ ...value, groups: persistedGroups, schema: { ...(value.schema || {}), fields: [...mergedFields.values()] } }, family));
+    // 分组中的字段以当前编辑结果为准，避免改名或删除后旧字段留在 schema 中。
+    const originalGroupedKeys = new Set(normalizeGroups(value, family === 'PREAPPROVAL')
+      .flatMap((group) => group.fields.map((item) => item.key)));
+    const ungroupedFields = (value.schema?.fields || []).filter((item) => !originalGroupedKeys.has(item.key));
+    onSave(normalizeForm({
+      ...value,
+      groups: persistedGroups,
+      schema: { ...(value.schema || {}), fields: ungroupedFields },
+    }, family));
   };
   /** 实现此模块的界面或数据处理逻辑；关键参数：key、value。 */
   const setPreviewValue = (key, value) => setPreviewValues((current) => ({ ...current, [key]: value }));
@@ -812,7 +782,7 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
           <label className="designer-label">绑定字段</label><Input value={field.key} disabled={['summary', 'amount', 'totalAmount', 'sourcePreapprovalId'].includes(field.key)} onChange={(event) => updateField('key', event.target.value.replace(/\s/g, ''))} />
           <label className="designer-label">控件类型</label><Select value={field.type} onChange={(value) => { updateField('type', value); }} options={componentTypes.map(([value, label]) => ({ value, label }))} />
           <label className="designer-label">字段类型</label><Select value={['amount', 'number'].includes(field.type) ? 'Number' : field.type === 'date' ? 'Date' : 'String'} options={['String', 'Number', 'Date', 'Boolean'].map((value) => ({ value }))} onChange={(value) => updateField('valueType', value)} />
-          <label className="designer-label">组件宽度（24 栅格）</label>
+          <label className="designer-label">组件宽度</label>
           <div className="designer-width-control"><Slider min={1} max={24} step={1} value={selectedFieldWidth} onChange={(value) => updateField('width', value)} /><span>{selectedFieldWidth}/24</span></div>
           <label className="designer-label">占位提示</label><Input value={field.placeholder || ''} onChange={(event) => updateField('placeholder', event.target.value)} />
           <Checkbox checked={!!field.required} onChange={(event) => updateField('required', event.target.checked)}>是否必填</Checkbox>
@@ -823,8 +793,8 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
             <div className="designer-field-position-row">
               <Button disabled={selectedFieldIndex <= 0} onClick={() => moveField(selectedGroup, selectedFieldIndex, -1)}>上移</Button>
               <Button disabled={selectedFieldIndex < 0 || selectedFieldIndex >= (activeGroup?.fields.length || 0) - 1} onClick={() => moveField(selectedGroup, selectedFieldIndex, 1)}>下移</Button>
+              <Button danger onClick={removeField}>删除</Button>
             </div>
-            <Button danger onClick={removeField}>删除</Button>
           </div>
         </> : <><div className="designer-panel-title">组件属性</div><div className="designer-hint">选择表单中的组件以编辑属性</div></>}
         {preapproval && <div className="template-library"><div className="designer-panel-title">分组模板库</div><div className="designer-hint">选择模板，添加到表单分组的最后</div>

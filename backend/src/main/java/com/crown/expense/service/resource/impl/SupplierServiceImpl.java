@@ -10,8 +10,12 @@ import com.crown.expense.dao.resource.SupplierMapper;
 import com.crown.expense.security.Actor;
 import com.crown.expense.service.resource.SupplierService;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -70,6 +74,33 @@ public class SupplierServiceImpl implements SupplierService {
         }
         mapper.upsert(supplier, actor.organizationId(), actor.id());
         return mapper.selectOne(actor.organizationId(), supplier.getId());
+    }
+
+    @Override
+    @Transactional
+    public int importBatch(List<Supplier> suppliers, Actor actor) {
+        if (suppliers == null || suppliers.isEmpty()) return 0;
+        Set<String> codes = new HashSet<>();
+        for (Supplier supplier : suppliers) {
+            supplier.setId(supplier.getId() == null || supplier.getId().isBlank() ? UUID.randomUUID().toString() : supplier.getId());
+            supplier.setCode(emptyIfNull(supplier.getCode()).trim());
+            supplier.setName(emptyIfNull(supplier.getName()).trim());
+            supplier.setShortName(emptyIfNull(supplier.getShortName()).trim());
+            supplier.setCategory(emptyIfNull(supplier.getCategory()).trim());
+            supplier.setRegion(emptyIfNull(supplier.getRegion()).trim());
+            supplier.setIndustry(emptyIfNull(supplier.getIndustry()).trim());
+            supplier.setAddress(emptyIfNull(supplier.getAddress()).trim());
+            supplier.setLanguage(emptyIfNull(supplier.getLanguage()).trim());
+            if (!codes.add(supplier.getCode().toLowerCase(Locale.ROOT))) throw ApiException.conflict("导入文件中存在重复供应商编码：" + supplier.getCode());
+        }
+        int imported = 0;
+        for (int start = 0; start < suppliers.size(); start += 250) {
+            List<Supplier> batch = suppliers.subList(start, Math.min(start + 250, suppliers.size()));
+            List<String> existing = mapper.findExistingCodes(actor.organizationId(), batch.stream().map(Supplier::getCode).toList());
+            if (!existing.isEmpty()) throw ApiException.conflict("供应商编码已存在：" + existing.get(0));
+            imported += mapper.upsertBatch(batch, actor.organizationId(), actor.id());
+        }
+        return imported;
     }
 
     @Override

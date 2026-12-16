@@ -11,6 +11,10 @@ import java.util.Map;
 
 @Mapper
 public interface LeaseMapper {
+    String selectIdByPreapproval(@Param("organizationId") String organizationId,
+                                @Param("preapprovalNo") String preapprovalNo);
+
+    int upsertApprovedLease(Map<String, Object> lease);
     /** 查询组织下全部租赁记录。 */
     List<Map<String, Object>> selectAll(@Param("organizationId") String organizationId);
 

@@ -109,12 +109,6 @@ public class ConfigAction {
         actors.current(request); return ApiEnvelope.ok(configService.form(key, null));
     }
 
-    @GetMapping("/config/forms/{key}/own")
-    /** 执行业务处理；关键参数：key、request。 */
-    public ApiEnvelope<JsonNode> ownForm(@PathVariable String key, HttpServletRequest request) {
-        actors.current(request); return ApiEnvelope.ok(configService.ownForm(key));
-    }
-
     @GetMapping("/config/forms/{key}/versions/{versionId}")
     /** 执行业务处理；关键参数：key、versionId、request。 */
     public ApiEnvelope<JsonNode> formVersion(@PathVariable String key, @PathVariable Long versionId, HttpServletRequest request) {
@@ -125,12 +119,6 @@ public class ConfigAction {
     /** 执行业务处理；关键参数：key、request。 */
     public ApiEnvelope<JsonNode> activeFlow(@PathVariable String key, HttpServletRequest request) {
         actors.current(request); return ApiEnvelope.ok(configService.flow(key));
-    }
-
-    @GetMapping("/config/flows/{key}/own")
-    /** 执行业务处理；关键参数：key、request。 */
-    public ApiEnvelope<JsonNode> ownFlow(@PathVariable String key, HttpServletRequest request) {
-        actors.current(request); return ApiEnvelope.ok(configService.ownFlow(key));
     }
 
     @PostMapping("/admin/config/forms/{key}/publish")

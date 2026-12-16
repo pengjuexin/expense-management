@@ -36,7 +36,7 @@ export default function Suppliers() {
         return [key, index < 0 ? '' : String(row[index] || '').trim()];
       }))).filter((row) => row.code && row.name);
       if (!imported.length) throw new Error('找不到有效数据，请检查供应商编码和名称列');
-      for (const row of imported) await api.saveSupplier(null, row);
+      await api.importSuppliers(imported);
       message.success(`成功导入 ${imported.length} 条供应商`);
       await load(1);
     } catch (failure) { reportRequestError(failure, '供应商导入失败'); }

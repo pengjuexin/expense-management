@@ -166,13 +166,8 @@
     ORDER BY p.submitted_at DESC, p.document_id LIMIT #{limit} OFFSET #{offset}
   </select>
   <select id="projectLedgerDetail" resultType="map">
-    SELECT d.document_id AS documentId,d.document_no AS documentNo,d.document_type_name AS documentTypeName,
-      d.status,d.total_amount AS totalAmount,b.project_name AS projectName,b.project_type AS projectType,
-      b.estimated_tax_inclusive_amount AS estimatedTaxInclusiveAmount,b.tax_rate_text AS taxRateText,
-      b.tax_rate AS taxRate,b.invoice_type AS invoiceType
+    SELECT d.*
     FROM feikong_document d
-    LEFT JOIN feikong_document_business b
-      ON b.organization_id=d.organization_id AND b.document_type=d.document_type AND b.document_id=d.document_id
     WHERE d.organization_id=#{organizationId} AND d.document_type='PREAPPROVAL'
       AND d.document_id=#{documentId} AND d.deleted=0
     LIMIT 1

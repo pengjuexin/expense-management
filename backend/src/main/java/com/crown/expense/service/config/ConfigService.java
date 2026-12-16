@@ -41,12 +41,6 @@ public interface ConfigService {
     /** 执行业务处理；关键参数：key。 */
     JsonNode flow(String key);
 
-    /** 执行业务处理；关键参数：key。 */
-    JsonNode ownForm(String key);
-
-    /** 执行业务处理；关键参数：key。 */
-    JsonNode ownFlow(String key);
-
     /** 执行业务处理；关键参数：kind、key、value、actor。 */
     long publish(String kind, String key, JsonNode value, Actor actor);
 
@@ -55,9 +49,6 @@ public interface ConfigService {
 
     /** 执行业务处理；关键参数：kind、key、version。 */
     JsonNode byVersion(String kind, String key, Long version);
-
-    /** 执行业务处理；关键参数：requested、kind。 */
-    String resolveConfigKey(String requested, String kind);
 
     /** 执行业务处理；无输入参数。 */
     List<JsonNode> templates();

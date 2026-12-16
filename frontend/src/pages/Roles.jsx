@@ -58,6 +58,8 @@ export default function Roles() {
   const [staff, setStaff] = useState([]);
   const [departments, setDepartments] = useState([]);
   const [organizationRoot, setOrganizationRoot] = useState(null);
+  const [staffLoaded, setStaffLoaded] = useState(false);
+  const [departmentsLoaded, setDepartmentsLoaded] = useState(false);
   const [activeId, setActiveId] = useState('');
   const [members, setMembers] = useState([]);
   const [selected, setSelected] = useState([]);
@@ -74,12 +76,12 @@ export default function Roles() {
   const load = async (preferredId) => {
     setLoading(true);
     try {
-      const [roleResult, staffRows, deptRows, organization] = await Promise.all([api.listRoles({ pageNum: 1, pageSize: 100 }), api.listStaffOptions(), api.listDepartments(), api.listOrganizationTree().catch(() => null)]);
+      const roleResult = await api.listRoles({ pageNum: 1, pageSize: 100 });
       // 角色列表接口已批量附带成员，无需再逐角色请求成员分页。
       const hydratedRoles = (roleResult?.records || []).map((role) => ({
         ...role, members: Array.isArray(role.members) ? role.members : [],
       }));
-      setRoles(hydratedRoles); setStaff(staffRows || []); setDepartments(deptRows || []); setOrganizationRoot(organization?.root || null);
+      setRoles(hydratedRoles);
       const nextId = preferredId || hydratedRoles.find((role) => role.id === activeId)?.id || hydratedRoles[0]?.id || '';
       setActiveId(nextId);
       const nextRole = hydratedRoles.find((role) => role.id === nextId);
@@ -115,9 +117,14 @@ export default function Roles() {
     } catch (failure) { reportRequestError(failure); } finally { setBusy(false); }
   };
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
-  const openAssign = () => {
+  const openAssign = async () => {
+    let staffRows = staff;
+    if (!staffLoaded) {
+      try { staffRows = await api.listStaffOptions() || []; setStaff(staffRows); setStaffLoaded(true); }
+      catch (failure) { reportRequestError(failure); return; }
+    }
     const current = new Set(members.map((member) => member.staffId));
-    const available = staff.filter((person) => !['5', '6'].includes(String(person.empSts)) && !current.has(person.id));
+    const available = staffRows.filter((person) => !['5', '6'].includes(String(person.empSts)) && !current.has(person.id));
     assignForm.resetFields();
     assignForm.setFieldsValue({ scope: { type: 'department', departments: [] } });
     setDialog({ mode: 'assign', available });
@@ -131,7 +138,15 @@ export default function Roles() {
     catch (failure) { reportRequestError(failure); } finally { setBusy(false); }
   };
   /** 实现此模块的界面或数据处理逻辑；关键参数：member。 */
-  const editScope = (member) => {
+  const editScope = async (member) => {
+    if (!departmentsLoaded) {
+      try {
+        const [departmentRows, organization] = await Promise.all([
+          api.listDepartments(), api.listOrganizationTree().catch(() => null),
+        ]);
+        setDepartments(departmentRows || []); setDepartmentsLoaded(true); setOrganizationRoot(organization?.root || null);
+      } catch (failure) { reportRequestError(failure); return; }
+    }
     assignForm.resetFields(); assignForm.setFieldsValue({ scope: member.scope || { type: 'department', departments: [] } });
     setDialog({ mode: 'scope', member });
   };

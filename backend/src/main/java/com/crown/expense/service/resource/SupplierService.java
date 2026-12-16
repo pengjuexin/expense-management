@@ -22,6 +22,7 @@ public interface SupplierService {
 
     /** 新增或更新供应商；id 为空时使用请求体中的 id，均缺失时生成 UUID。 */
     Supplier save(String id, Supplier body, Actor actor);
+    int importBatch(List<Supplier> suppliers, Actor actor);
 
     /** 删除供应商。 */
     void delete(String id, Actor actor);

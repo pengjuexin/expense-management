@@ -10,8 +10,12 @@ import com.crown.expense.pojo.resource.ManagedProject;
 import com.crown.expense.security.Actor;
 import com.crown.expense.service.resource.ManagedProjectService;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -64,6 +68,29 @@ public class ManagedProjectServiceImpl implements ManagedProjectService {
         }
         mapper.upsert(project, actor.organizationId(), actor.id());
         return mapper.selectOne(actor.organizationId(), project.getId());
+    }
+
+    @Override
+    @Transactional
+    public int importBatch(List<ManagedProject> projects, Actor actor) {
+        if (projects == null || projects.isEmpty()) return 0;
+        Set<String> codes = new HashSet<>();
+        for (ManagedProject project : projects) {
+            project.setId(project.getId() == null || project.getId().isBlank() ? UUID.randomUUID().toString() : project.getId());
+            project.setCode(emptyIfNull(project.getCode()).trim());
+            project.setName(emptyIfNull(project.getName()).trim());
+            project.setOrganization(emptyIfNull(project.getOrganization()).trim());
+            project.setManager(emptyIfNull(project.getManager()).trim());
+            if (!codes.add(project.getCode().toLowerCase(Locale.ROOT))) throw ApiException.conflict("导入文件中存在重复项目编码：" + project.getCode());
+        }
+        int imported = 0;
+        for (int start = 0; start < projects.size(); start += 250) {
+            List<ManagedProject> batch = projects.subList(start, Math.min(start + 250, projects.size()));
+            List<String> existing = mapper.findExistingCodes(actor.organizationId(), batch.stream().map(ManagedProject::getCode).toList());
+            if (!existing.isEmpty()) throw ApiException.conflict("项目编码已存在：" + existing.get(0));
+            imported += mapper.upsertBatch(batch, actor.organizationId(), actor.id());
+        }
+        return imported;
     }
 
     @Override

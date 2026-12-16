@@ -2912,6 +2912,10 @@ INSERT IGNORE INTO feikong_config_node_preapproval_form(node_id,preapproval_node
 -- 默认菜单指向本脚本写入的系统表单/流程版本；不依赖应用启动时的数据回填。
 
 
+INSERT IGNORE INTO feikong_config_node_preapproval_form(node_id,preapproval_node_id,sort_order) VALUES
+('rent-advance','rent-preapproval',0),
+('rent-invoice','rent-preapproval',0);
+
 INSERT INTO feikong_config_account_mapping (mapping_id,form_node_id,account_set_code,department_fee_category,subject_code,subject_name,auxiliary_person,auxiliary_department,auxiliary_project,auxiliary_supplier,auxiliary_contract,auxiliary_bank_card,auxiliary_business_person,sort_order) VALUES
 ('预付房租-SET-04-销售部门-112301','rent-advance','SET-04','销售部门','112301','房租',0,0,0,0,0,0,0,0),
 ('工程进度款-SET-02-销售部门-1604','engineering-advance','SET-02','销售部门','1604','在建工程',0,0,0,0,0,0,0,0),

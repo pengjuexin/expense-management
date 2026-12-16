@@ -501,6 +501,7 @@ a { color: inherit; text-decoration: none; }
 .project-ledger-detail-heading { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 16px; border-bottom: 1px solid var(--line); font-size: 13px; }
 .project-ledger-detail-heading > span { color: var(--text-muted); font-size: 11px; }
 .project-ledger-detail-rows { padding: 0 18px; }
+.project-ledger-detail-group-title { padding: 14px 0 8px; color: var(--blue-dark); font-weight: 600; border-bottom: 1px solid var(--line); }
 .project-ledger-detail-row { display: grid; grid-template-columns: 220px minmax(0,1fr); align-items: center; min-height: 52px; border-bottom: 1px solid var(--line); }
 .project-ledger-detail-row:last-child { border-bottom: 0; }
 .project-ledger-detail-row label { color: var(--text-secondary); }
@@ -558,8 +559,7 @@ a { color: inherit; text-decoration: none; }
 .config-section { padding: 20px 24px; }
 .config-section > h5 { margin: 0 0 16px !important; font-size: 14px !important; }
 .config-section-subtitle { margin-top: 28px !important; }
-.config-design-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 14px; min-height: 68px; padding: 12px 14px; background: #f8faff; border: 1px solid var(--line); border-radius: 7px; }
-.config-design-row.no-inheritance { grid-template-columns: minmax(0, 1fr) auto; }
+.config-design-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; min-height: 68px; padding: 12px 14px; background: #f8faff; border: 1px solid var(--line); border-radius: 7px; }
 .config-design-row > div { display: flex; flex-direction: column; gap: 5px; }
 .config-design-row > div span { color: var(--text-muted); font-size: 11px; }
 .config-design-row > span { color: var(--text-muted); font-size: 11px; }
@@ -669,8 +669,7 @@ a { color: inherit; text-decoration: none; }
   .settings-split, .account-split, .config-center-layout { grid-template-columns: 1fr; }
   .config-tree-card .ant-card-body { max-height: 35vh; }
   .config-detail-head { align-items: flex-start; flex-direction: column; }
-  .config-design-row { grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; }
-  .config-design-row > .config-design-leading { grid-column: 1 / -1; }
+  .config-design-row { gap: 10px; }
   .form-designer-layout, .flow-designer-layout { grid-template-columns: 1fr; }
   .form-designer-properties { grid-column: auto; }
   .form-preview-fields, .flow-route-fields { grid-template-columns: 1fr; }
@@ -881,8 +880,8 @@ a { color: inherit; text-decoration: none; }
 .designer-width-control > span { flex: 0 0 34px; color: var(--text-secondary); text-align: right; }
 .designer-field-position-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 14px; }
 .designer-field-position-actions .designer-label { margin-top: 0; }
-.designer-field-position-row { display: flex; gap: 10px; }
-.designer-field-position-actions .ant-btn { min-width: 90px; height: 42px; color: var(--blue); background: #eef3ff; border-color: #c9d7ff; }
+.designer-field-position-row { display: flex; gap: 6px; }
+.designer-field-position-actions .ant-btn { min-width: 0; height: 32px; padding: 0 14px; color: var(--blue); background: #eef3ff; border-color: #c9d7ff; }
 .designer-field-position-actions .ant-btn-dangerous { color: var(--red); background: #fff; border-color: #ffc9c9; }
 .form-field-preview em { margin-left: 3px; color: var(--red); font-style: normal; }
 .form-field-preview .ant-input, .form-field-preview .ant-input-number, .form-field-preview .ant-select { width: 100%; font-size: 11px; }

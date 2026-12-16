@@ -42,6 +42,42 @@
     settlement_document_no AS settlementDocumentNo
   </sql>
 
+  <select id="selectIdByPreapproval" resultType="string">
+    SELECT lease_id FROM feikong_resource_lease
+    WHERE organization_id=#{organizationId} AND preapproval_no=#{preapprovalNo}
+    ORDER BY lease_id LIMIT 1
+  </select>
+
+  <insert id="upsertApprovedLease">
+    INSERT INTO feikong_resource_lease(
+      lease_id,organization_id,store_name,lessor,address,
+      contract_no,start_date,end_date,monthly_rent,property_fee,
+      area,deposit,unit_rent,rent_increase,payment_method,
+      meter_power,rent_nature,rent_invoice,invoice_method,tax_rate,
+      preapproval_no,preapproval_summary,account_set_code,department,negotiator,
+      department_manager,sign_date,remark,contract_status,created_by,
+      updated_by
+    ) VALUES (
+      #{leaseId},#{organizationId},#{storeName},#{lessor},#{address},
+      #{contractNo},#{startDate,jdbcType=DATE},#{endDate,jdbcType=DATE},#{monthlyRent},#{propertyFee},
+      #{area,jdbcType=DECIMAL},#{deposit},#{unitRent,jdbcType=DECIMAL},#{rentIncrease},#{paymentMethod},
+      #{meterPower},#{rentNature},#{rentInvoice},#{invoiceMethod},#{taxRate},
+      #{preapprovalNo},#{preapprovalSummary},#{accountSetCode},#{department},#{negotiator},
+      #{departmentManager},#{signDate,jdbcType=DATE},#{remark},'执行中',#{actorId},
+      #{actorId}
+    )
+    ON DUPLICATE KEY UPDATE
+      store_name=VALUES(store_name),lessor=VALUES(lessor),address=VALUES(address),
+      contract_no=VALUES(contract_no),start_date=VALUES(start_date),end_date=VALUES(end_date),
+      monthly_rent=VALUES(monthly_rent),property_fee=VALUES(property_fee),area=VALUES(area),
+      deposit=VALUES(deposit),unit_rent=VALUES(unit_rent),rent_increase=VALUES(rent_increase),
+      payment_method=VALUES(payment_method),meter_power=VALUES(meter_power),rent_nature=VALUES(rent_nature),
+      rent_invoice=VALUES(rent_invoice),invoice_method=VALUES(invoice_method),tax_rate=VALUES(tax_rate),
+      preapproval_summary=VALUES(preapproval_summary),account_set_code=VALUES(account_set_code),department=VALUES(department),
+      negotiator=VALUES(negotiator),department_manager=VALUES(department_manager),sign_date=VALUES(sign_date),
+      remark=VALUES(remark),updated_by=VALUES(updated_by)
+  </insert>
+
   <select id="selectAll" resultType="map">
     SELECT <include refid="leaseColumns"/>
     FROM feikong_resource_lease

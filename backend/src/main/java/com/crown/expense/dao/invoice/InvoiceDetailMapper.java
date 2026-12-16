@@ -34,6 +34,7 @@ public interface InvoiceDetailMapper {
                                                   @Param("documentId") String documentId);
 
     int deleteById(@Param("invoiceDetailId") String invoiceDetailId);
+    int deleteByIds(@Param("invoiceDetailIds") List<String> invoiceDetailIds);
 
     int deleteByDocument(@Param("organizationId") String organizationId,
                          @Param("type") String type,
@@ -54,4 +55,5 @@ public interface InvoiceDetailMapper {
                @Param("checkCode") String checkCode,
                @Param("verifyStatus") String verifyStatus,
                @Param("verifyMessage") String verifyMessage);
+    int upsertBatch(@Param("rows") List<Map<String, Object>> rows);
 }

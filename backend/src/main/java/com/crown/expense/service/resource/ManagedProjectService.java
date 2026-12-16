@@ -21,6 +21,7 @@ public interface ManagedProjectService {
 
     /** 新增或更新项目；id 为空时使用请求体中的 id，均缺失时生成 UUID。 */
     ManagedProject save(String id, ManagedProject body, Actor actor);
+    int importBatch(List<ManagedProject> projects, Actor actor);
 
     /** 删除项目。 */
     void delete(String id, Actor actor);

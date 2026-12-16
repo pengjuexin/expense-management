@@ -5,7 +5,7 @@ import { Button, Card, Descriptions, Empty, Input, message, Modal, Select, Space
 import { CheckOutlined, DownOutlined, UpOutlined } from '@ant-design/icons';
 import { api, reportRequestError } from '../services/api';
 import { findConfigNode } from '../services/configSeed';
-import { formatCnyAmount } from '../formatters';
+import { formatCnyAmount, formatPreapprovalDescription } from '../formatters';
 import { PAGE_URLS } from '../pageRoutes';
 import ApprovalFlowTrackingModal from '../components/ApprovalFlowTrackingModal';
 
@@ -452,7 +452,9 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
   const linkedProjectEnabled = documentConfig?.other?.requirePreapproval === true;
   const sourceDocument = linkedProject?.document;
   const projectLedger = linkedProject?.ledger;
-  const linkedProjectName = projectLedger?.projectName || sourceDocument?.formData?.projectName || sourceDocument?.formData?.projectCode || sourceDocument?.summary || formData.sourcePreapprovalId;
+  const linkedProjectName = sourceDocument || projectLedger
+    ? formatPreapprovalDescription({ ...projectLedger, ...sourceDocument })
+    : '事前审批描述暂不可用';
   const projectBudget = projectLedger?.projectAmount || projectLedger?.estimatedTaxInclusiveAmount || sourceDocument?.totalAmount || sourceDocument?.formData?.amount || sourceDocument?.formData?.totalAmount;
   const projectUsed = projectLedger?.reimbursedAmount ?? projectLedger?.committed;
   const offsetAmount = formData.offsetAmount ?? formData.prepaymentOffsetAmount ?? formData.prepaidOffsetAmount ?? formData.offset ?? 0;
@@ -653,7 +655,6 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
     <div className="page-heading approval-list-page-heading">
       <div className="approval-list-page-title">
         <Typography.Title level={3}>{TAB_TITLES[activeTab]}</Typography.Title>
-        {isTodo && <Typography.Text type="secondary">站内待办 · 超过 24 小时未处理标记「超时」</Typography.Text>}
       </div>
     </div>
 

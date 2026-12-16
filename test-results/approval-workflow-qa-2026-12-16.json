@@ -1,0 +1,560 @@
+﻿[
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "engineering-preapproval",
+        "documentNo":  "SQP-202612-000056",
+        "documentId":  "30e31007-3e83-44f1-b035-a1eb7989f160",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "engineering-preapproval",
+        "documentNo":  "SQP-202612-000055",
+        "documentId":  "8765a4af-ca05-4625-b5e3-a8dec03ae731",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "engineering-preapproval",
+        "documentNo":  "SQP-202612-000054",
+        "documentId":  "c6b3684b-3d59-40c5-85e3-23d0cba25fdf",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "engineering-preapproval",
+        "documentNo":  "SQP-202612-000053",
+        "documentId":  "cf6dc622-61d9-47a8-b1d0-cf629a792f29",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "engineering-preapproval",
+        "documentNo":  "SQP-202612-000052",
+        "documentId":  "dfc1b456-d087-40c4-bb79-58717acf0c9a",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "engineering-preapproval",
+        "documentNo":  "SQP-202612-000051",
+        "documentId":  "f72c9847-f85f-4b95-b607-0dad411b3ce2",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "engineering-preapproval",
+        "documentNo":  "SQP-202612-000050",
+        "documentId":  "67adc255-6cd5-45c0-8502-80c1653bbc36",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "engineering-preapproval",
+        "documentNo":  "SQP-202612-000049",
+        "documentId":  "65e0a9ce-0e2b-44b6-a20a-a2345a68433c",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "engineering-preapproval",
+        "documentNo":  "SQP-202612-000048",
+        "documentId":  "9c3ea801-8be6-4b06-90cf-c8624eee66d3",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "engineering-preapproval",
+        "documentNo":  "SQP-202612-000047",
+        "documentId":  "ef620765-2f46-4e95-bda9-64c5ab20fa6e",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "rent-preapproval",
+        "documentNo":  "SQP-202612-000046",
+        "documentId":  "376e9d3e-29f0-4f4a-a9e8-696dd7f9e7e2",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "rent-preapproval",
+        "documentNo":  "SQP-202612-000045",
+        "documentId":  "98adcfb6-2c44-4cac-a5b1-fb60780c1ba7",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "rent-preapproval",
+        "documentNo":  "SQP-202612-000044",
+        "documentId":  "8cc0ff51-f477-43bb-8e8e-b38f5515fab4",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "rent-preapproval",
+        "documentNo":  "SQP-202612-000043",
+        "documentId":  "09771960-65c7-408c-bd66-48533e252f9f",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "rent-preapproval",
+        "documentNo":  "SQP-202612-000042",
+        "documentId":  "8777fb33-b662-426e-be8f-f2338402f13c",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "rent-preapproval",
+        "documentNo":  "SQP-202612-000041",
+        "documentId":  "ee962008-da71-4298-b065-ae402b8a6174",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "rent-preapproval",
+        "documentNo":  "SQP-202612-000040",
+        "documentId":  "d9c65a83-8950-44b8-8c9d-52f37286e026",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "rent-preapproval",
+        "documentNo":  "SQP-202612-000039",
+        "documentId":  "0f6c9b32-a0b2-4a9e-a0a1-403c67f1cfd5",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "rent-preapproval",
+        "documentNo":  "SQP-202612-000038",
+        "documentId":  "e006e6d8-e7ea-42db-9b96-2176450593d7",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "software-preapproval",
+        "documentNo":  "SQP-202612-000037",
+        "documentId":  "f2423014-544e-4c46-9442-212e750823d1",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "insurance-preapproval",
+        "documentNo":  "SQP-202612-000036",
+        "documentId":  "09fdf0d0-de1d-4eeb-9a3b-70b44a363298",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "advertising-preapproval",
+        "documentNo":  "SQP-202612-000035",
+        "documentId":  "c686d1a7-2568-417e-a0ff-3e62fb6a1826",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "dorm-preapproval",
+        "documentNo":  "SQP-202612-000034",
+        "documentId":  "d33f8e52-89ac-4c26-a160-121c8dc43462",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "travel-preapproval",
+        "documentNo":  "SQP-202612-000033",
+        "documentId":  "eb5db24e-f793-47bc-8fe1-38d803efe8b7",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "audit-preapproval",
+        "documentNo":  "SQP-202612-000032",
+        "documentId":  "2e7be142-8b90-4511-a912-88f98fe499de",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "training-preapproval",
+        "documentNo":  "SQP-202612-000031",
+        "documentId":  "92fd710b-5fa5-4a2c-ac5f-de38de9abfef",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "labour-preapproval",
+        "documentNo":  "SQP-202612-000030",
+        "documentId":  "0ee50abc-1a22-444d-86d9-57a2a4ceef74",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "labour-preapproval",
+        "documentNo":  "SQP-202612-000029",
+        "documentId":  "9577dc7b-93c3-40a2-8077-31716dbb1e0d",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "labour-preapproval",
+        "documentNo":  "SQP-202612-000027",
+        "documentId":  "f7b7909f-775f-4a3a-af34-797b2adf0178",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "dorm-preapproval",
+        "documentNo":  "SQP-202612-000026",
+        "documentId":  "6de56aac-e979-41c4-891a-0bb91659a758",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "travel-preapproval",
+        "documentNo":  "SQP-202612-000025",
+        "documentId":  "3066ed98-46a3-4bb2-814e-1d786e9f6a9d",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "PREAPPROVAL",
+        "formId":  "rent-preapproval",
+        "documentNo":  "SQP-202612-000024",
+        "documentId":  "97ace853-e8c3-4eef-8d32-4b458604ce0b",
+        "status":  "EFFECTIVE",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "ADVANCE",
+        "formId":  "engineering-advance",
+        "documentNo":  "YF-202612-000003",
+        "documentId":  "3dabae5f-aec9-41c3-86a6-cba80f46d3da",
+        "status":  "APPROVED",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "ADVANCE",
+        "formId":  "rent-advance",
+        "documentNo":  "YF-202612-000002",
+        "documentId":  "711fe1b6-114c-405a-be6d-23a349da6429",
+        "status":  "APPROVED",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "LOAN",
+        "formId":  "personal-loan",
+        "documentNo":  "JZ-202612-000004",
+        "documentId":  "bb96af57-740e-4fe3-9e26-77fd3268e8cf",
+        "status":  "APPROVED",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "LOAN",
+        "formId":  "personal-loan",
+        "documentNo":  "JZ-202612-000003",
+        "documentId":  "fdfea608-405c-4c5d-8524-10720ef18b8f",
+        "status":  "PENDING_APPROVAL",
+        "result":  "FAIL",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "LOAN",
+        "formId":  "personal-loan",
+        "documentNo":  "JZ-202612-000002",
+        "documentId":  "6163ae34-ce7d-466f-9eaa-9995f1072dab",
+        "status":  "PENDING_APPROVAL",
+        "result":  "FAIL",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "REIMBURSEMENT",
+        "formId":  "recruitment",
+        "documentNo":  "BX-202612-000027",
+        "documentId":  "c51c4c9c-8a35-4652-8284-cfc2ad5e75c1",
+        "status":  "APPROVED",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "REIMBURSEMENT",
+        "formId":  "engineering-deposit-return",
+        "documentNo":  "BX-202612-000021",
+        "documentId":  "c075e627-c727-432b-a253-08303b8f7f7b",
+        "status":  "APPROVED",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "REIMBURSEMENT",
+        "formId":  "fuel",
+        "documentNo":  "BX-202612-000020",
+        "documentId":  "f367ffe8-1eea-4e34-9d59-2d29af599d32",
+        "status":  "APPROVED",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "REIMBURSEMENT",
+        "formId":  "welfare",
+        "documentNo":  "BX-202612-000018",
+        "documentId":  "3d148e10-0990-4ada-99f1-028db4175284",
+        "status":  "APPROVED",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "REIMBURSEMENT",
+        "formId":  "injury-compensation",
+        "documentNo":  "BX-202612-000009",
+        "documentId":  "7bff5dd3-cf60-48bf-8ec4-12acdbc0e756",
+        "status":  "APPROVED",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "REIMBURSEMENT",
+        "formId":  "water",
+        "documentNo":  "BX-202612-000007",
+        "documentId":  "37e04c44-5f88-449f-bfd6-511f2d57078c",
+        "status":  "APPROVED",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "REIMBURSEMENT",
+        "formId":  "rent-invoice",
+        "documentNo":  "BX-202612-000005",
+        "documentId":  "32e88326-165c-4434-85d9-3552a6099496",
+        "status":  "APPROVED",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "REIMBURSEMENT",
+        "formId":  "social-refund",
+        "documentNo":  "BX-202612-000004",
+        "documentId":  "6033f1b8-f6b7-42c4-8dd3-132f0a717052",
+        "status":  "APPROVED",
+        "result":  "PASS",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "REIMBURSEMENT",
+        "formId":  "traffic",
+        "documentNo":  "BX-202612-000003",
+        "documentId":  "40242a78-74e8-4a22-be26-a9df40bad0f1",
+        "status":  "PENDING_APPROVAL",
+        "result":  "FAIL",
+        "message":  "Existing QA workflow record discovered from the system"
+    },
+    {
+        "type":  "REIMBURSEMENT",
+        "formId":  "engineering-settlement",
+        "documentNo":  "BX-202612-000006",
+        "documentId":  "e7135eb9-1e48-4485-a8f7-728568f8e974",
+        "status":  "BLOCKED",
+        "result":  "FAIL",
+        "message":  "submit-document :: docNo=BX-202612-000006 id=e7135eb9-1e48-4485-a8f7-728568f8e974 :: 远程服务器返回错误: (400) 错误的请求。 BODY={\"success\":false,\"message\":\"请选择已生效的关联事前审批单\"}"
+    },
+    {
+        "type":  "REIMBURSEMENT",
+        "formId":  "generic-reimbursement",
+        "documentNo":  "BX-202612-000008",
+        "documentId":  "d8e2ea83-825f-468f-a3b0-de51d9403031",
+        "status":  "BLOCKED",
+        "result":  "FAIL",
+        "message":  "submit-document :: docNo=BX-202612-000008 id=d8e2ea83-825f-468f-a3b0-de51d9403031 :: 远程服务器返回错误: (400) 错误的请求。 BODY={\"success\":false,\"message\":\"项目名称“通用报销单”对应多个科目映射，请检查配置\"}"
+    },
+    {
+        "type":  "REIMBURSEMENT",
+        "formId":  "factory-renovation",
+        "documentNo":  "BX-202612-000010",
+        "documentId":  "3761a681-f7c6-4641-9340-47ba2ca8b3d6",
+        "status":  "BLOCKED",
+        "result":  "FAIL",
+        "message":  "submit-document :: docNo=BX-202612-000010 id=3761a681-f7c6-4641-9340-47ba2ca8b3d6 :: 远程服务器返回错误: (400) 错误的请求。 BODY={\"success\":false,\"message\":\"请选择已生效的关联事前审批单\"}"
+    },
+    {
+        "type":  "REIMBURSEMENT",
+        "formId":  "training",
+        "documentNo":  "BX-202612-000011",
+        "documentId":  "9e58cb69-a736-4ae9-b926-a7323aec6527",
+        "status":  "BLOCKED",
+        "result":  "FAIL",
+        "message":  "submit-document :: docNo=BX-202612-000011 id=9e58cb69-a736-4ae9-b926-a7323aec6527 :: 远程服务器返回错误: (400) 错误的请求。 BODY={\"success\":false,\"message\":\"项目名称“培训费”对应多个科目映射，请检查配置\"}"
+    },
+    {
+        "type":  "REIMBURSEMENT",
+        "formId":  "labour",
+        "documentNo":  "BX-202612-000012",
+        "documentId":  "510f8b05-02e0-4c1e-bac0-7cee68515b3b",
+        "status":  "BLOCKED",
+        "result":  "FAIL",
+        "message":  "submit-document :: docNo=BX-202612-000012 id=510f8b05-02e0-4c1e-bac0-7cee68515b3b :: 远程服务器返回错误: (400) 错误的请求。 BODY={\"success\":false,\"message\":\"项目名称“劳务费”对应多个科目映射，请检查配置\"}"
+    },
+    {
+        "type":  "REIMBURSEMENT",
+        "formId":  "freight",
+        "documentNo":  "BX-202612-000013",
+        "documentId":  "81a04369-72f7-4186-97a9-fd358b892f7b",
+        "status":  "BLOCKED",
+        "result":  "FAIL",
+        "message":  "submit-document :: docNo=BX-202612-000013 id=81a04369-72f7-4186-97a9-fd358b892f7b :: 远程服务器返回错误: (400) 错误的请求。 BODY={\"success\":false,\"message\":\"项目名称“运杂费”对应多个科目映射，请检查配置\"}"
+    },
+    {
+        "type":  "REIMBURSEMENT",
+        "formId":  "audit",
+        "documentNo":  "BX-202612-000014",
+        "documentId":  "9026a277-a402-4089-93ec-18d40d07888f",
+        "status":  "BLOCKED",
+        "result":  "FAIL",
+        "message":  "submit-document :: docNo=BX-202612-000014 id=9026a277-a402-4089-93ec-18d40d07888f :: 远程服务器返回错误: (400) 错误的请求。 BODY={\"success\":false,\"message\":\"项目名称“审计咨询服务费”对应多个科目映射，请检查配置\"}"
+    },
+    {
+        "type":  "REIMBURSEMENT",
+        "formId":  "environment",
+        "documentNo":  "BX-202612-000015",
+        "documentId":  "5e5cb1a2-fa67-4580-90f1-82790e96ce1d",
+        "status":  "BLOCKED",
+        "result":  "FAIL",
+        "message":  "submit-document :: docNo=BX-202612-000015 id=5e5cb1a2-fa67-4580-90f1-82790e96ce1d :: 远程服务器返回错误: (400) 错误的请求。 BODY={\"success\":false,\"message\":\"项目名称“环保费（卫生费）”对应多个科目映射，请检查配置\"}"
+    },
+    {
+        "type":  "REIMBURSEMENT",
+        "formId":  "travel",
+        "documentNo":  "BX-202612-000016",
+        "documentId":  "2fdef133-5280-4c00-9485-a9c58664c0bc",
+        "status":  "BLOCKED",
+        "result":  "FAIL",
+        "message":  "submit-document :: docNo=BX-202612-000016 id=2fdef133-5280-4c00-9485-a9c58664c0bc :: 远程服务器返回错误: (400) 错误的请求。 BODY={\"success\":false,\"message\":\"项目名称“差旅费”对应多个科目映射，请检查配置\"}"
+    },
+    {
+        "type":  "REIMBURSEMENT",
+        "formId":  "advertising",
+        "documentNo":  "BX-202612-000017",
+        "documentId":  "b6e629aa-fcf2-4079-ade5-c67556dc34d3",
+        "status":  "BLOCKED",
+        "result":  "FAIL",
+        "message":  "submit-document :: docNo=BX-202612-000017 id=b6e629aa-fcf2-4079-ade5-c67556dc34d3 :: 远程服务器返回错误: (400) 错误的请求。 BODY={\"success\":false,\"message\":\"项目名称“广告宣传费”对应多个科目映射，请检查配置\"}"
+    },
+    {
+        "type":  "REIMBURSEMENT",
+        "formId":  "software",
+        "documentNo":  "BX-202612-000019",
+        "documentId":  "c7e46133-f224-4e10-9071-c3d304064a5d",
+        "status":  "BLOCKED",
+        "result":  "FAIL",
+        "message":  "submit-document :: docNo=BX-202612-000019 id=c7e46133-f224-4e10-9071-c3d304064a5d :: 远程服务器返回错误: (400) 错误的请求。 BODY={\"success\":false,\"message\":\"请选择已生效的关联事前审批单\"}"
+    },
+    {
+        "type":  "REIMBURSEMENT",
+        "formId":  "reward",
+        "documentNo":  "BX-202612-000022",
+        "documentId":  "fb2d846e-d181-44fd-8645-a2f24d07a56a",
+        "status":  "BLOCKED",
+        "result":  "FAIL",
+        "message":  "submit-document :: docNo=BX-202612-000022 id=fb2d846e-d181-44fd-8645-a2f24d07a56a :: 远程服务器返回错误: (400) 错误的请求。 BODY={\"success\":false,\"message\":\"项目名称“项目的部门奖励”对应多个科目映射，请检查配置\"}"
+    },
+    {
+        "type":  "REIMBURSEMENT",
+        "formId":  "insurance",
+        "documentNo":  "BX-202612-000023",
+        "documentId":  "15d91702-da48-44f5-b3c0-22ba0389c9c5",
+        "status":  "BLOCKED",
+        "result":  "FAIL",
+        "message":  "submit-document :: docNo=BX-202612-000023 id=15d91702-da48-44f5-b3c0-22ba0389c9c5 :: 远程服务器返回错误: (400) 错误的请求。 BODY={\"success\":false,\"message\":\"项目名称“财产及相关的商业险”对应多个科目映射，请检查配置\"}"
+    },
+    {
+        "type":  "REIMBURSEMENT",
+        "formId":  "supplies",
+        "documentNo":  "BX-202612-000024",
+        "documentId":  "e0d86cff-55dd-42e0-94f4-f3c2ec024717",
+        "status":  "BLOCKED",
+        "result":  "FAIL",
+        "message":  "submit-document :: docNo=BX-202612-000024 id=e0d86cff-55dd-42e0-94f4-f3c2ec024717 :: 远程服务器返回错误: (400) 错误的请求。 BODY={\"success\":false,\"message\":\"项目名称“易耗品”对应多个科目映射，请检查配置\"}"
+    },
+    {
+        "type":  "REIMBURSEMENT",
+        "formId":  "repair",
+        "documentNo":  "BX-202612-000025",
+        "documentId":  "37770982-2d25-4c33-981c-a1278fb9f4ee",
+        "status":  "BLOCKED",
+        "result":  "FAIL",
+        "message":  "submit-document :: docNo=BX-202612-000025 id=37770982-2d25-4c33-981c-a1278fb9f4ee :: 远程服务器返回错误: (400) 错误的请求。 BODY={\"success\":false,\"message\":\"项目名称“修理费”对应多个科目映射，请检查配置\"}"
+    },
+    {
+        "type":  "REIMBURSEMENT",
+        "formId":  "other",
+        "documentNo":  "BX-202612-000026",
+        "documentId":  "b59e3feb-ade4-472b-83c4-1c4a6bb5ea66",
+        "status":  "BLOCKED",
+        "result":  "FAIL",
+        "message":  "submit-document :: docNo=BX-202612-000026 id=b59e3feb-ade4-472b-83c4-1c4a6bb5ea66 :: 远程服务器返回错误: (400) 错误的请求。 BODY={\"success\":false,\"message\":\"项目名称“其他费用”对应多个科目映射，请检查配置\"}"
+    }
+]

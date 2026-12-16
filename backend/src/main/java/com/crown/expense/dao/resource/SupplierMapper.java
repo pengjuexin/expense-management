@@ -16,6 +16,7 @@ public interface SupplierMapper {
     /** 检查同一组织内是否已有其他供应商使用该编码。 */
     long countByCode(@Param("organizationId") String organizationId, @Param("code") String code,
                      @Param("excludeId") String excludeId);
+    List<String> findExistingCodes(@Param("organizationId") String organizationId, @Param("codes") List<String> codes);
 
     /** 分页查询组织下符合条件的供应商。 */
     List<Supplier> page(@Param("organizationId") String organizationId, @Param("code") String code,
@@ -30,6 +31,8 @@ public interface SupplierMapper {
     /** 新增或更新供应商。 */
     int upsert(@Param("supplier") Supplier supplier, @Param("organizationId") String organizationId,
                @Param("actorId") String actorId);
+    int upsertBatch(@Param("suppliers") List<Supplier> suppliers, @Param("organizationId") String organizationId,
+                    @Param("actorId") String actorId);
 
     /** 删除供应商。 */
     int delete(@Param("organizationId") String organizationId, @Param("id") String id);

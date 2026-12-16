@@ -16,12 +16,16 @@ public interface DocumentTypedMapper {
                        @Param("organizationId") String organizationId, @Param("b") Map<String, Object> business);
     int deleteItems(@Param("type") String type, @Param("id") String id);
     int insertItem(@Param("item") Map<String, Object> item);
+    int insertItems(@Param("items") List<Map<String, Object>> items);
     int deletePayments(@Param("type") String type, @Param("id") String id);
     int insertPayment(@Param("payment") Map<String, Object> payment);
+    int insertPayments(@Param("payments") List<Map<String, Object>> payments);
     int deleteAttachments(@Param("type") String type, @Param("id") String id);
     int insertAttachment(@Param("attachment") Map<String, Object> attachment);
+    int insertAttachments(@Param("attachments") List<Map<String, Object>> attachments);
     int deleteAttributes(@Param("type") String type, @Param("id") String id);
     int insertAttribute(@Param("attribute") Map<String, Object> attribute);
+    int insertAttributes(@Param("attributes") List<Map<String, Object>> attributes);
 
     Map<String, Object> selectBusiness(@Param("type") String type, @Param("id") String id);
     List<Map<String, Object>> selectItems(@Param("type") String type, @Param("id") String id);

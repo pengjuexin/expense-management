@@ -151,6 +151,26 @@
       #{item.ocrStatus,jdbcType=VARCHAR},#{item.invoiceFileName,jdbcType=VARCHAR},#{item.attachmentId,jdbcType=VARCHAR},
       #{item.verifyStatus,jdbcType=VARCHAR},#{item.verifyMessage,jdbcType=VARCHAR},#{item.sortOrder,jdbcType=INTEGER})
   </insert>
+  <insert id="insertItems">
+    INSERT INTO feikong_document_item(item_id,organization_id,document_type,document_id,item_kind,line_no,
+      fee_type,item_name,occurred_start_date,occurred_end_date,occurred_period_text,invoice_no,invoice_code,
+      invoice_type,invoice_date,check_code,tax_rate,tax_rate_text,amount,tax_amount,net_amount,quantity,unit,
+      unit_price,project_name,supplier_name,memo,ocr_status,invoice_file_name,attachment_id,verify_status,
+      verify_message,sort_order)
+    VALUES
+    <foreach collection="items" item="item" separator=",">
+      (#{item.itemId},#{item.organizationId},#{item.documentType},#{item.documentId},#{item.itemKind},#{item.lineNo},
+       #{item.feeType,jdbcType=VARCHAR},#{item.itemName,jdbcType=VARCHAR},#{item.occurredStartDate,jdbcType=DATE},
+       #{item.occurredEndDate,jdbcType=DATE},#{item.occurredPeriodText,jdbcType=VARCHAR},#{item.invoiceNo,jdbcType=VARCHAR},
+       #{item.invoiceCode,jdbcType=VARCHAR},#{item.invoiceType,jdbcType=VARCHAR},#{item.invoiceDate,jdbcType=DATE},
+       #{item.checkCode,jdbcType=VARCHAR},#{item.taxRate,jdbcType=DECIMAL},#{item.taxRateText,jdbcType=VARCHAR},
+       #{item.amount,jdbcType=DECIMAL},#{item.taxAmount,jdbcType=DECIMAL},#{item.netAmount,jdbcType=DECIMAL},
+       #{item.quantity,jdbcType=DECIMAL},#{item.unit,jdbcType=VARCHAR},#{item.unitPrice,jdbcType=DECIMAL},
+       #{item.projectName,jdbcType=VARCHAR},#{item.supplierName,jdbcType=VARCHAR},#{item.memo,jdbcType=VARCHAR},
+       #{item.ocrStatus,jdbcType=VARCHAR},#{item.invoiceFileName,jdbcType=VARCHAR},#{item.attachmentId,jdbcType=VARCHAR},
+       #{item.verifyStatus,jdbcType=VARCHAR},#{item.verifyMessage,jdbcType=VARCHAR},#{item.sortOrder,jdbcType=INTEGER})
+    </foreach>
+  </insert>
 
   <delete id="deletePayments">
     DELETE FROM feikong_payment_detail WHERE document_type=#{type} AND document_id=#{id}
@@ -164,6 +184,17 @@
       #{payment.invoiceRequired,jdbcType=BOOLEAN},#{payment.invoiceCount,jdbcType=INTEGER},
       #{payment.memo,jdbcType=VARCHAR})
   </insert>
+  <insert id="insertPayments">
+    INSERT INTO feikong_payment_detail(payment_id,organization_id,document_type,document_id,line_no,payee_name,
+      bank_name,bank_account,amount,invoice_required,invoice_count,memo)
+    VALUES
+    <foreach collection="payments" item="payment" separator=",">
+      (#{payment.paymentId},#{payment.organizationId},#{payment.documentType},#{payment.documentId},
+       #{payment.lineNo},#{payment.payeeName,jdbcType=VARCHAR},#{payment.bankName,jdbcType=VARCHAR},
+       #{payment.bankAccount,jdbcType=VARCHAR},#{payment.amount,jdbcType=DECIMAL},
+       #{payment.invoiceRequired,jdbcType=BOOLEAN},#{payment.invoiceCount,jdbcType=INTEGER},#{payment.memo,jdbcType=VARCHAR})
+    </foreach>
+  </insert>
 
   <delete id="deleteAttachments">
     DELETE FROM feikong_document_attachment WHERE document_type=#{type} AND document_id=#{id}
@@ -175,6 +206,15 @@
       #{attachment.fieldCode},#{attachment.attachmentId},#{attachment.originalName,jdbcType=VARCHAR},
       #{attachment.sortOrder,jdbcType=INTEGER})
   </insert>
+  <insert id="insertAttachments">
+    INSERT INTO feikong_document_attachment(organization_id,document_type,document_id,field_code,
+      attachment_id,original_name,sort_order)
+    VALUES
+    <foreach collection="attachments" item="attachment" separator=",">
+      (#{attachment.organizationId},#{attachment.documentType},#{attachment.documentId},#{attachment.fieldCode},
+       #{attachment.attachmentId},#{attachment.originalName,jdbcType=VARCHAR},#{attachment.sortOrder,jdbcType=INTEGER})
+    </foreach>
+  </insert>
 
   <delete id="deleteAttributes">
     DELETE FROM feikong_document_attribute WHERE document_type=#{type} AND document_id=#{id}
@@ -185,6 +225,15 @@
     VALUES(#{attribute.organizationId},#{attribute.documentType},#{attribute.documentId},
       #{attribute.fieldKey},#{attribute.valueType},#{attribute.valueText,jdbcType=VARCHAR},
       #{attribute.sortOrder,jdbcType=INTEGER})
+  </insert>
+  <insert id="insertAttributes">
+    INSERT INTO feikong_document_attribute(organization_id,document_type,document_id,field_key,
+      value_type,value_text,sort_order)
+    VALUES
+    <foreach collection="attributes" item="attribute" separator=",">
+      (#{attribute.organizationId},#{attribute.documentType},#{attribute.documentId},#{attribute.fieldKey},
+       #{attribute.valueType},#{attribute.valueText,jdbcType=VARCHAR},#{attribute.sortOrder,jdbcType=INTEGER})
+    </foreach>
   </insert>
 
   <select id="selectBusiness" resultType="map">

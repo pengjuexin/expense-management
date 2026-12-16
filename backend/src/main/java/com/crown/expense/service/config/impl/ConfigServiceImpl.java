@@ -82,7 +82,7 @@ public class ConfigServiceImpl implements ConfigService {
         JsonNode node = buildCatalog(List.of(row), mapper.selectNodeAccountMappings(nodeId), allowed).get(0);
         ObjectNode result = jsons.mapper().createObjectNode();
         result.set("node", node);
-        result.set("form", activeForm(nodeId, resolveConfiguration(nodeId, "form", row)));
+        result.set("form", activeForm(nodeId, nodeConfiguration(nodeId, "form_config_id", row)));
         return result;
     }
 
@@ -117,8 +117,6 @@ public class ConfigServiceImpl implements ConfigService {
         if (requested == null || !requested.isObject()) throw ApiException.badRequest("节点设置必须是对象");
         Map<String, Object> values = new LinkedHashMap<>();
         putBooleanSetting(requested, values, "enabled");
-        putBooleanSetting(requested, values, "ownForm");
-        putBooleanSetting(requested, values, "ownFlow");
         putBooleanSetting(requested, values, "needInvoice");
         putBooleanSetting(requested, values, "needDetail");
         putBooleanSetting(requested, values, "needApplicationContent");
@@ -248,16 +246,10 @@ public class ConfigServiceImpl implements ConfigService {
         if (id == null) throw ApiException.badRequest("菜单或表单节点缺少 id");
         JsonNode other = source.path("other");
         Long[] existing = existingPointers.getOrDefault(id, new Long[]{null, null});
-        boolean ownForm = source.path("ownForm").asBoolean(true);
-        boolean ownFlow = source.path("ownFlow").asBoolean(true);
         // 发布接口已经更新了数据库中的生效版本指针，目录保存优先保留数据库指针，
         // 避免设计器保存后前端仍带着旧目录快照把指针覆盖回旧版本。
-        Long formConfigId = ownForm
-                ? (existing[0] != null ? existing[0] : nullableLong(source.path("formConfigId")))
-                : null;
-        Long flowConfigId = ownFlow
-                ? (existing[1] != null ? existing[1] : nullableLong(source.path("flowConfigId")))
-                : null;
+        Long formConfigId = existing[0] != null ? existing[0] : nullableLong(source.path("formConfigId"));
+        Long flowConfigId = existing[1] != null ? existing[1] : nullableLong(source.path("flowConfigId"));
 
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("nodeId", id);
@@ -270,8 +262,6 @@ public class ConfigServiceImpl implements ConfigService {
         row.put("sortOrder", order);
         row.put("enabled", source.path("enabled").asBoolean(true) ? 1 : 0);
         row.put("publishStatus", jsons.text(source, "status", null));
-        row.put("ownForm", ownForm ? 1 : 0);
-        row.put("ownFlow", ownFlow ? 1 : 0);
         row.put("needInvoice", other.path("needInvoice").asBoolean(false) ? 1 : 0);
         row.put("needPaymentDetail", other.path("needDetail").asBoolean(false) ? 1 : 0);
         row.put("needApplicationContent", other.path("needApplicationContent").asBoolean(true) ? 1 : 0);
@@ -365,8 +355,6 @@ public class ConfigServiceImpl implements ConfigService {
             node.put("name", value(row, "node_name"));
             node.put("kind", kind);
             node.put("enabled", bool(row.get("enabled")));
-            node.put("ownForm", bool(row.get("own_form")));
-            node.put("ownFlow", bool(row.get("own_flow")));
             String family = value(row, "document_family");
             if (family != null) node.put("family", family);
             String status = value(row, "publish_status");
@@ -417,45 +405,37 @@ public class ConfigServiceImpl implements ConfigService {
             JsonNode typed = formByVersionId(version);
             if (typed != null) return typed;
             if (version == 1L) {
-                ConfigResolution resolution = resolveConfiguration(key, "form");
-                JsonNode system = formBySystem(key, resolution.configKey(), resolution.family());
+                ConfigResolution resolution = nodeConfiguration(key, "form_config_id", mapper.selectCatalogConfigNode(key));
+                JsonNode system = formBySystem(key, resolution.family());
                 if (system != null) return system;
                 throw defaultsNotInitialized("form", key);
             }
             throw ApiException.notFound("指定的表单版本不存在");
         }
 
-        return activeForm(key, resolveConfiguration(key, "form"));
+        return activeForm(key, nodeConfiguration(key, "form_config_id", mapper.selectCatalogConfigNode(key)));
     }
 
     private JsonNode activeForm(String key, ConfigResolution resolution) {
         Long active = resolution.versionId();
+        if (active == null) active = mapper.selectLatestPublishedVersionId("form", key);
         JsonNode typed = active == null ? null : formByVersionId(active);
         if (typed != null) return typed;
-        JsonNode system = formBySystem(key, resolution.configKey(), resolution.family());
+        JsonNode system = formBySystem(key, resolution.family());
         if (system != null) return system;
         throw defaultsNotInitialized("form", key);
     }
 
     @Override
     public JsonNode flow(String key) {
-        ConfigResolution resolution = resolveConfiguration(key, "flow");
+        ConfigResolution resolution = nodeConfiguration(key, "flow_config_id", mapper.selectCatalogConfigNode(key));
         Long active = resolution.versionId();
+        if (active == null) active = mapper.selectLatestPublishedVersionId("flow", key);
         JsonNode typed = active == null ? null : flowByVersionId(active);
         if (typed != null) return typed;
-        JsonNode system = flowBySystem(key, resolution.configKey(), resolution.family());
+        JsonNode system = flowBySystem(key, resolution.family());
         if (system != null) return system;
         throw defaultsNotInitialized("flow", key);
-    }
-
-    @Override
-    public JsonNode ownForm(String key) {
-        return form(key, null);
-    }
-
-    @Override
-    public JsonNode ownFlow(String key) {
-        return flow(key);
     }
 
     /** 发布新版本：版本头和明细全部写入关系表。 */
@@ -686,57 +666,21 @@ public class ConfigServiceImpl implements ConfigService {
         return header;
     }
 
-    private JsonNode formBySystem(String key, String resolved, String family) {
-        Map<String, Object> header = systemFormVersion(resolved, family);
-        if (header == null) header = systemFormVersion(key, family);
+    private JsonNode formBySystem(String key, String family) {
+        Map<String, Object> header = systemFormVersion(key, family);
         return header == null ? null : formByVersionId(longValue(header.get("versionId")));
     }
 
-    private JsonNode flowBySystem(String key, String resolved, String family) {
-        Map<String, Object> header = mapper.selectSystemVersion("flow", resolved);
-        if (header == null) header = mapper.selectSystemVersion("flow", key);
+    private JsonNode flowBySystem(String key, String family) {
+        Map<String, Object> header = mapper.selectSystemVersion("flow", key);
         if (header == null && family != null) header = mapper.selectSystemVersion("flow", family);
         return header == null ? null : flowByVersionId(longValue(header.get("versionId")));
     }
 
-    @Override
-    public String resolveConfigKey(String requested, String kind) {
-        return resolveConfiguration(requested, kind).configKey();
-    }
-
-    private ConfigResolution resolveConfiguration(String requested, String kind) {
-        return resolveConfiguration(requested, kind, mapper.selectCatalogConfigNode(requested));
-    }
-
-    private ConfigResolution resolveConfiguration(String requested, String kind, Map<String, Object> current) {
-        if (current == null) return new ConfigResolution(requested, null, requested);
-        String ownField = "form".equals(kind) ? "own_form" : "own_flow";
-        String versionField = "form".equals(kind) ? "form_config_id" : "flow_config_id";
-        boolean ownsCurrent = bool(current.get(ownField));
-        String configKey = ownsCurrent ? string(current, "node_id") : null;
-        Long versionId = ownsCurrent ? longValue(current.get(versionField)) : null;
-        String family = string(current, "document_family");
-        boolean knownFamily = family != null && !family.isBlank();
-        Map<String, Object> last = current;
-
-        for (int depth = 1; depth < 64; depth++) {
-            if (knownFamily && (ownsCurrent || versionId != null)) break;
-            String parentId = string(last, "parent_node_id");
-            if (parentId == null || parentId.isBlank()) break;
-            Map<String, Object> parent = mapper.selectCatalogConfigNode(parentId);
-            if (parent == null) break;
-            last = parent;
-            if (!ownsCurrent && bool(parent.get(ownField))) {
-                if (configKey == null) configKey = string(parent, "node_id");
-                if (versionId == null) versionId = longValue(parent.get(versionField));
-            }
-        }
-        if (configKey == null) configKey = string(last, "node_id");
-        if (!knownFamily) {
-            family = string(last, "document_family");
-            if (family == null || family.isBlank()) family = string(last, "node_id");
-        }
-        return new ConfigResolution(configKey == null ? requested : configKey, versionId, family);
+    private ConfigResolution nodeConfiguration(String key, String versionColumn, Map<String, Object> node) {
+        if (node == null) return new ConfigResolution(null, key);
+        String family = string(node, "document_family");
+        return new ConfigResolution(longValue(node.get(versionColumn)), family == null || family.isBlank() ? key : family);
     }
 
     @Override
@@ -805,7 +749,7 @@ public class ConfigServiceImpl implements ConfigService {
     }
 
     private record Match(JsonNode node, List<JsonNode> ancestors) { }
-    private record ConfigResolution(String configKey, Long versionId, String family) { }
+    private record ConfigResolution(Long versionId, String family) { }
 
     private Match find(JsonNode nodes, String id, List<JsonNode> ancestors) {
         if (nodes == null || !nodes.isArray()) return null;

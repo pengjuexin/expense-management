@@ -6,7 +6,7 @@
   <select id="selectCatalogNodes" resultType="map">
     SELECT node_id, parent_node_id, node_name, node_kind, document_family,
            form_config_id, flow_config_id, sort_order, enabled, publish_status,
-           own_form, own_flow, need_invoice, need_payment_detail,
+           need_invoice, need_payment_detail,
            need_application_content, require_preapproval, project_budget_control
     FROM feikong_config_catalog_node
     ORDER BY parent_node_id, sort_order, node_id
@@ -47,7 +47,7 @@
   <select id="catalogNodeExists" resultType="int">SELECT COUNT(*) FROM feikong_config_catalog_node WHERE node_id=#{nodeId}</select>
   <select id="selectCatalogConfigNode" resultType="map">
     SELECT node_id, parent_node_id, node_name, node_kind, document_family,
-           form_config_id, flow_config_id, own_form, own_flow, enabled, publish_status,
+           form_config_id, flow_config_id, enabled, publish_status,
            need_invoice, need_payment_detail, need_application_content, require_preapproval, project_budget_control
     FROM feikong_config_catalog_node WHERE node_id=#{nodeId}
   </select>
@@ -63,14 +63,6 @@
   <update id="updateCatalogNodeSettings">
     UPDATE feikong_config_catalog_node
     <set>
-      <if test="settings.ownForm != null">
-        own_form=#{settings.ownForm},
-        form_config_id=CASE WHEN #{settings.ownForm}=0 THEN NULL ELSE form_config_id END,
-      </if>
-      <if test="settings.ownFlow != null">
-        own_flow=#{settings.ownFlow},
-        flow_config_id=CASE WHEN #{settings.ownFlow}=0 THEN NULL ELSE flow_config_id END,
-      </if>
       <if test="settings.enabled != null">enabled=#{settings.enabled},</if>
       <if test="settings.needInvoice != null">need_invoice=#{settings.needInvoice},</if>
       <if test="settings.needDetail != null">need_payment_detail=#{settings.needDetail},</if>
@@ -94,12 +86,12 @@
   <insert id="insertCatalogNode">
     INSERT INTO feikong_config_catalog_node(
       node_id,parent_node_id,node_name,node_kind,document_family,form_config_id,flow_config_id,
-      sort_order,enabled,publish_status,own_form,own_flow,need_invoice,need_payment_detail,
+      sort_order,enabled,publish_status,need_invoice,need_payment_detail,
       need_application_content,require_preapproval,project_budget_control
     ) VALUES (
       #{node.nodeId},#{node.parentNodeId},#{node.nodeName},#{node.nodeKind},#{node.documentFamily},
       #{node.formConfigId},#{node.flowConfigId},#{node.sortOrder},#{node.enabled},#{node.publishStatus},
-      #{node.ownForm},#{node.ownFlow},#{node.needInvoice},#{node.needPaymentDetail},
+      #{node.needInvoice},#{node.needPaymentDetail},
       #{node.needApplicationContent},#{node.requirePreapproval},#{node.projectBudgetControl}
     )
   </insert>
@@ -139,6 +131,11 @@
            is_system AS isSystem, published_at AS publishedAt, published_by AS publishedBy
     FROM feikong_config_version
     WHERE config_kind=#{kind} AND config_key=#{key} AND is_system=1
+    ORDER BY version_no DESC LIMIT 1
+  </select>
+  <select id="selectLatestPublishedVersionId" resultType="java.lang.Long">
+    SELECT version_id FROM feikong_config_version
+    WHERE config_kind=#{kind} AND config_key=#{key} AND version_status='PUBLISHED'
     ORDER BY version_no DESC LIMIT 1
   </select>
   <select id="nextVersion" resultType="int">

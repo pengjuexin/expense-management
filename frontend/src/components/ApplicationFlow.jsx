@@ -731,6 +731,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         loadSetup(),
         api.getDocument(row.documentType, row.documentId),
       ]);
+      const tree = setup.tree;
       const doc = detail.document;
       const match = findConfigNode(setup.tree, doc.businessTypeId || doc.formId)?.node ||
         flattenConfigForms(setup.tree).find((item) => item.name === (detail.formData?.businessTypeName || doc.documentTypeName));
@@ -1418,11 +1419,47 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     };
   }, [pendingOcrKey, invoiceCheckEnabled, readOnly]);
   const paymentDetailsEnabled = selection?.other?.needDetail === true;
-  const showPaymentSection = paymentDetailsEnabled;
-  // 报销单只有启用关联付款且关闭发票校验时，才在基础信息填写报销金额。
-  const reimbursementAmountInBasicInfo = !!schemaAmount && isReimbursement && paymentDetailsEnabled && !invoiceCheckEnabled;
-  const amountInApplication = !!schemaAmount && isAdvanceOrLoan && !invoiceCheckEnabled;
-  const amountInBasicInfo = !!schemaAmount && (isPreapproval || reimbursementAmountInBasicInfo);
+  const showPaymentSection = paymentDetailsEnabled && (isReimbursement || isPreapproval || isAdvanceOrLoan);
+  useEffect(() => {
+    const requestedId = linkedPrefillRequest.current;
+    if (!requestedId || requestedId !== selectedPreapprovalId
+        || linkedPreapprovalInfo?.selectionId !== requestedId) return;
+    linkedPrefillRequest.current = null;
+
+    const sourceData = linkedPreapprovalInfo.formData || {};
+    const linkedKeys = new Set((linkedPreapprovalInfo.groups || []).flatMap((group) =>
+      (group.fields || []).map((field) => field.key)));
+    // 房租立项的出租方与银行卡字段用于预填付款信息，预填后仍允许申请人修改。
+    ['lessor', 'landlordBankAccount', 'propertyLessor', 'payeeName1', 'payeeBank1'].forEach((key) => {
+      if (sourceData[key] !== undefined && sourceData[key] !== null && sourceData[key] !== '') linkedKeys.add(key);
+    });
+    const values = {};
+    activeFields.forEach((field) => {
+      if (field.key !== 'sourcePreapprovalId' && linkedKeys.has(field.key)
+          && sourceData[field.key] !== undefined && sourceData[field.key] !== null) {
+        values[field.key] = sourceData[field.key];
+      }
+    });
+    if (Object.keys(values).length) form.setFieldsValue(values);
+
+    const payeeUnit = [sourceData.lessor, sourceData.propertyLessor, sourceData.payeeName1]
+      .map((value) => String(value || '').trim()).find(Boolean);
+    const bankAccount = [sourceData.landlordBankAccount, sourceData.payeeBank1]
+      .map((value) => String(value || '').trim()).find(Boolean);
+    if (showPaymentSection && (payeeUnit || bankAccount)) {
+      setPaymentRows((rows) => {
+        const current = rows.length ? rows : [emptyPaymentRow()];
+        return current.map((row, index) => index === 0 ? {
+          ...row,
+          ...(payeeUnit ? { payeeUnit } : {}),
+          ...(bankAccount ? { bankAccount } : {}),
+        } : row);
+      });
+    }
+  }, [activeFields, form, linkedPreapprovalInfo, selectedPreapprovalId, showPaymentSection]);
+  // 未启用发票校验时，金额在基础信息填写，不再单独显示一栏申请金额。
+  const reimbursementAmountInBasicInfo = !!schemaAmount && isReimbursement && !invoiceCheckEnabled;
+  const amountInBasicInfo = !!schemaAmount && (isPreapproval || reimbursementAmountInBasicInfo || (isAdvanceOrLoan && !invoiceCheckEnabled));
   const invoiceTotal = feeRows.reduce((sum, row) => sum + numericValue(row.amount), 0);
   const selectedInvoiceCount = feeRows.filter((row) => selectedInvoiceIds.includes(row.id)).length;
   const allInvoicesSelected = feeRows.length > 0 && selectedInvoiceCount === feeRows.length;
