@@ -94,6 +94,7 @@
     VALUES(#{organizationId},#{instanceId},#{type},#{documentId},NULL,-1,#{nodeName},#{actorId},#{actorName},#{actionCode},#{actionLabel},'')
   </insert>
   <update id="updateTaskStatus">UPDATE feikong_approval_task SET task_status=#{status},handled_at=CURRENT_TIMESTAMP(3) WHERE task_id=#{taskId} AND task_status='PENDING'</update>
+  <select id="lockInstance" resultType="string">SELECT instance_id FROM feikong_approval_instance WHERE instance_id=#{instanceId} FOR UPDATE</select>
   <update id="cancelPendingByInstance">UPDATE feikong_approval_task SET task_status='CANCELLED',handled_at=CURRENT_TIMESTAMP(3) WHERE instance_id=#{instanceId} AND task_status='PENDING'</update>
   <update id="setInstanceStepAndStatus">UPDATE feikong_approval_instance SET current_step=#{step},status=#{status} WHERE instance_id=#{instanceId}</update>
   <update id="setInstanceStep">UPDATE feikong_approval_instance SET current_step=#{step} WHERE instance_id=#{instanceId}</update>
@@ -108,11 +109,35 @@
     INSERT INTO feikong_approval_log(organization_id,instance_id,document_type,document_id,task_id,step_index,node_name,actor_id,actor_name,action_code,action_label,opinion)
     VALUES(#{organizationId},#{instanceId},#{type},#{documentId},#{taskId},#{stepIndex},#{nodeName},#{actorId},#{actorName},#{actionCode},#{actionLabel},#{opinion})
   </insert>
+  <!-- 待办可见性：任务按角色池流转，动态匹配操作者当前在职且有权限的角色；兼容无角色的历史直派任务。 -->
+  <sql id="roleTaskVisibility">
+    (
+      EXISTS (
+        SELECT 1 FROM feikong_resource_role_member m
+        JOIN feikong_resource_role r ON r.role_id=m.role_id AND r.organization_id=m.organization_id
+        WHERE m.organization_id=t.organization_id AND r.enabled=1
+          AND (m.status IS NULL OR TRIM(m.status)='' OR LOWER(m.status) NOT IN ('0','离职','inactive','disabled'))
+          AND (m.user_id=#{userId} OR m.member_id=#{userId} OR m.staff_id=#{userId})
+          AND (t.assigned_role=r.role_id OR t.assigned_role=r.role_name OR t.assigned_role=r.role_code)
+      )
+      OR ((t.assigned_role IS NULL OR TRIM(t.assigned_role)='') AND t.assigned_user_id=#{userId})
+    )
+  </sql>
+  <sql id="assignedRoleName">
+    COALESCE(
+      (SELECT r.role_name FROM feikong_resource_role r
+       WHERE r.organization_id=t.organization_id
+         AND (t.assigned_role=r.role_id OR t.assigned_role=r.role_name OR t.assigned_role=r.role_code)
+       ORDER BY CASE WHEN t.assigned_role=r.role_id THEN 0 ELSE 1 END
+       LIMIT 1),
+      t.assigned_role
+    ) AS assigned_role_name
+  </sql>
   <select id="todoRows" resultType="map">
-    SELECT t.task_id,t.instance_id AS instanceId,t.step_index AS stepIndex,t.node_name AS current_node,t.assigned_role,t.assigned_user_name,t.arrived_at,d.*
+    SELECT t.task_id,t.instance_id AS instanceId,t.step_index AS stepIndex,t.node_name AS current_node,t.assigned_role,<include refid="assignedRoleName"/>,t.assigned_user_name,t.arrived_at,d.*
     FROM feikong_approval_task t
     JOIN v_doc_index d ON d.organization_id=t.organization_id AND d.document_type=t.document_type AND d.document_id=t.document_id
-    WHERE t.task_status='PENDING' AND t.assigned_user_id=#{userId} AND t.organization_id=#{organizationId} ORDER BY t.arrived_at
+    WHERE t.task_status='PENDING' AND t.organization_id=#{organizationId} AND <include refid="roleTaskVisibility"/> ORDER BY t.arrived_at
   </select>
   <sql id="approvalDocumentFilters">
     <if test="documentNo != null and documentNo != ''">AND d.document_no LIKE CONCAT('%',#{documentNo},'%')</if>
@@ -122,10 +147,10 @@
     <if test="status != null and status != ''">AND d.status=#{status}</if>
   </sql>
   <select id="pageTodoRows" resultType="map">
-    SELECT t.task_id,t.instance_id AS instanceId,t.step_index AS stepIndex,t.node_name AS current_node,t.assigned_role,t.assigned_user_name,t.arrived_at,d.*,COUNT(*) OVER() AS totalCount
+    SELECT t.task_id,t.instance_id AS instanceId,t.step_index AS stepIndex,t.node_name AS current_node,t.assigned_role,<include refid="assignedRoleName"/>,t.assigned_user_name,t.arrived_at,d.*,COUNT(*) OVER() AS totalCount
     FROM feikong_approval_task t
     JOIN v_doc_index d ON d.organization_id=t.organization_id AND d.document_type=t.document_type AND d.document_id=t.document_id
-    WHERE t.task_status='PENDING' AND t.assigned_user_id=#{userId} AND t.organization_id=#{organizationId}
+    WHERE t.task_status='PENDING' AND t.organization_id=#{organizationId} AND <include refid="roleTaskVisibility"/>
     <include refid="approvalDocumentFilters"/>
     ORDER BY t.arrived_at LIMIT #{limit} OFFSET #{offset}
   </select>
@@ -158,8 +183,10 @@
     ORDER BY l.created_at DESC, l.log_id DESC LIMIT #{limit} OFFSET #{offset}
   </select>
   <select id="findTask" resultType="map">
-    SELECT t.task_id,t.instance_id,t.step_index,t.node_name,t.assigned_user_id,t.assigned_role,t.task_status
+    SELECT t.task_id,t.instance_id,t.step_index,t.node_name,t.assigned_user_id,t.assigned_role,t.task_status,
+           i.status AS instance_status,i.current_step AS current_step
     FROM feikong_approval_task t
+    LEFT JOIN feikong_approval_instance i ON i.instance_id=t.instance_id AND i.organization_id=t.organization_id
     WHERE t.task_id=#{taskId} AND t.document_type=#{type} AND t.document_id=#{documentId} AND t.organization_id=#{organizationId}
   </select>
 </mapper>

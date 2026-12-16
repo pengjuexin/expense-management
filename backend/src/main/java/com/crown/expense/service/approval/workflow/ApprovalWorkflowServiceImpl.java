@@ -3,23 +3,22 @@
  */
 package com.crown.expense.service.approval.workflow;
 
+import com.crown.expense.service.approval.ApprovalRoleResolver;
 import com.crown.expense.service.approval.ApprovalService;
 import com.crown.expense.common.ApiException;
 import com.crown.expense.common.Jsons;
 import com.crown.expense.pojo.approval.ApprovalStep;
 import com.crown.expense.pojo.resource.Role;
-import com.crown.expense.pojo.resource.RoleMember;
 import com.crown.expense.service.config.ConfigService;
-import com.crown.expense.service.resource.RoleService;
 import com.crown.expense.service.document.DocumentService;
 import com.crown.expense.service.finance.FinanceService;
 import com.crown.expense.security.Actor;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -36,20 +35,17 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
     private final Jsons jsons;
     private final ConfigService configs;
     private final DocumentService documents;
-    private final RoleService roles;
+    private final ApprovalRoleResolver roleResolver;
     private final FinanceService finance;
-    private final boolean developmentHeaders;
 
     public ApprovalWorkflowServiceImpl(ApprovalService queries, Jsons jsons, ConfigService configs,
-                           DocumentService documents, RoleService roles, FinanceService finance,
-                           @Value("${app.auth.allow-development-headers:false}") boolean developmentHeaders) {
+                           DocumentService documents, ApprovalRoleResolver roleResolver, FinanceService finance) {
         this.queries = queries;
         this.jsons = jsons;
         this.configs = configs;
         this.documents = documents;
-        this.roles = roles;
+        this.roleResolver = roleResolver;
         this.finance = finance;
-        this.developmentHeaders = developmentHeaders;
     }
 
     /** 查询数据；关键参数：tab、actor。 */
@@ -86,7 +82,7 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
         log.info("发起审批 type={} documentId={} instanceId={} steps={} actor={}", type, documentId, instanceId, steps.size(), actor.id());
         createTasks(instanceId, type, documentId, 0, steps.get(0), actor);
     }
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     /** 执行业务处理；关键参数：type、id、body、actor。 */
     public JsonNode act(String type, String id, JsonNode body, Actor actor) {
         documents.table(type);
@@ -94,15 +90,19 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
         String action = body.path("actionCode").asText("").toUpperCase();
         if (!List.of("APPROVE", "RETURN").contains(action)) throw ApiException.badRequest("不支持的审批操作");
         Map<String, Object> state = queries.findTask(taskId, type, id, actor.organizationId());
-        List<TaskState> states = state == null ? List.of() : List.of(new TaskState(
-                string(state, "taskId", "task_id"), string(state, "instanceId", "instance_id"),
-                number(state, "stepIndex", "step_index").intValue(), string(state, "nodeName", "node_name"),
-                string(state, "assignedUserId", "assigned_user_id"), string(state, "assignedRole", "assigned_role"),
-                string(state, "taskStatus", "task_status")));
-        if (states.isEmpty()) throw ApiException.notFound("审批任务不存在");
-        TaskState task = states.get(0);
+        if (state == null) throw ApiException.notFound("审批任务不存在");
+        String instanceId = string(state, "instanceId", "instance_id");
+        // 锁定审批实例，串行化同一单据的并发审批：多人同时处理时只有第一个事务生效，其余在锁释放后看到最新状态。
+        String locked = queries.lockInstance(instanceId);
+        if (locked == null) throw ApiException.conflict("审批实例不存在或已失效");
+        // 拿到锁后重新读取任务，READ_COMMITTED 下可看到前序事务已提交的最新状态。
+        state = queries.findTask(taskId, type, id, actor.organizationId());
+        if (state == null) throw ApiException.notFound("审批任务不存在");
+        TaskState task = toTaskState(state);
         if (!"PENDING".equals(task.status())) throw ApiException.conflict("该审批任务已处理");
-        if (task.assignedUserId() != null && !actor.id().equals(task.assignedUserId())) throw new ApiException(HttpStatus.FORBIDDEN, "当前用户无权处理此审批任务");
+        if (!"ACTIVE".equals(task.instanceStatus())) throw ApiException.conflict("该审批流程已结束或已变更");
+        if (task.currentStep() != task.stepIndex()) throw ApiException.conflict("审批流程已流转，该审批任务已失效");
+        if (!canHandle(task, actor)) throw new ApiException(HttpStatus.FORBIDDEN, "当前用户无权处理此审批任务");
         log.info("审批操作 action={} taskId={} nodeName={} type={} documentId={} actor={}", action, taskId, task.nodeName(), type, id, actor.id());
         String opinion = body.path("opinion").asText("").trim();
         if ("RETURN".equals(action) && opinion.isBlank()) throw ApiException.badRequest("退回必须填写审批意见");
@@ -111,7 +111,8 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
         ApprovalStep currentStep = findStep(steps, task.stepIndex());
         if (currentStep == null) throw ApiException.conflict("审批流程步骤不存在");
         String actionLabel = "APPROVE".equals(action) ? "通过" : "退回";
-        queries.updateTaskStatus("APPROVE".equals(action) ? "APPROVED" : "RETURNED", taskId);
+        int updated = queries.updateTaskStatus("APPROVE".equals(action) ? "APPROVED" : "RETURNED", taskId);
+        if (updated != 1) throw ApiException.conflict("该审批任务已处理");
         insertLog(task, type, id, actor, action, actionLabel, opinion);
 
         if ("RETURN".equals(action)) {
@@ -268,7 +269,7 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
         return actual.equalsIgnoreCase(expected);
     }
 
-    /** 创建或保存数据；关键参数：instanceId、type、documentId、index、step、actor。 */
+    /** 创建或保存数据；每个角色生成一条不绑定具体人员的任务，由角色成员动态认领。 */
     private void createTasks(String instanceId, String type, String documentId, int index, ApprovalStep step, Actor actor) {
         List<ApprovalStep.Role> stepRoles = new ArrayList<>();
         if ("SIGN".equalsIgnoreCase(step.getNodeType())) {
@@ -276,58 +277,43 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
         } else {
             stepRoles.add(new ApprovalStep.Role(step.getSelectedRoleKey(), step.getSelectedRoleName(), step.getNodeType(), 0));
         }
+        List<Role> roleRows = roleResolver.roles(actor);
         for (ApprovalStep.Role role : stepRoles) {
             String roleKey = role.getRoleKey() == null || role.getRoleKey().isBlank() ? role.getRoleName() : role.getRoleKey();
             String roleName = role.getRoleName() == null || role.getRoleName().isBlank() ? roleKey : role.getRoleName();
             if (roleKey == null || roleKey.isBlank())
                 throw ApiException.conflict("审批节点没有设置处理角色：" + step.getNodeName());
-            Assignee assignee = assignee(roleKey, roleName, actor);
+            Role configured = roleResolver.primaryRole(roleRows, roleKey, roleName);
+            if (configured == null)
+                throw ApiException.conflict("审批角色“" + roleName + "”不存在或已停用");
+            if (roleResolver.activeMembers(configured).isEmpty())
+                throw ApiException.conflict("审批角色“" + roleName + "”未分配在职人员");
+            // assigned_role 保存角色标识（岗位），assigned_user_id / assigned_user_name 留空，处理人按角色成员动态查询。
             queries.createTask(UUID.randomUUID().toString(), actor.organizationId(), instanceId, type, documentId, index,
-                    step.getNodeKey(), step.getNodeName(), roleName, assignee.id(), assignee.name());
+                    step.getNodeKey(), step.getNodeName(), configured.getId(), null, null);
         }
     }
 
-    /** 从角色独立表读取审批人：role_key 优先按角色 ID 匹配，名称仅作兼容展示。 */
-    private Assignee assignee(String roleKey, String roleName, Actor actor) {
-        if (developmentHeaders && isDevelopmentActor(actor.id())) {
-            boolean finance = roleName.contains("财务") || roleName.contains("出纳") || roleName.contains("会计")
-                    || roleKey.contains("finance") || roleKey.contains("cashier");
-            return new Assignee(finance ? "demo.finance" : "demo.approver", finance ? "开发财务" : "开发审批人");
-        }
-        for (Role role : roles.list(actor)) {
-            if (Boolean.FALSE.equals(role.getEnabled())) continue;
-            if (!roleKey.equals(role.getId()) && !roleKey.equals(role.getName())
-                    && !roleName.equals(role.getId()) && !roleName.equals(role.getName())) continue;
-            if (role.getMembers() == null) continue;
-            for (RoleMember member : role.getMembers()) {
-                if (!activeMember(member)) continue;
-                String id = member.getUserId();
-                if (id == null || id.isBlank()) id = member.getMemberId();
-                if (id != null && !id.isBlank()) {
-                    String name = member.getName();
-                    return new Assignee(id, name == null || name.isBlank() ? id : name);
-                }
-            }
-        }
-        if (developmentHeaders) {
-            boolean finance = roleName.contains("财务") || roleName.contains("出纳") || roleName.contains("会计")
-                    || roleKey.contains("finance") || roleKey.contains("cashier");
-            return new Assignee(finance ? "demo.finance" : "demo.approver", finance ? "开发财务" : "开发审批人");
-        }
-        throw ApiException.conflict("审批角色“" + roleName + "”未分配人员");
+    /** 审批任务转状态快照，包含实例状态与当前步骤用于防重入校验。 */
+    private TaskState toTaskState(Map<String, Object> state) {
+        Number stepIndex = number(state, "stepIndex", "step_index");
+        Number currentStep = number(state, "currentStep", "current_step");
+        return new TaskState(
+                string(state, "taskId", "task_id"), string(state, "instanceId", "instance_id"),
+                stepIndex == null ? -1 : stepIndex.intValue(), string(state, "nodeName", "node_name"),
+                string(state, "assignedUserId", "assigned_user_id"), string(state, "assignedRole", "assigned_role"),
+                string(state, "taskStatus", "task_status"), string(state, "instanceStatus", "instance_status"),
+                currentStep == null ? -1 : currentStep.intValue());
     }
 
-    /** 本地演示身份只在开发配置开启时覆盖真实角色成员，便于使用页面身份切换器完成整条审批流。 */
-    private boolean isDevelopmentActor(String actorId) {
-        return "demo.applicant".equals(actorId) || "demo.approver".equals(actorId) || "demo.finance".equals(actorId);
-    }
-
-    /** 离职或停用的成员不参与审批人选择。 */
-    private boolean activeMember(RoleMember member) {
-        String status = member.getStatus();
-        if (status == null || status.isBlank()) return true;
-        return !("0".equals(status) || "离职".equals(status) || "inactive".equalsIgnoreCase(status)
-                || "disabled".equalsIgnoreCase(status));
+    /** 角色池任务：当前操作者必须是任务角色下的在职成员；无角色的历史直派任务仍按处理人校验。 */
+    private boolean canHandle(TaskState task, Actor actor) {
+        if (actor == null || actor.id() == null || actor.id().isBlank()) return false;
+        String assignedRole = task.assignedRole();
+        if (assignedRole != null && !assignedRole.isBlank()) {
+            return roleResolver.isMemberOfRole(roleResolver.roles(actor), actor, assignedRole);
+        }
+        return task.assignedUserId() != null && actor.id().equals(task.assignedUserId());
     }
 
     /** 执行业务处理；关键参数：instanceId、stepIndex、step。 */
@@ -378,8 +364,7 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
         return found instanceof Number number ? number : null;
     }
 
-    /** 执行业务处理；关键参数：id、name。 */
-    private record Assignee(String id, String name) { }
+    /** 审批任务运行态快照。 */
     private record TaskState(String taskId, String instanceId, int stepIndex, String nodeName, String assignedUserId,
-                             String assignedRole, String status) { }
+                             String assignedRole, String status, String instanceStatus, int currentStep) { }
 }

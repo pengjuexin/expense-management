@@ -9,10 +9,9 @@ import com.crown.expense.common.PageResult;
 import com.crown.expense.common.Jsons;
 import com.crown.expense.pojo.approval.ApprovalStep;
 import com.crown.expense.pojo.resource.Role;
-import com.crown.expense.pojo.resource.RoleMember;
 import com.crown.expense.security.Actor;
+import com.crown.expense.service.approval.ApprovalRoleResolver;
 import com.crown.expense.service.approval.ApprovalService;
-import com.crown.expense.service.resource.RoleService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -29,12 +28,12 @@ import java.util.Map;
 public class ApprovalServiceImpl implements ApprovalService {
     private final ApprovalMapper mapper;
     private final Jsons jsons;
-    private final RoleService roleService;
+    private final ApprovalRoleResolver roleResolver;
 
-    public ApprovalServiceImpl(ApprovalMapper mapper, Jsons jsons, RoleService roleService) {
+    public ApprovalServiceImpl(ApprovalMapper mapper, Jsons jsons, ApprovalRoleResolver roleResolver) {
         this.mapper = mapper;
         this.jsons = jsons;
-        this.roleService = roleService;
+        this.roleResolver = roleResolver;
     }
 
     @Override
@@ -186,9 +185,13 @@ public class ApprovalServiceImpl implements ApprovalService {
         return mapper.findTask(taskId, type, documentId, organizationId);
     }
 
-    /** 更新数据；关键参数：status、taskId。 */
+    /** 更新任务状态并返回受影响行数，调用方据此判断是否已被其他审批人处理。 */
     @Override
-    public void updateTaskStatus(String status, String taskId) { mapper.updateTaskStatus(status, taskId); }
+    public int updateTaskStatus(String status, String taskId) { return mapper.updateTaskStatus(status, taskId); }
+
+    /** 行锁锁定审批实例，串行化同一单据的并发审批操作。 */
+    @Override
+    public String lockInstance(String instanceId) { return mapper.lockInstance(instanceId); }
 
     /** 执行业务处理；关键参数：instanceId。 */
     @Override
@@ -275,7 +278,7 @@ public class ApprovalServiceImpl implements ApprovalService {
     @Override
     public List<JsonNode> todos(Actor actor) { return list("todo", actor); }
 
-    /** 查询单据当前审批实例的流程跟踪信息：步骤快照、待审批任务和具体审批人。 */
+    /** 查询单据当前审批实例的流程跟踪信息：步骤快照、待审批任务和按角色动态解析的候选人。 */
     @Override
     public Map<String, Object> tracking(String organizationId, String type, String documentId, Actor actor) {
         Map<String, Object> result = new LinkedHashMap<>();
@@ -283,26 +286,35 @@ public class ApprovalServiceImpl implements ApprovalService {
         String instanceId = instance == null ? null : string(instance, "instanceId", "instance_id");
         List<ApprovalStep> steps = instanceId == null || instanceId.isBlank() ? List.of() : steps(instanceId);
         ArrayNode flow = approvalFlow(steps);
+        List<Role> roles = roleResolver.roles(actor);
         List<Map<String, Object>> pendingRows = mapper.selectPendingTasksByDocument(organizationId, type, documentId);
         ArrayNode pendingTasks = jsons.mapper().createArrayNode();
         Map<Integer, List<String>> pendingNames = new LinkedHashMap<>();
         for (Map<String, Object> row : pendingRows) {
             Number stepIndex = number(row, "stepIndex", "step_index");
+            String assignedRole = string(row, "assignedRole", "assigned_role");
             String assignedUserName = string(row, "assignedUserName", "assigned_user_name");
+            List<String> candidates = new ArrayList<>(roleResolver.candidateNames(roles, assignedRole));
+            if (candidates.isEmpty() && assignedUserName != null && !assignedUserName.isBlank()) {
+                candidates.add(assignedUserName);
+            }
             ObjectNode task = pendingTasks.addObject();
             task.put("taskId", string(row, "taskId", "task_id"));
             if (stepIndex != null) task.put("stepIndex", stepIndex.intValue()); else task.putNull("stepIndex");
             task.put("nodeName", string(row, "nodeName", "node_name"));
-            task.put("assignedRole", string(row, "assignedRole", "assigned_role"));
+            task.put("assignedRole", roleResolver.roleDisplayName(roles, assignedRole, assignedRole));
+            task.put("assignedRoleKey", assignedRole);
             task.put("assignedUserId", string(row, "assignedUserId", "assigned_user_id"));
             task.put("assignedUserName", assignedUserName);
+            ArrayNode candidateArray = task.putArray("candidateNames");
+            candidates.forEach(candidateArray::add);
             task.put("arrivedAt", format(value(row, "arrivedAt", "arrived_at")));
-            if (stepIndex != null && assignedUserName != null && !assignedUserName.isBlank()) {
-                pendingNames.computeIfAbsent(stepIndex.intValue(), ignored -> new ArrayList<>()).add(assignedUserName);
+            if (stepIndex != null && !candidates.isEmpty()) {
+                List<String> names = pendingNames.computeIfAbsent(stepIndex.intValue(), ignored -> new ArrayList<>());
+                for (String name : candidates) if (!names.contains(name)) names.add(name);
             }
         }
-        // 当前待审批节点取实际待办处理人；尚未到达的节点按角色第一在职成员推算具体审批人。
-        List<Role> roles = roleService.list(actor);
+        // 已到达节点取待办任务角色对应的在职候选人；尚未到达的节点同样按配置角色动态展示完整候选范围。
         for (int i = 0; i < steps.size(); i++) {
             ApprovalStep step = steps.get(i);
             if (i >= flow.size() || !(flow.get(i) instanceof ObjectNode item)) continue;
@@ -310,10 +322,9 @@ public class ApprovalServiceImpl implements ApprovalService {
             List<String> names = new ArrayList<>();
             List<String> pending = pendingNames.get(step.getStepIndex());
             if (pending != null && !pending.isEmpty()) {
-                for (String name : pending) if (!names.contains(name)) names.add(name);
+                names.addAll(pending);
             } else {
-                for (ApprovalStep.Role role : step.getRoles()) {
-                    String name = firstActiveMemberName(roles, role.getRoleKey(), role.getRoleName());
+                for (String name : roleResolver.candidateNamesForStep(roles, step)) {
                     if (name != null && !names.contains(name)) names.add(name);
                 }
             }
@@ -334,32 +345,15 @@ public class ApprovalServiceImpl implements ApprovalService {
         return result;
     }
 
-    /** 按审批人选择规则取角色第一个在职成员姓名，用于展示尚未到达节点的具体审批人。 */
-    private String firstActiveMemberName(List<Role> roles, String roleKey, String roleName) {
-        for (Role role : roles) {
-            if (Boolean.FALSE.equals(role.getEnabled())) continue;
-            boolean matched = (roleKey != null && (roleKey.equals(role.getId()) || roleKey.equals(role.getName())))
-                    || (roleName != null && (roleName.equals(role.getId()) || roleName.equals(role.getName())));
-            if (!matched || role.getMembers() == null) continue;
-            for (RoleMember member : role.getMembers()) {
-                String status = member.getStatus();
-                if (status != null && !status.isBlank() && ("0".equals(status) || "离职".equals(status)
-                        || "inactive".equalsIgnoreCase(status) || "disabled".equalsIgnoreCase(status))) continue;
-                String name = member.getName();
-                if (name == null || name.isBlank()) name = member.getUserId() == null || member.getUserId().isBlank() ? member.getMemberId() : member.getUserId();
-                if (name != null && !name.isBlank()) return name;
-            }
-        }
-        return null;
-    }
-
     /** 执行业务处理；关键参数：record、实例步骤。 */
     private JsonNode taskRow(Map<String, Object> record, List<ApprovalStep> steps) {
         ObjectNode row = documentRow(record);
         put(row, "taskId", value(record, "taskId", "task_id"));
         putIfPresent(row, "stepIndex", record, "stepIndex", "step_index");
         put(row, "nodeCode", value(record, "currentNode", "current_node"));
-        putIfPresent(row, "assignedRole", record, "assignedRole", "assigned_role");
+        Object assignedRoleName = value(record, "assignedRoleName", "assigned_role_name");
+        if (assignedRoleName != null && !assignedRoleName.toString().isBlank()) row.put("assignedRole", assignedRoleName.toString());
+        else putIfPresent(row, "assignedRole", record, "assignedRole", "assigned_role");
         putIfPresent(row, "action", record, "actionLabel", "action_label");
         if (has(record, "handledAt", "handled_at") && value(record, "handledAt", "handled_at") != null)
             put(row, "handledAt", format(value(record, "handledAt", "handled_at")));

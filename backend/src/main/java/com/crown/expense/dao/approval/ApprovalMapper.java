@@ -31,6 +31,7 @@ public interface ApprovalMapper {
     int countSubmissions(@Param("organizationId") String organizationId, @Param("type") String type, @Param("documentId") String documentId);
     int insertStartLog(@Param("organizationId") String organizationId, @Param("instanceId") String instanceId, @Param("type") String type, @Param("documentId") String documentId, @Param("nodeName") String nodeName, @Param("actorId") String actorId, @Param("actorName") String actorName, @Param("actionCode") String actionCode, @Param("actionLabel") String actionLabel);
     int updateTaskStatus(@Param("status") String status, @Param("taskId") String taskId);
+    String lockInstance(@Param("instanceId") String instanceId);
     int cancelPendingByInstance(@Param("instanceId") String instanceId);
     int setInstanceStepAndStatus(@Param("step") int step, @Param("status") String status, @Param("instanceId") String instanceId);
     int setInstanceStep(@Param("step") int step, @Param("instanceId") String instanceId);

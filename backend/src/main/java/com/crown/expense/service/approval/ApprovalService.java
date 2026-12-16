@@ -44,8 +44,11 @@ public interface ApprovalService {
     /** 查询数据；关键参数：taskId、type、documentId、organizationId。 */
     Map<String, Object> findTask(String taskId, String type, String documentId, String organizationId);
 
-    /** 更新数据；关键参数：status、taskId。 */
-    void updateTaskStatus(String status, String taskId);
+    /** 更新任务状态并返回受影响行数，调用方据此判断是否已被其他审批人处理。 */
+    int updateTaskStatus(String status, String taskId);
+
+    /** 行锁锁定审批实例，串行化同一单据的并发审批操作；实例不存在时返回 null。 */
+    String lockInstance(String instanceId);
 
     /** 执行业务处理；关键参数：instanceId。 */
     void cancelPendingByInstance(String instanceId);

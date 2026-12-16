@@ -26,10 +26,11 @@ export function buildFlowTrackingRows(data) {
   });
   const pendingTasks = Array.isArray(data.pendingTasks) ? data.pendingTasks : [];
   pendingTasks.forEach((task, index) => {
+    const candidates = Array.isArray(task?.candidateNames) ? task.candidateNames.filter(Boolean) : [];
     rows.push({
       key: 'pending-' + (task?.taskId || index),
       stage: task?.nodeName || data.currentNode || '审批节点',
-      handler: task?.assignedUserName || task?.assignedRole || '待审批人员',
+      handler: candidates.length ? candidates.join('、') : (task?.assignedUserName || task?.assignedRole || '待审批人员'),
       status: '待审批',
       action: '待处理',
       time: '—',
@@ -66,7 +67,7 @@ export default function ApprovalFlowTrackingModal({ visible, loading, data, onCa
       dataSource={buildFlowTrackingRows(data)} scroll={{ x: 828, y: 460 }}
       locale={{ emptyText: '暂无流程记录' }} columns={[
         { title: '流程环节', dataIndex: 'stage', width: 135 },
-        { title: '处理人', dataIndex: 'handler', width: 135 },
+        { title: '处理人（候选人员）', dataIndex: 'handler', width: 180, ellipsis: true, render: (value) => <span title={value}>{value}</span> },
         { title: '状态', dataIndex: 'status', width: 90, render: (value) => <Tag color={value === '待审批' ? 'blue' : value === '已退回' ? 'red' : 'green'}>{value}</Tag> },
         { title: '操作', dataIndex: 'action', width: 117 },
         { title: '处理时间', dataIndex: 'time', width: 149 },
