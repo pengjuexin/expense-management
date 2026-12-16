@@ -100,7 +100,6 @@ public class FinanceServiceImpl implements FinanceService {
         return new PageResult<>(safePage, safeSize, total, rows);
     }
 
-    @Override
     /** 执行业务处理；关键参数：type、id、actor。 */
     @Override
     public JsonNode preview(String type, String id, Actor actor) {
