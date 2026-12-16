@@ -18,29 +18,55 @@ const TYPE_NAMES = {
   PREAPPROVAL: '事前审批单', ADVANCE: '预付款单', LOAN: '借支单', REIMBURSEMENT: '报销单',
 };
 
-/** 所属部门只允许选择当前账套下没有下级部门的叶子节点。 */
-function leafDepartments(departments, accountSetCode) {
+/** 单据类型允许选择的部门费用分类；未配置科目映射的事前审批沿用现有部门选择范围。 */
+function departmentCategoriesFor(selection) {
+  if (!selection) return null;
+  const categories = new Set((selection.accountMappings || [])
+    .map((mapping) => String(mapping.departmentFeeCategory || mapping.departmentCategory || '').trim())
+    .filter(Boolean));
+  return selection.key === 'PREAPPROVAL' && categories.size === 0 ? null : categories;
+}
+
+function departmentMatchesCategories(department, categories) {
+  return !categories || categories.has(String(department?.category || '').trim());
+}
+
+/** 所属部门只允许选择当前账套下符合单据科目映射费用分类的叶子节点。 */
+function leafDepartments(departments, accountSetCode, categories = null) {
   const scoped = (departments || []).filter((item) => item.name && item.accountSetCode === accountSetCode);
   const parentIds = new Set(scoped.map((item) => String(item.parentId || '')).filter(Boolean));
-  return scoped.filter((item) => !parentIds.has(String(item.id)));
+  return scoped.filter((item) => !parentIds.has(String(item.id)) && departmentMatchesCategories(item, categories));
 }
 
 /** 把扁平部门列表按 parentId 组装为账套根节点下的树。 */
-function departmentTreeData(departments, account) {
+function departmentTreeData(departments, account, categories = null) {
   if (!account) return [];
   const scoped = (departments || []).filter((item) => item.name && item.accountSetCode === account.code);
-  const nodes = new Map(scoped.map((item) => [String(item.id), {
+  const parentIds = new Set(scoped.map((item) => String(item.parentId || '')).filter(Boolean));
+  const allowedLeafIds = new Set(scoped
+    .filter((item) => !parentIds.has(String(item.id)) && departmentMatchesCategories(item, categories))
+    .map((item) => String(item.id)));
+  const includedIds = new Set();
+  allowedLeafIds.forEach((leafId) => {
+    let item = scoped.find((department) => String(department.id) === leafId);
+    while (item && !includedIds.has(String(item.id))) {
+      includedIds.add(String(item.id));
+      item = scoped.find((department) => String(department.id) === String(item.parentId || ''));
+    }
+  });
+  const filtered = scoped.filter((item) => includedIds.has(String(item.id)));
+  const nodes = new Map(filtered.map((item) => [String(item.id), {
     key: String(item.id), value: String(item.id), title: item.name, selectable: false, children: [],
   }]));
   const roots = [];
-  scoped.forEach((item) => {
+  filtered.forEach((item) => {
     const node = nodes.get(String(item.id));
     const parent = nodes.get(String(item.parentId || ''));
     if (parent) parent.children.push(node);
     else roots.push(node);
   });
   const setLeafSelectability = (node) => {
-    node.selectable = node.children.length === 0;
+    node.selectable = node.children.length === 0 && allowedLeafIds.has(node.value);
     node.children.forEach(setLeafSelectability);
   };
   roots.forEach(setLeafSelectability);
@@ -53,8 +79,8 @@ function departmentTreeData(departments, account) {
   }];
 }
 
-function isLeafDepartment(departments, departmentId, accountSetCode) {
-  return !!departmentId && leafDepartments(departments, accountSetCode)
+function isLeafDepartment(departments, departmentId, accountSetCode, categories = null) {
+  return !!departmentId && leafDepartments(departments, accountSetCode, categories)
     .some((item) => String(item.id) === String(departmentId));
 }
 
@@ -734,7 +760,10 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         && item.accountSetCode === detail.document.accountSetCode)
         || setup.departments.find((item) => item.accountSetCode === detail.document.accountSetCode
           && item.name === data.department);
-      const fallbackDepartment = leafDepartments(setup.departments, detail.document.accountSetCode)[0];
+      const departmentCategories = departmentCategoriesFor({
+        key: row.documentType, accountMappings: match?.accountMappings || [],
+      });
+      const fallbackDepartment = leafDepartments(setup.departments, detail.document.accountSetCode, departmentCategories)[0];
       setDepartment(data.department || fallbackDepartment?.name || '');
       setDepartmentId(existingDepartment?.id || (!data.department ? fallbackDepartment?.id : '') || '');
       setSelectedPreapprovalId(data.sourcePreapprovalId || '');
@@ -816,7 +845,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       const formDepartments = directory.departments || [];
       const code = books.find((account) => account.enabled !== false)?.code
         || (process.env.NODE_ENV === 'development' ? 'SET-01' : '');
-      const defaultDepartment = leafDepartments(formDepartments, code)[0];
+      const defaultDepartment = leafDepartments(formDepartments, code, departmentCategoriesFor(selected))[0];
       setAccountSets(books);
       setDepartments(formDepartments);
       setAccountSetCode(code);
@@ -863,9 +892,8 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     setReadOnly(false);
     setEditDocument(null);
     form.resetFields();
-    const defaultDepartment = leafDepartments(departments, accountSetCode)[0];
-    setDepartment(defaultDepartment?.name || '');
-    setDepartmentId(defaultDepartment?.id || '');
+    setDepartment('');
+    setDepartmentId('');
     setFeeRows([]);
     setSelectedInvoiceIds([]);
     setPaymentRows([emptyPaymentRow()]);
@@ -886,8 +914,11 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       message.error('请填写账套编码');
       return;
     }
-    if (!isLeafDepartment(departments, departmentId, accountSetCode)) {
-      message.error('请选择当前账套下的末级部门');
+    const departmentCategories = departmentCategoriesFor(selection);
+    if (!isLeafDepartment(departments, departmentId, accountSetCode, departmentCategories)) {
+      message.error(!departmentCategories
+        ? '请选择当前账套下的末级部门'
+        : '请选择费用分类与当前单据科目映射一致的末级部门');
       return;
     }
     const populatedInvoiceRows = feeRows.filter((row) => row.invoiceNo || row.feeType || row.invoiceType || row.amount !== '' || row.attachmentId);
@@ -971,7 +1002,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         delete values.invoiceItems;
         delete values.invoiceDifferenceReason;
       }
-      if (isReimbursement && !showPaymentSection) {
+      if (!showPaymentSection) {
         delete values.paymentDetails;
         delete values.paymentRows;
         delete values.paymentAmount;
@@ -1337,11 +1368,11 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const isReimbursement = selection?.key === 'REIMBURSEMENT';
   const isAdvanceOrLoan = ['ADVANCE', 'LOAN'].includes(selection?.key);
   const isPreapproval = selection?.key === 'PREAPPROVAL';
+  const allowedDepartmentCategories = useMemo(() => departmentCategoriesFor(selection), [selection]);
   const mappingAuxTypes = [...new Set((selection?.accountMappings || []).flatMap((mapping) => mapping.auxiliaryAccounting || mapping.auxiliary || []))];
   const needsProjectCode = !isPreapproval && mappingAuxTypes.includes('项目');
   const needsSupplierCode = !isPreapproval && mappingAuxTypes.includes('供应商');
   const needsEmployee = !isPreapproval && mappingAuxTypes.includes('员工');
-  const needsBankAccount = !isPreapproval && mappingAuxTypes.includes('银行账号');
   const needsBusinessPerson = !isPreapproval && mappingAuxTypes.includes('业务员');
   const currentEmployeeStaffId = currentStaff?.id || currentStaff?.staffId || '';
   const invoiceCheckEnabled = ['REIMBURSEMENT', 'ADVANCE', 'LOAN'].includes(selection?.key) && selection?.other?.needInvoice === true;
@@ -1386,10 +1417,8 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [pendingOcrKey, invoiceCheckEnabled, readOnly]);
-  const paymentDetailsEnabled = isReimbursement
-    ? selection?.other?.needDetail === true
-    : isPreapproval && selection?.other?.needDetail === true;
-  const showPaymentSection = isAdvanceOrLoan || ((isReimbursement || isPreapproval) && paymentDetailsEnabled) || needsBankAccount;
+  const paymentDetailsEnabled = selection?.other?.needDetail === true;
+  const showPaymentSection = paymentDetailsEnabled;
   // 报销单只有启用关联付款且关闭发票校验时，才在基础信息填写报销金额。
   const reimbursementAmountInBasicInfo = !!schemaAmount && isReimbursement && paymentDetailsEnabled && !invoiceCheckEnabled;
   const amountInApplication = !!schemaAmount && isAdvanceOrLoan && !invoiceCheckEnabled;
@@ -1466,7 +1495,13 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const verifySelected = async () => {
     if (!invoiceCheckEnabled || readOnly || submitting) return;
     if (!accountSetCode.trim()) { message.error('请选择账套类别'); return; }
-    if (!isLeafDepartment(departments, departmentId, accountSetCode)) { message.error('请选择当前账套下的末级部门'); return; }
+    const departmentCategories = departmentCategoriesFor(selection);
+    if (!isLeafDepartment(departments, departmentId, accountSetCode, departmentCategories)) {
+      message.error(departmentCategories
+        ? '请选择费用分类与当前单据科目映射一致的末级部门'
+        : '请选择当前账套下的末级部门');
+      return;
+    }
     const allRows = feeRowsRef.current || feeRows;
     const rows = allRows.filter((row) => selectedInvoiceIds.includes(row.id));
     if (!rows.length) { message.error('请先勾选需要校验的发票'); return; }
@@ -1523,27 +1558,31 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       !(isReimbursement && selection?.other?.needApplicationContent === false)),
   })).filter((group) => group.fields.length);
   const applicationAmountField = amountInApplication ? { ...schemaAmount, label: '金额' } : null;
-  // 字典型所属部门字段也只提供当前账套下的叶子部门。
+  // 字典型所属部门字段与基础信息的所属部门使用相同费用分类限制。
   const departmentOptions = Array.from(new Set(
-    leafDepartments(departments, accountSetCode).map((item) => item.name),
+    leafDepartments(departments, accountSetCode, allowedDepartmentCategories).map((item) => item.name),
   )).map((name) => ({ value: name, label: name }));
   const accountOptions = accountSets.filter((item) => item.enabled !== false).map((item) => ({ value: item.code, label: item.name }));
   const currentAccount = accountSets.find((item) => item.code === accountSetCode);
   const currentDepartment = departments.find((item) => String(item.id) === String(departmentId)
     && item.accountSetCode === accountSetCode)
     || departments.find((item) => item.accountSetCode === accountSetCode && item.name === department);
-  const departmentTreeValue = currentDepartment ? String(currentDepartment.id) : department ? '__legacy_department__' : undefined;
+  const currentDepartmentMatches = currentDepartment && departmentMatchesCategories(currentDepartment, allowedDepartmentCategories);
+  const departmentTreeValue = currentDepartmentMatches ? String(currentDepartment.id) : department ? '__legacy_department__' : undefined;
   const departmentTreeOptions = useMemo(() => {
-    const tree = departmentTreeData(departments, currentAccount);
-    if (!tree.length || !department || currentDepartment) return tree;
+    const tree = departmentTreeData(departments, currentAccount, allowedDepartmentCategories);
+    if (!tree.length || !department || currentDepartmentMatches) return tree;
+    const legacyReason = currentDepartment
+      ? `费用分类“${currentDepartment.category || '未设置'}”与当前单据科目映射不匹配`
+      : '不在当前账套的部门资料中';
     return [{
       ...tree[0],
       children: [{
         key: '__legacy_department__', value: '__legacy_department__',
-        title: `${department}（不在当前账套的部门资料中）`, selectable: false, disabled: true,
+        title: `${department}（${legacyReason}）`, selectable: false, disabled: true,
       }, ...(tree[0].children || [])],
     }];
-  }, [departments, currentAccount, department, currentDepartment]);
+  }, [departments, currentAccount, department, currentDepartment, currentDepartmentMatches, allowedDepartmentCategories]);
   const dictionaryOptions = { '所属部门': departmentOptions, '账套类别': accountOptions,
     '角色': roleOptions.map((item) => ({ value: item.name, label: item.name })) };
   /** 转换或呈现数据；关键参数：field。 */
@@ -1652,14 +1691,14 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
               options={accountOptions}
               onChange={(value) => {
                 setAccountSetCode(value);
-                if (!isLeafDepartment(departments, departmentId, value)) {
-                  const nextDepartment = leafDepartments(departments, value)[0];
+                if (!isLeafDepartment(departments, departmentId, value, allowedDepartmentCategories)) {
+                  const nextDepartment = leafDepartments(departments, value, allowedDepartmentCategories)[0];
                   setDepartment(nextDepartment?.name || '');
                   setDepartmentId(nextDepartment?.id || '');
                 }
               }} />
           </div>
-          <div className="report-field"><label className="required">所属部门</label>
+          <div className="report-field department-field"><label className="required">所属部门</label>
             <TreeSelect value={departmentTreeValue} disabled={readOnly} allowClear showSearch
               treeDefaultExpandAll treeNodeFilterProp="title" treeData={departmentTreeOptions}
               placeholder="请选择末级部门" dropdownStyle={{ maxHeight: 400, overflow: 'auto' }}
@@ -1669,6 +1708,9 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
                 setDepartment(nextDepartment?.name || '');
                 setDepartmentId(nextDepartment?.id || '');
               }} />
+            {allowedDepartmentCategories && departmentOptions.length === 0 && <small className="application-department-empty-hint">
+              当前账套下没有符合此单据科目映射费用分类的末级部门
+            </small>}
           </div>
         </div>
         {(needsEmployee || needsProjectCode || needsSupplierCode || needsBusinessPerson) && <div className="report-row report-row-two">

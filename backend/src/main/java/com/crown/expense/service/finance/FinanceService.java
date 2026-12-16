@@ -46,5 +46,5 @@ public interface FinanceService {
     JsonNode saveGeneratedVoucher(String type, String documentId, JsonNode voucher);
 
     /** 单据审批通过后生成并保存凭证分录；事前审批不生成凭证。 */
-    void generateForApprovedDocument(String type, String documentId, Actor actor);
+    void generateForApprovedDocument(String type, String documentId, String paymentMethodId, Actor actor);
 }

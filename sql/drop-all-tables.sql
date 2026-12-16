@@ -19,6 +19,7 @@ DROP TABLE IF EXISTS feikong_resource_staff;
 DROP TABLE IF EXISTS feikong_resource_department;
 DROP TABLE IF EXISTS feikong_resource_account_set;
 DROP TABLE IF EXISTS feikong_outbox_event;
+DROP TABLE IF EXISTS feikong_resource_account_payment_method;
 DROP TABLE IF EXISTS feikong_voucher;
 DROP TABLE IF EXISTS feikong_invoice_detail;
 DROP TABLE IF EXISTS feikong_invoice_claim;

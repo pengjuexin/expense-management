@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { connect } from 'dva';
 import { Empty, message, Modal, Table } from 'antd';
 import ApplicationFlow from '../components/ApplicationFlow';
+import Approvals from './Approvals';
 import { api, reportRequestError } from '../services/api';
 import { formatCnyAmount } from '../formatters';
 
@@ -20,9 +21,10 @@ function dateParts(value) {
 }
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：{ dispatch、list、todos、loading、history }。 */
-function Home({ dispatch, list, todos, loading, total, todoTotal, history }) {
+function Home({ dispatch, list, todos, loading, total, todoTotal }) {
   const flowRef = useRef(null);
   const [showReport, setShowReport] = useState(false);
+  const [approvalTask, setApprovalTask] = useState(null);
   const [myPage, setMyPage] = useState(1);
   const [todoPage, setTodoPage] = useState(1);
   const [deletingId, setDeletingId] = useState(null);
@@ -84,7 +86,7 @@ function Home({ dispatch, list, todos, loading, total, todoTotal, history }) {
       return <div className="date-cell">{date}<small>{time}</small></div>;
     } },
     { title: '操作', width: '18%', render: (_, row) => <span className="home-row-actions">
-      <button className="table-link" onClick={() => history.push('/approvals', { approvalTask: row, returnPath: '/' })}>审批</button>
+      <button className="table-link" onClick={() => setApprovalTask(row)}>审批</button>
     </span> },
   ];
 
@@ -114,6 +116,7 @@ function Home({ dispatch, list, todos, loading, total, todoTotal, history }) {
       </div>
     </div>}
     <ApplicationFlow ref={flowRef} onPageChange={setShowReport} onComplete={refresh} />
+    {approvalTask && <Approvals modalOnly initialTask={approvalTask} onClose={() => setApprovalTask(null)} />}
   </>;
 }
 

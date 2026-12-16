@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * 统一机构服务：层级完全由 parent_id 推导。
@@ -23,6 +24,9 @@ import java.util.Set;
  */
 @Service
 public class AccountSetServiceImpl implements AccountSetService {
+    private static final Set<String> DEPARTMENT_FEE_CATEGORIES = Set.of("管理部门", "销售部门", "制造部门");
+    private static final Map<String, String> PAYMENT_SUBJECT_NAMES = Map.of(
+            "100201", "基本账户", "100202", "一般账户", "100203", "其他账户");
     private final AccountSetMapper mapper;
 
     public AccountSetServiceImpl(AccountSetMapper mapper) {
@@ -50,6 +54,29 @@ public class AccountSetServiceImpl implements AccountSetService {
     public List<Department> departments(Actor actor) {
         List<Department> orgs = mapper.selectOrgs(actor.organizationId());
         return departments(orgs, index(orgs));
+    }
+
+    @Override
+    public Department updateDepartmentFeeCategory(String departmentId, String category, Actor actor) {
+        String normalizedCategory = text(category);
+        if (normalizedCategory == null || !DEPARTMENT_FEE_CATEGORIES.contains(normalizedCategory)) {
+            throw ApiException.badRequest("请选择有效的部门费用分类");
+        }
+        List<Department> orgs = mapper.selectOrgs(actor.organizationId());
+        Map<String, Department> byId = index(orgs);
+        Department department = byId.get(departmentId);
+        if (department == null || !isDepartment(department, byId)) {
+            throw ApiException.notFound("部门不存在");
+        }
+        boolean hasChildren = orgs.stream().anyMatch(item -> departmentId.equals(item.getParentId()));
+        if (hasChildren) throw ApiException.badRequest("仅末级部门可以修改费用分类");
+        int updated = mapper.updateDepartmentFeeCategory(actor.organizationId(), departmentId,
+                normalizedCategory, actor.id());
+        if (updated == 0 && !normalizedCategory.equals(department.getCategory())) {
+            throw ApiException.notFound("部门不存在或已停用");
+        }
+        department.setCategory(normalizedCategory);
+        return department;
     }
 
     @Override
@@ -121,6 +148,83 @@ public class AccountSetServiceImpl implements AccountSetService {
             }
         }
         return false;
+    }
+
+    @Override
+    public List<Map<String, Object>> paymentMethods(String accountSetCode, Actor actor) {
+        String code = requireEnabledAccountSet(accountSetCode, actor);
+        return mapper.selectPaymentMethods(actor.organizationId(), code);
+    }
+
+    @Override
+    public Map<String, Object> paymentMethod(String accountSetCode, String paymentMethodId, Actor actor) {
+        String code = requireEnabledAccountSet(accountSetCode, actor);
+        String id = text(paymentMethodId);
+        if (id == null) return null;
+        return mapper.selectPaymentMethod(actor.organizationId(), code, id);
+    }
+
+    @Override
+    public Map<String, Object> createPaymentMethod(String accountSetCode, String subjectCode,
+                                                    String auxiliaryAccount, Actor actor) {
+        String code = requireEnabledAccountSet(accountSetCode, actor);
+        String normalizedSubject = requirePaymentSubject(subjectCode);
+        String account = requireAuxiliaryAccount(auxiliaryAccount);
+        if (mapper.countPaymentMethod(actor.organizationId(), code, normalizedSubject, account, null) > 0) {
+            throw ApiException.badRequest("该账套已配置相同的账户类型和支付账号");
+        }
+        String id = UUID.randomUUID().toString();
+        mapper.insertPaymentMethod(id, actor.organizationId(), code, normalizedSubject,
+                PAYMENT_SUBJECT_NAMES.get(normalizedSubject), account, actor.id());
+        return mapper.selectPaymentMethod(actor.organizationId(), code, id);
+    }
+
+    @Override
+    public Map<String, Object> updatePaymentMethod(String accountSetCode, String paymentMethodId,
+                                                   String subjectCode, String auxiliaryAccount, Actor actor) {
+        String code = requireEnabledAccountSet(accountSetCode, actor);
+        String id = text(paymentMethodId);
+        if (id == null || mapper.selectPaymentMethod(actor.organizationId(), code, id) == null) {
+            throw ApiException.notFound("支付方式不存在");
+        }
+        String normalizedSubject = requirePaymentSubject(subjectCode);
+        String account = requireAuxiliaryAccount(auxiliaryAccount);
+        if (mapper.countPaymentMethod(actor.organizationId(), code, normalizedSubject, account, id) > 0) {
+            throw ApiException.badRequest("该账套已配置相同的账户类型和支付账号");
+        }
+        mapper.updatePaymentMethod(actor.organizationId(), code, id, normalizedSubject,
+                PAYMENT_SUBJECT_NAMES.get(normalizedSubject), account, actor.id());
+        return mapper.selectPaymentMethod(actor.organizationId(), code, id);
+    }
+
+    @Override
+    public void deletePaymentMethod(String accountSetCode, String paymentMethodId, Actor actor) {
+        String code = requireEnabledAccountSet(accountSetCode, actor);
+        String id = text(paymentMethodId);
+        if (id == null || mapper.deletePaymentMethod(actor.organizationId(), code, id) == 0) {
+            throw ApiException.notFound("支付方式不存在");
+        }
+    }
+
+    private String requireEnabledAccountSet(String accountSetCode, Actor actor) {
+        String code = text(accountSetCode);
+        if (code == null || !existsEnabledAccount(code, actor)) throw ApiException.notFound("账套不存在或已停用");
+        return code;
+    }
+
+    private String requirePaymentSubject(String subjectCode) {
+        String code = text(subjectCode);
+        if (code == null || !PAYMENT_SUBJECT_NAMES.containsKey(code)) {
+            throw ApiException.badRequest("请选择有效的账户类型");
+        }
+        return code;
+    }
+
+    private String requireAuxiliaryAccount(String auxiliaryAccount) {
+        String account = text(auxiliaryAccount);
+        if (account == null) throw ApiException.badRequest("请输入支付账号");
+        if (account.length() > 128) throw ApiException.badRequest("支付账号不能超过128个字符");
+        return account;
     }
 
     /** 读取全部机构节点并按 parent_id 组装账套与其部门树（纯查询）。 */

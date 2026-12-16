@@ -357,6 +357,7 @@ public class ApprovalServiceImpl implements ApprovalService {
     private JsonNode taskRow(Map<String, Object> record, List<ApprovalStep> steps) {
         ObjectNode row = documentRow(record);
         put(row, "taskId", value(record, "taskId", "task_id"));
+        putIfPresent(row, "stepIndex", record, "stepIndex", "step_index");
         put(row, "nodeCode", value(record, "currentNode", "current_node"));
         putIfPresent(row, "assignedRole", record, "assignedRole", "assigned_role");
         putIfPresent(row, "action", record, "actionLabel", "action_label");

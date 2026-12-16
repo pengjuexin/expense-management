@@ -19,6 +19,8 @@ public interface AccountSetService {
 
     /** 查询全部部门（扁平结构，含所属账套编码/名称）。 */
     List<Department> departments(Actor actor);
+    /** 更新末级部门的费用分类。 */
+    Department updateDepartmentFeeCategory(String departmentId, String category, Actor actor);
     Map<String, Object> applicationDirectory(Actor actor);
 
     /** 组织架构树：根节点与账套列表（账套含部门树）。 */
@@ -29,4 +31,13 @@ public interface AccountSetService {
 
     /** 校验编码对应的账套是否存在且启用。 */
     boolean existsEnabledAccount(String code, Actor actor);
+
+    /** 查询、维护指定账套可供凭证使用的支付方式。 */
+    List<Map<String, Object>> paymentMethods(String accountSetCode, Actor actor);
+    Map<String, Object> paymentMethod(String accountSetCode, String paymentMethodId, Actor actor);
+    Map<String, Object> createPaymentMethod(String accountSetCode, String subjectCode,
+                                            String auxiliaryAccount, Actor actor);
+    Map<String, Object> updatePaymentMethod(String accountSetCode, String paymentMethodId,
+                                            String subjectCode, String auxiliaryAccount, Actor actor);
+    void deletePaymentMethod(String accountSetCode, String paymentMethodId, Actor actor);
 }

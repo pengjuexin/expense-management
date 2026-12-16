@@ -9,10 +9,42 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
+import java.util.Map;
 
 @Mapper
 public interface AccountSetMapper {
     /** 查询组织下全部未删除机构节点（含根节点/账套/部门）。 */
     List<Department> selectOrgs(@Param("organizationId") String organizationId);
     List<Department> selectDirectoryOrgs(@Param("organizationId") String organizationId);
+    int updateDepartmentFeeCategory(@Param("organizationId") String organizationId,
+                                    @Param("departmentId") String departmentId,
+                                    @Param("category") String category,
+                                    @Param("updatedBy") String updatedBy);
+    List<Map<String, Object>> selectPaymentMethods(@Param("organizationId") String organizationId,
+                                                   @Param("accountSetCode") String accountSetCode);
+    Map<String, Object> selectPaymentMethod(@Param("organizationId") String organizationId,
+                                            @Param("accountSetCode") String accountSetCode,
+                                            @Param("paymentMethodId") String paymentMethodId);
+    int countPaymentMethod(@Param("organizationId") String organizationId,
+                           @Param("accountSetCode") String accountSetCode,
+                           @Param("subjectCode") String subjectCode,
+                           @Param("auxiliaryAccount") String auxiliaryAccount,
+                           @Param("excludePaymentMethodId") String excludePaymentMethodId);
+    int insertPaymentMethod(@Param("paymentMethodId") String paymentMethodId,
+                            @Param("organizationId") String organizationId,
+                            @Param("accountSetCode") String accountSetCode,
+                            @Param("subjectCode") String subjectCode,
+                            @Param("subjectName") String subjectName,
+                            @Param("auxiliaryAccount") String auxiliaryAccount,
+                            @Param("actorId") String actorId);
+    int updatePaymentMethod(@Param("organizationId") String organizationId,
+                            @Param("accountSetCode") String accountSetCode,
+                            @Param("paymentMethodId") String paymentMethodId,
+                            @Param("subjectCode") String subjectCode,
+                            @Param("subjectName") String subjectName,
+                            @Param("auxiliaryAccount") String auxiliaryAccount,
+                            @Param("actorId") String actorId);
+    int deletePaymentMethod(@Param("organizationId") String organizationId,
+                            @Param("accountSetCode") String accountSetCode,
+                            @Param("paymentMethodId") String paymentMethodId);
 }

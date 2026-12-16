@@ -14,7 +14,6 @@ const HIDDEN_FORM_FIELDS = new Set(['summary', 'amount', 'totalAmount', 'departm
 const TAB_PATHS = { todo: PAGE_URLS.approvalsTodo, done: PAGE_URLS.approvalsDone };
 const TAB_TITLES = { todo: '我的待办', done: '我的已办' };
 const EMPTY_APPROVAL_FILTERS = { documentNo: '', businessType: '', summary: '', applicant: '', status: '' };
-
 /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function currentNodeArrivalTime(row) {
   return row.currentNodeAt || row.currentNodeEnteredAt || row.nodeEnteredAt || row.assignedAt || row.taskCreatedAt || row.createdAt;
@@ -40,6 +39,19 @@ function isOverdue(row) {
 function approvalStepLabel(step) {
   if (typeof step === 'string') return step;
   return step?.label || step?.nodeName || step?.name || step?.nodeCode || '审批节点';
+}
+
+function requiresPaymentMethod(row) {
+  if (!row || String(row.documentType || '').toUpperCase() === 'PREAPPROVAL') return false;
+  const flow = Array.isArray(row.approvalFlow) ? row.approvalFlow : [];
+  if (!flow.length) return false;
+  const rowStepIndex = row.stepIndex === null || row.stepIndex === undefined ? NaN : Number(row.stepIndex);
+  if (Number.isInteger(rowStepIndex)) {
+    const flowStepIndexes = flow.map((step) => Number(step?.stepIndex)).filter(Number.isInteger);
+    if (flowStepIndexes.length) return rowStepIndex === Math.max(...flowStepIndexes);
+  }
+  const currentStep = flow.findIndex((step) => approvalStepLabel(step) === row.nodeCode);
+  return currentStep >= 0 && currentStep === flow.length - 1;
 }
 
 /** 转换或呈现数据；关键参数：value、field。 */
@@ -75,7 +87,7 @@ function statusColor(status) {
 }
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：{ dispatch、location、history }。 */
-function Approvals({ dispatch, location, history }) {
+function Approvals({ dispatch, location, history, modalOnly = false, initialTask = null, onClose }) {
   const activeTab = Object.keys(TAB_PATHS).find((key) => TAB_PATHS[key] === location?.pathname) || 'todo';
   const [records, setRecords] = useState([]);
   const [pageNum, setPageNum] = useState(1);
@@ -102,6 +114,9 @@ function Approvals({ dispatch, location, history }) {
   const [flowTrackingData, setFlowTrackingData] = useState(null);
   const [returnTo, setReturnTo] = useState('start');
   const [returnNode, setReturnNode] = useState('');
+  const [configuredPaymentMethods, setConfiguredPaymentMethods] = useState([]);
+  const [paymentMethodsLoading, setPaymentMethodsLoading] = useState(false);
+  const [selectedPaymentMethodId, setSelectedPaymentMethodId] = useState('');
   const detailRequestId = useRef(0);
   const catalogPromiseRef = useRef(null);
 
@@ -115,6 +130,10 @@ function Approvals({ dispatch, location, history }) {
   }
 
   useEffect(() => {
+    if (modalOnly) {
+      setListLoading(false);
+      return undefined;
+    }
     let current = true;
     setListLoading(true);
     setSelectedTaskIds([]);
@@ -132,7 +151,7 @@ function Approvals({ dispatch, location, history }) {
       if (current) setListLoading(false);
     });
     return () => { current = false; };
-  }, [activeTab, refreshToken, pageNum, pageSize, filters]);
+  }, [modalOnly, activeTab, refreshToken, pageNum, pageSize, filters]);
 
   /** 配置目录在当前页面会话内复用，避免每次打开审批详情都重新请求。 */
   const loadConfigCatalog = () => {
@@ -160,6 +179,9 @@ function Approvals({ dispatch, location, history }) {
     setFlowTrackingData(null);
     setReturnTo('start');
     setReturnNode('');
+    setConfiguredPaymentMethods([]);
+    setPaymentMethodsLoading(requiresPaymentMethod(row));
+    setSelectedPaymentMethodId('');
     setDetailLoading(true);
     try {
       const [detail, catalog] = await Promise.all([
@@ -167,8 +189,14 @@ function Approvals({ dispatch, location, history }) {
         loadConfigCatalog().catch(() => []),
       ]);
       if (requestId !== detailRequestId.current) return;
-      setApprovalDetail(detail);
       const document = detail?.document || row;
+      const accountSetCode = document.accountSetCode || row.accountSetCode || '';
+      const methods = requiresPaymentMethod(row) && accountSetCode
+        ? await api.listAccountPaymentMethods(accountSetCode).catch(() => [])
+        : [];
+      if (requestId !== detailRequestId.current) return;
+      setApprovalDetail(detail);
+      setConfiguredPaymentMethods(Array.isArray(methods) ? methods : []);
       const configNode = findConfigNode(catalog, document.businessTypeId || document.formId || row.businessTypeId || row.documentType)?.node || null;
       setDocumentConfig(configNode);
 
@@ -209,11 +237,15 @@ function Approvals({ dispatch, location, history }) {
         setApprovalDetail({ document: row, formData: row.formData || {}, history: row.history || [] });
       }
     } finally {
-      if (requestId === detailRequestId.current) setDetailLoading(false);
+      if (requestId === detailRequestId.current) {
+        setDetailLoading(false);
+        setPaymentMethodsLoading(false);
+      }
     }
   };
 
   useEffect(() => {
+    if (modalOnly) return undefined;
     detailRequestId.current += 1;
     setActiveTask(null);
     setApprovalDetail(null);
@@ -222,9 +254,10 @@ function Approvals({ dispatch, location, history }) {
     setFlowTrackingVisible(false);
     setFlowTrackingLoading(false);
     setFlowTrackingData(null);
-  }, [location?.pathname]);
+  }, [location?.pathname, modalOnly]);
 
   useEffect(() => {
+    if (modalOnly) return;
     const task = location?.state?.approvalTask;
     if (!task) return;
     openApproval(task);
@@ -234,7 +267,11 @@ function Approvals({ dispatch, location, history }) {
       hash: location.hash,
       state: location.state.returnPath ? { returnPath: location.state.returnPath } : undefined,
     });
-  }, [location?.key]);
+  }, [location?.key, modalOnly]);
+
+  useEffect(() => {
+    if (modalOnly && initialTask) openApproval(initialTask);
+  }, [modalOnly, initialTask]);
 
   /** 打开流程跟踪弹窗，读取当前单据的流程步骤、待审批人员、后续节点审批人和历史记录。 */
   const openFlowTracking = async () => {
@@ -259,6 +296,12 @@ function Approvals({ dispatch, location, history }) {
       message.error('请填写退回意见');
       return;
     }
+    if (actionCode === 'APPROVE' && requiresPaymentMethod(row) && !selectedPaymentMethodId) {
+      message.warning(configuredPaymentMethods.length
+        ? '请选择支付方式'
+        : '当前账套尚未配置支付方式，请到部门与人员管理中配置');
+      return;
+    }
     const actionKey = window.crypto?.randomUUID?.() || 'approval-' + row.taskId + '-' + actionCode + '-' + Date.now();
     setBusy(true);
     try {
@@ -268,6 +311,7 @@ function Approvals({ dispatch, location, history }) {
         taskId: row.taskId,
         actionKey,
         ...(actionCode === 'RETURN' ? actionOptions : {}),
+        ...(actionCode === 'APPROVE' && requiresPaymentMethod(row) ? { paymentMethodId: selectedPaymentMethodId } : {}),
       });
       dispatch({ type: 'documents/loadTodos' });
       dispatch({ type: 'documents/loadDocuments' });
@@ -280,6 +324,7 @@ function Approvals({ dispatch, location, history }) {
         setActiveTask(null);
         setApprovalAction(null);
         setOpinion('');
+        if (modalOnly) onClose?.();
       }
     } catch (error) {
       reportRequestError(error, '审批处理失败');
@@ -292,6 +337,10 @@ function Approvals({ dispatch, location, history }) {
   const runBatchApproval = async () => {
     const selected = records.filter((row) => selectedTaskIds.includes(row.taskId));
     if (!selected.length || busy) return;
+    if (selected.some(requiresPaymentMethod)) {
+      message.warning('所选单据包含流程最后审批节点，请逐张打开审批详情配置支付方式后通过');
+      return;
+    }
     setBusy(true);
     let completed = 0;
     let failed = 0;
@@ -321,6 +370,10 @@ function Approvals({ dispatch, location, history }) {
     const selected = records.filter((row) => selectedTaskIds.includes(row.taskId));
     if (!selected.length) {
       message.info('请先勾选待办单据');
+      return;
+    }
+    if (selected.some(requiresPaymentMethod)) {
+      message.warning('所选单据包含流程最后审批节点，请逐张打开审批详情配置支付方式后通过');
       return;
     }
     const hasLargeAmount = selected.some((row) => Number(row.totalAmount || 0) > 50000);
@@ -353,7 +406,9 @@ function Approvals({ dispatch, location, history }) {
     { title: '提报时间', dataIndex: 'currentNodeAt', width: 198, render: (_, row) => <span>{formatSubmissionDate(currentNodeArrivalTime(row))}{isOverdue(row) && <Tag className="approval-overtime-tag" color="red">超时</Tag>}</span> },
     { title: '操作', width: 131, render: (_, row) => <Space className="table-actions" size={10}>
       <Button type="link" disabled={busy} onClick={() => openApproval(row)}>审批</Button>
-      <Button type="link" disabled={busy} onClick={() => processApproval(row, 'APPROVE', '一键通过')}>一键通过</Button>
+      <Button type="link" disabled={busy || requiresPaymentMethod(row)}
+        title={requiresPaymentMethod(row) ? '请打开审批详情配置支付方式' : undefined}
+        onClick={() => processApproval(row, 'APPROVE', '一键通过')}>一键通过</Button>
     </Space> },
   ] : [
     { title: '单据号码', dataIndex: 'documentNo', width: 167 },
@@ -388,10 +443,21 @@ function Approvals({ dispatch, location, history }) {
     ? activeTask.approvalFlow : [activeTask?.nodeCode || '当前审批人'];
   const currentStep = approvalFlow.findIndex((step) => approvalStepLabel(step) === activeTask?.nodeCode);
   const canTakeAction = activeTab === 'todo';
+  const paymentMethodRequired = canTakeAction && requiresPaymentMethod(activeTask);
   const returnableNodes = approvalFlow.map((step, index) => ({ index, label: approvalStepLabel(step) }))
     .filter((step) => currentStep > 0 && step.index < currentStep && !/完成|结束/.test(step.label));
   /** 实现此模块的界面或数据处理逻辑；关键参数：action。 */
   const openActionDialog = (action) => {
+    if (action === 'APPROVE' && paymentMethodRequired && paymentMethodsLoading) {
+      message.info('正在加载当前账套的支付方式，请稍后再试');
+      return;
+    }
+    if (action === 'APPROVE' && paymentMethodRequired && !selectedPaymentMethodId) {
+      message.warning(configuredPaymentMethods.length
+        ? '请选择支付方式'
+        : '当前账套尚未配置支付方式，请到部门与人员管理中配置');
+      return;
+    }
     setApprovalAction(action);
     setOpinion('');
     setReturnTo('start');
@@ -406,6 +472,10 @@ function Approvals({ dispatch, location, history }) {
     setActiveTask(null);
     setApprovalAction(null);
     setFlowTrackingVisible(false);
+    if (modalOnly) {
+      onClose?.();
+      return;
+    }
     if (returnPath) history?.push(returnPath);
   };
   const approvalDetailModal = <Modal className="approval-detail-modal" visible={!!activeTask}
@@ -482,19 +552,42 @@ function Approvals({ dispatch, location, history }) {
 
         </div>
       </Spin>
+      {paymentMethodRequired && <Card className="approval-payment-method-card" title="支付方式" bordered={false}>
+        <div className="approval-payment-method-grid">
+          <label>
+            <Select allowClear showSearch loading={paymentMethodsLoading}
+              value={selectedPaymentMethodId || undefined}
+              placeholder="请选择当前账套配置的支付方式"
+              optionFilterProp="label"
+              disabled={!configuredPaymentMethods.length}
+              onChange={(value) => setSelectedPaymentMethodId(value || '')}>
+              {configuredPaymentMethods.map((method) => <Select.Option key={method.paymentMethodId}
+                value={method.paymentMethodId}
+                label={[method.subjectName, method.auxiliaryAccount].filter(Boolean).join(' ')}>
+                {[method.subjectName, method.auxiliaryAccount].filter(Boolean).join(' · ')}
+              </Select.Option>)}
+            </Select>
+          </label>
+          {!paymentMethodsLoading && !configuredPaymentMethods.length && <Typography.Text type="warning">
+            当前账套尚未配置支付方式，请到部门与人员管理中配置。
+          </Typography.Text>}
+        </div>
+      </Card>}
       <div className="approval-detail-footer">
         <span>当前节点：<b>{activeTask.nodeCode || '—'}</b></span>
         <Space>
           <Button disabled={detailLoading} onClick={openFlowTracking}>流程跟踪</Button>
           {canTakeAction && <>
             <Button danger disabled={busy} onClick={() => openActionDialog('RETURN')}>退回</Button>
-            <Button type="primary" disabled={busy} onClick={() => openActionDialog('APPROVE')}>通过</Button>
+            <Button type="primary" disabled={busy || detailLoading || (paymentMethodRequired && paymentMethodsLoading)}
+              onClick={() => openActionDialog('APPROVE')}>通过</Button>
           </>}
         </Space>
       </div>
       <Modal visible={!!approvalAction} title="审批处理" width={480} onCancel={() => !busy && setApprovalAction(null)} maskClosable={!busy}
         okText="确定" cancelText="取消" confirmLoading={busy}
-        okButtonProps={{ danger: approvalAction === 'RETURN', disabled: approvalAction === 'RETURN' && (!opinion.trim() || (returnTo === 'node' && !returnNode)) }}
+        okButtonProps={{ danger: approvalAction === 'RETURN', disabled: (approvalAction === 'RETURN' && (!opinion.trim() || (returnTo === 'node' && !returnNode)))
+          || (approvalAction === 'APPROVE' && paymentMethodRequired && !selectedPaymentMethodId) }}
         onOk={() => processApproval(activeTask, approvalAction, opinion, true, {
           returnTo,
           returnNode,
@@ -538,7 +631,7 @@ function Approvals({ dispatch, location, history }) {
   } : undefined;
 
   return <>
-  <div className="approval-center-page">
+  {!modalOnly && <div className="approval-center-page">
     <div className="page-heading approval-list-page-heading">
       <div className="approval-list-page-title">
         <Typography.Title level={3}>{TAB_TITLES[activeTab]}</Typography.Title>
@@ -583,7 +676,7 @@ function Approvals({ dispatch, location, history }) {
         locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={activeTab === 'todo' ? '暂无待办事项' : '暂无审批记录'} /> }}
         scroll={{ x: isTodo ? 1368 : 1188 }} />
     </Card>
-  </div>
+  </div>}
   {approvalDetailModal}
   </>;
 }

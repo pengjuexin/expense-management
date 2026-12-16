@@ -20,9 +20,66 @@
     ORDER BY d.parent_id, d.seq, d.org_code
   </select>
   <select id="selectDirectoryOrgs" resultType="com.crown.expense.pojo.resource.Department">
-    SELECT org_id AS id, org_name AS name, org_code AS code, parent_id AS parentId, status
+    SELECT org_id AS id, org_name AS name, org_code AS code, parent_id AS parentId, status,
+           category AS category
     FROM feikong_resource_department
     WHERE organization_id = #{organizationId}
     ORDER BY parent_id, seq, org_code
   </select>
+  <update id="updateDepartmentFeeCategory">
+    UPDATE feikong_resource_department
+    SET category = #{category}, updated_by = #{updatedBy}, updated_at = CURRENT_TIMESTAMP(3)
+    WHERE organization_id = #{organizationId} AND org_id = #{departmentId} AND remove_flag &lt;&gt; 'Y'
+  </update>
+
+  <select id="selectPaymentMethods" resultType="map">
+    SELECT payment_method_id AS paymentMethodId, account_set_code AS accountSetCode,
+           subject_code AS subjectCode, subject_name AS subjectName,
+           auxiliary_account AS auxiliaryAccount,
+           DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS createdAt,
+           DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updatedAt
+    FROM feikong_resource_account_payment_method
+    WHERE organization_id = #{organizationId} AND account_set_code = #{accountSetCode}
+    ORDER BY created_at, payment_method_id
+  </select>
+  <select id="selectPaymentMethod" resultType="map">
+    SELECT payment_method_id AS paymentMethodId, account_set_code AS accountSetCode,
+           subject_code AS subjectCode, subject_name AS subjectName,
+           auxiliary_account AS auxiliaryAccount
+    FROM feikong_resource_account_payment_method
+    WHERE organization_id = #{organizationId} AND account_set_code = #{accountSetCode}
+      AND payment_method_id = #{paymentMethodId}
+    LIMIT 1
+  </select>
+  <select id="countPaymentMethod" resultType="int">
+    SELECT COUNT(*)
+    FROM feikong_resource_account_payment_method
+    WHERE organization_id = #{organizationId} AND account_set_code = #{accountSetCode}
+      AND subject_code = #{subjectCode} AND auxiliary_account = #{auxiliaryAccount}
+      <if test="excludePaymentMethodId != null and excludePaymentMethodId != ''">
+        AND payment_method_id &lt;&gt; #{excludePaymentMethodId}
+      </if>
+  </select>
+  <insert id="insertPaymentMethod">
+    INSERT INTO feikong_resource_account_payment_method(
+      payment_method_id, organization_id, account_set_code, subject_code, subject_name,
+      auxiliary_account, created_by, updated_by
+    ) VALUES (
+      #{paymentMethodId}, #{organizationId}, #{accountSetCode}, #{subjectCode}, #{subjectName},
+      #{auxiliaryAccount}, #{actorId}, #{actorId}
+    )
+  </insert>
+  <update id="updatePaymentMethod">
+    UPDATE feikong_resource_account_payment_method
+    SET subject_code = #{subjectCode}, subject_name = #{subjectName},
+        auxiliary_account = #{auxiliaryAccount}, updated_by = #{actorId},
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE organization_id = #{organizationId} AND account_set_code = #{accountSetCode}
+      AND payment_method_id = #{paymentMethodId}
+  </update>
+  <delete id="deletePaymentMethod">
+    DELETE FROM feikong_resource_account_payment_method
+    WHERE organization_id = #{organizationId} AND account_set_code = #{accountSetCode}
+      AND payment_method_id = #{paymentMethodId}
+  </delete>
 </mapper>

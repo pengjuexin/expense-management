@@ -2857,10 +2857,10 @@ ON DUPLICATE KEY UPDATE document_type=VALUES(document_type),document_id=VALUES(d
 
 INSERT INTO feikong_config_catalog_node (node_id,parent_node_id,node_name,node_kind,document_family,form_config_id,flow_config_id,sort_order,enabled,publish_status,own_form,own_flow,need_invoice,need_payment_detail,need_application_content,require_preapproval,project_budget_control) VALUES
 ('ADVANCE',NULL,'预付款单','FOLDER',NULL,NULL,NULL,2,1,NULL,1,1,0,0,1,0,0),
-('rent-advance','ADVANCE','租金预付款申请单','FORM','ADVANCE',NULL,NULL,0,1,'已发布',1,1,0,0,1,1,0),
-('engineering-advance','ADVANCE','工程预付款申请单','FORM','ADVANCE',NULL,NULL,1,1,'已发布',1,1,0,0,1,1,0),
+('rent-advance','ADVANCE','租金预付款申请单','FORM','ADVANCE',NULL,NULL,0,1,'已发布',1,1,0,1,1,1,0),
+('engineering-advance','ADVANCE','工程预付款申请单','FORM','ADVANCE',NULL,NULL,1,1,'已发布',1,1,0,1,1,1,0),
 ('LOAN',NULL,'借支单','FOLDER',NULL,NULL,NULL,3,1,NULL,1,1,0,0,1,0,0),
-('personal-loan','LOAN','借支申请单（个人）','FORM','LOAN',NULL,NULL,0,1,'已发布',1,1,0,0,1,0,0),
+('personal-loan','LOAN','借支申请单（个人）','FORM','LOAN',NULL,NULL,0,1,'已发布',1,1,0,1,1,0,0),
 ('PREAPPROVAL',NULL,'事前审批单','FOLDER',NULL,NULL,NULL,1,1,NULL,1,1,0,0,1,0,0),
 ('engineering-preapproval','PREAPPROVAL','工程项目审批','FORM','PREAPPROVAL',NULL,NULL,0,1,'已发布',1,1,0,0,1,0,1),
 ('rent-preapproval','PREAPPROVAL','租房事项审批','FORM','PREAPPROVAL',NULL,NULL,1,1,'已发布',1,1,0,0,1,0,0),

@@ -715,6 +715,20 @@ CREATE TABLE IF NOT EXISTS feikong_voucher (
   KEY idx_voucher_payment_status (payment_status, created_at)
 ) COMMENT='凭证头字段、分录 JSON、付款状态和 U9 推送状态';
 
+CREATE TABLE IF NOT EXISTS feikong_resource_account_payment_method (
+  payment_method_id VARCHAR(64) NOT NULL PRIMARY KEY COMMENT '账套支付方式标识',
+  organization_id VARCHAR(64) NOT NULL DEFAULT '1' COMMENT '组织/租户隔离标识',
+  account_set_code VARCHAR(64) NOT NULL COMMENT '所属账套编码',
+  subject_code VARCHAR(16) NOT NULL COMMENT '银行存款科目编码',
+  subject_name VARCHAR(64) NOT NULL COMMENT '银行存款科目名称',
+  auxiliary_account VARCHAR(128) NOT NULL COMMENT '支付账号辅助核算值',
+  created_by VARCHAR(128) NOT NULL DEFAULT '' COMMENT '创建人标识',
+  updated_by VARCHAR(128) NOT NULL DEFAULT '' COMMENT '最后修改人标识',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '最后更新时间',
+  KEY idx_account_payment_methods (organization_id, account_set_code, created_at)
+) COMMENT='账套可供审批选择的凭证支付方式';
+
 CREATE TABLE IF NOT EXISTS feikong_outbox_event (
   event_id VARCHAR(64) NOT NULL PRIMARY KEY COMMENT '集成事件唯一标识',
   aggregate_type VARCHAR(64) NOT NULL COMMENT '业务聚合类型',

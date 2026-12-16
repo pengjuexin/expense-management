@@ -128,6 +128,7 @@ export const api = {
   listAccountSets: () => request('/settings/accounts'),
   listOrganizationTree: () => request('/settings/organization-tree'),
   syncOrganizationTree: () => request('/settings/organization-tree/sync', { method: 'POST' }),
+  updateDepartmentFeeCategory: (id, category) => request('/settings/departments/' + encodeURIComponent(id) + '/fee-category', { method: 'PUT', body: JSON.stringify({ category }) }),
   listSuppliers: (params = {}) => request('/settings/suppliers?' + new URLSearchParams(params).toString()),
   saveSupplier: (id, data) => request(id ? '/settings/suppliers/' + encodeURIComponent(id) : '/settings/suppliers', { method: id ? 'PUT' : 'POST', body: JSON.stringify(data) }),
   deleteSupplier: (id) => request('/settings/suppliers/' + encodeURIComponent(id), { method: 'DELETE' }),
@@ -164,6 +165,10 @@ export const api = {
   },
   actApproval: (type, id, payload) =>
     request('/approvals/' + type + '/' + id + '/actions', { method: 'POST', body: JSON.stringify(payload) }),
+  listAccountPaymentMethods: (accountSetCode) => request('/settings/accounts/' + encodeURIComponent(accountSetCode) + '/payment-methods'),
+  createAccountPaymentMethod: (accountSetCode, data) => request('/settings/accounts/' + encodeURIComponent(accountSetCode) + '/payment-methods', { method: 'POST', body: JSON.stringify(data) }),
+  updateAccountPaymentMethod: (accountSetCode, id, data) => request('/settings/accounts/' + encodeURIComponent(accountSetCode) + '/payment-methods/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify(data) }),
+  deleteAccountPaymentMethod: (accountSetCode, id) => request('/settings/accounts/' + encodeURIComponent(accountSetCode) + '/payment-methods/' + encodeURIComponent(id), { method: 'DELETE' }),
   getVoucherPreview: (type, id) => {
     const query = new URLSearchParams({ documentType: type, documentId: id });
     return request('/finance/vouchers/preview?' + query.toString());

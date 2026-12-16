@@ -53,6 +53,8 @@ public class FinanceServiceImpl implements FinanceService {
     private static final Set<String> CHECK_CODE_REQUIRED_TYPES = Set.of("04", "10", "11", "14");
     private static final String ENGINEERING_EXPENSE_CASH_FLOW = "处置固定资产、无形资产和其他长期资产所收回的现金净额";
     private static final String OPERATING_EXPENSE_CASH_FLOW = "支付其他与经营活动有关的现金";
+    private static final Map<String, String> PAYMENT_SUBJECT_NAMES = Map.of(
+            "100201", "基本账户", "100202", "一般账户", "100203", "其他账户");
     private final FinanceMapper mapper;
     private final Jsons jsons;
     private final DocumentService documents;
@@ -98,6 +100,7 @@ public class FinanceServiceImpl implements FinanceService {
         return new PageResult<>(safePage, safeSize, total, rows);
     }
 
+    @Override
     /** 执行业务处理；关键参数：type、id、actor。 */
     @Override
     public JsonNode preview(String type, String id, Actor actor) {
@@ -400,7 +403,7 @@ public class FinanceServiceImpl implements FinanceService {
 
     @Transactional
     @Override
-    public void generateForApprovedDocument(String type, String documentId, Actor actor) {
+    public void generateForApprovedDocument(String type, String documentId, String paymentMethodId, Actor actor) {
         if ("PREAPPROVAL".equalsIgnoreCase(type)) return;
 
         JsonNode document = documents.findRaw(type, documentId);
@@ -460,8 +463,6 @@ public class FinanceServiceImpl implements FinanceService {
                 formData.path("auxiliaryBusinessPersonId").asText(""));
         String supplierCode = formData.path("auxiliarySupplierCode").asText("");
         String projectCode = formData.path("auxiliaryProjectCode").asText("");
-        String firstBankAccount = firstPaymentBankAccount(formData);
-
         String nodeId = firstNonBlank(document.path("businessTypeId").asText(""),
                 document.path("formId").asText(""), type);
         JsonNode catalog = configs.catalog(true);
@@ -471,6 +472,14 @@ public class FinanceServiceImpl implements FinanceService {
             throw ApiException.badRequest("该单据尚未配置科目映射，无法生成凭证");
         }
         JsonNode subjectMapping = selectAccountMapping(mappings, departmentCategory);
+        Map<String, Object> paymentMethod = accountSets.paymentMethod(accountSetCode, paymentMethodId, actor);
+        if (paymentMethod == null) throw ApiException.badRequest("请选择当前账套已配置的支付方式");
+        String paymentSubjectCode = text(paymentMethod.get("subjectCode"));
+        String paymentSubjectName = text(paymentMethod.get("subjectName"));
+        String paymentAuxiliaryAccount = text(paymentMethod.get("auxiliaryAccount"));
+        if (!PAYMENT_SUBJECT_NAMES.containsKey(paymentSubjectCode) || paymentAuxiliaryAccount.isBlank()) {
+            throw ApiException.badRequest("当前账套配置的支付方式无效，无法生成凭证");
+        }
 
         ArrayNode lines = jsons.mapper().createArrayNode();
         BigDecimal debitTotal = BigDecimal.ZERO;
@@ -487,7 +496,7 @@ public class FinanceServiceImpl implements FinanceService {
                 if (net.signum() == 0 && tax.signum() == 0) continue;
 
                 ObjectNode expenseLine = accountLine(subjectMapping, formData, departmentName, departmentCode,
-                        employeeStaffId, supplierCode, projectCode, firstBankAccount, businessPersonStaffId,
+                        employeeStaffId, supplierCode, projectCode, paymentAuxiliaryAccount, businessPersonStaffId,
                         expense.path("memo").asText(formData.path("summary").asText("")), net, BigDecimal.ZERO);
                 lines.add(expenseLine);
                 debitTotal = debitTotal.add(net);
@@ -501,7 +510,7 @@ public class FinanceServiceImpl implements FinanceService {
                     lineAmount(formData, "amount", "totalAmount"));
             if (amount.signum() <= 0) throw ApiException.badRequest("单据金额为零，无法生成凭证");
             lines.add(accountLine(subjectMapping, formData, departmentName, departmentCode, employeeStaffId,
-                    supplierCode, projectCode, firstBankAccount, businessPersonStaffId,
+                    supplierCode, projectCode, paymentAuxiliaryAccount, businessPersonStaffId,
                     formData.path("summary").asText(document.path("summary").asText("")), amount, BigDecimal.ZERO));
             debitTotal = amount;
         }
@@ -510,19 +519,9 @@ public class FinanceServiceImpl implements FinanceService {
             throw ApiException.badRequest("没有可生成的凭证借方分录");
         }
 
-        JsonNode paymentDetails = formData.path("paymentDetails");
-        BigDecimal paymentTotal = paymentDetails.isArray() ? totalOf(paymentDetails, "amount", "paymentAmount") : BigDecimal.ZERO;
-        if (paymentDetails.isArray() && !paymentDetails.isEmpty() && paymentTotal.compareTo(debitTotal) == 0) {
-            for (JsonNode payment : paymentDetails) {
-                BigDecimal amount = lineAmount(payment, "amount", "paymentAmount");
-                if (amount.signum() <= 0) continue;
-                lines.add(bankLine(formData.path("summary").asText(document.path("summary").asText("")),
-                        payment.path("bankAccount").asText(""), amount, cashFlowName(engineeringExpense)));
-            }
-        } else {
-            lines.add(bankLine(formData.path("summary").asText(document.path("summary").asText("")),
-                    firstBankAccount, debitTotal, cashFlowName(engineeringExpense)));
-        }
+        lines.add(bankLine(formData.path("summary").asText(document.path("summary").asText("")),
+                paymentSubjectCode, paymentSubjectName, paymentAuxiliaryAccount, debitTotal,
+                cashFlowName(engineeringExpense)));
 
         ObjectNode voucher = jsons.mapper().createObjectNode();
         voucher.put("id", UUID.randomUUID().toString());
@@ -532,6 +531,7 @@ public class FinanceServiceImpl implements FinanceService {
         voucher.put("summary", formData.path("summary").asText(document.path("summary").asText("")));
         voucher.put("department", departmentName);
         voucher.put("accountSetCode", accountSetCode);
+        voucher.put("bankAccount", paymentAuxiliaryAccount);
         voucher.put("accountBookCode", "001");
         voucher.put("voucherTypeCode", "01");
         voucher.put("amount", debitTotal);
@@ -752,10 +752,12 @@ public class FinanceServiceImpl implements FinanceService {
         return line;
     }
 
-    private ObjectNode bankLine(String summary, String bankAccount, BigDecimal credit, String cashFlowName) {
-        String safeBankAccount = bankAccount == null ? "" : bankAccount.trim();
-        String subject = "银行存款┆基本帐户" + (safeBankAccount.isBlank() ? "" : "｜银行账号 " + safeBankAccount);
-        String code = accountCombinationCode("100201", "0", "0", "0", "0",
+    private ObjectNode bankLine(String summary, String subjectCode, String subjectName, String auxiliaryAccount,
+                                BigDecimal credit, String cashFlowName) {
+        String safeBankAccount = auxiliaryAccount == null ? "" : auxiliaryAccount.trim();
+        String subject = "银行存款┆" + subjectName
+                + (safeBankAccount.isBlank() ? "" : "｜银行账号 " + safeBankAccount);
+        String code = accountCombinationCode(subjectCode, "0", "0", "0", "0",
                 safeBankAccount.isBlank() ? "0" : safeBankAccount, "0");
         ObjectNode line = jsons.mapper().createObjectNode();
         line.put("summary", summary);
@@ -814,17 +816,6 @@ public class FinanceServiceImpl implements FinanceService {
     private String requireAuxiliary(String value, String label) {
         if (value == null || value.isBlank()) throw ApiException.badRequest("缺少" + label + "辅助核算信息，无法生成凭证");
         return value.trim();
-    }
-
-    private String firstPaymentBankAccount(JsonNode formData) {
-        JsonNode payments = formData.path("paymentDetails");
-        if (payments.isArray()) {
-            for (JsonNode payment : payments) {
-                String account = payment.path("bankAccount").asText("").trim();
-                if (!account.isBlank()) return account;
-            }
-        }
-        return formData.path("bankAccount").asText("").trim();
     }
 
     private BigDecimal firstPositive(BigDecimal first, BigDecimal second) {

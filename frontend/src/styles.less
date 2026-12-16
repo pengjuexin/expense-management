@@ -252,6 +252,15 @@ a { color: inherit; text-decoration: none; }
 .approval-history-item b { color: var(--text); font-size: 13px; }
 .approval-history-item span:nth-child(2), .approval-history-item small { color: var(--text-muted); }
 .approval-detail-footer { position: sticky; bottom: -18px; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px -18px -18px; padding: 12px 18px; background: #fff; border-top: 1px solid var(--line); box-shadow: 0 -4px 14px rgba(31,45,61,.04); color: var(--text-secondary); }
+.approval-payment-method-card { margin-top: 14px; border: 1px solid #dce8f7; border-radius: 8px; background: #fbfdff; }
+.approval-payment-method-card > .ant-card-head { min-height: 42px; padding: 0 14px; }
+.approval-payment-method-card > .ant-card-head .ant-card-head-title { padding: 10px 0; font-weight: 600; }
+.approval-payment-method-card > .ant-card-body { padding: 12px 14px 14px; }
+.approval-payment-method-hint { display: block; margin-bottom: 12px; }
+.approval-payment-method-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.approval-payment-method-grid > label { display: flex; min-width: 0; flex-direction: column; gap: 7px; color: var(--text-secondary); font-size: 12px; }
+.approval-payment-method-grid .ant-select { width: 100%; }
+@media (max-width: 760px) { .approval-payment-method-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 980px) {
   .approval-offset-grid { grid-template-columns: minmax(0, 1fr); }
 }
@@ -308,6 +317,8 @@ a { color: inherit; text-decoration: none; }
 .report-row-two > .report-field.report-field-wide { flex-basis: 100%; }
 .report-field { display: flex; flex: 1 1 100%; align-items: center; gap: 14px; min-width: 0; margin: 9px 0; }
 .report-field > label { flex: 0 0 132px; color: var(--text-secondary); font-size: 13px; line-height: 1.5; text-align: right; }
+.report-field.department-field { flex-wrap: wrap; }
+.application-department-empty-hint { flex: 1 1 calc(100% - 146px); margin-left: 146px; margin-top: -6px; color: var(--text-muted); font-size: 11px; line-height: 1.4; }
 .report-field > label.required::before { margin-right: 3px; color: var(--red); content: "*"; }
 .report-field > .ant-form-item, .report-field > .ant-input, .report-field > .ant-input-number, .report-field > .ant-select, .report-field > .ant-picker { flex: 1; min-width: 0; }
 .report-field > .ant-form-item { width: auto; }
@@ -652,6 +663,7 @@ a { color: inherit; text-decoration: none; }
   .app-content { padding: 12px; }
   .category-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .report-field > label { flex-basis: 100px; }
+  .application-department-empty-hint { flex-basis: calc(100% - 114px); margin-left: 114px; }
   .linked-preapproval-grid { grid-template-columns: 1fr; }
   .linked-preapproval-field > span { flex-basis: 100px; }
   .settings-split, .account-split, .config-center-layout { grid-template-columns: 1fr; }
@@ -766,9 +778,31 @@ a { color: inherit; text-decoration: none; }
 .organization-children-card > .ant-card-head .ant-typography { margin-left: 8px; font-size: 11px; font-weight: 400; }
 .organization-children-card .ant-table-thead > tr > th { padding: 10px 14px; color: var(--text-secondary); background: #f6f8fb; font-weight: 600; }
 .organization-children-card .ant-table-tbody > tr > td { padding: 9px 14px; }
-.staff-page-actions { display: flex; align-items: center; gap: 8px; }
-.staff-employee-card { overflow: hidden; }
-.staff-selected-path { padding: 9px 14px; border-bottom: 1px solid var(--line); color: var(--text-muted); font-size: 11px; }
+.staff-selected-overview-card { flex: 0 0 auto; }
+.staff-selected-overview-heading { display: flex; min-height: 55px; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.staff-selected-overview-title { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+.staff-selected-overview-title > .ant-typography:first-child { overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
+.staff-selected-overview-title > .ant-typography-secondary { overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.staff-selected-overview-meta { display: flex; min-height: 52px; flex-wrap: wrap; align-items: stretch; padding: 0 6px; }
+.staff-selected-overview-meta > div { display: flex; min-width: 180px; align-items: center; gap: 10px; padding: 9px 10px; }
+.staff-selected-overview-meta label { flex: 0 0 auto; color: var(--text-secondary); font-size: 12px; }
+.staff-selected-overview-meta strong { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.staff-overview-fee-category { min-width: 310px !important; }
+.staff-fee-category-display, .staff-fee-category-edit { display: inline-flex; align-items: center; gap: 6px; }
+.staff-account-payment-card { flex: 0 0 auto; }
+.staff-account-payment-card > .ant-card-head { min-height: 48px; }
+.staff-account-payment-card > .ant-card-head .ant-card-head-title { padding: 12px 0; }
+.staff-payment-method-table .ant-table-thead > tr > th { padding: 8px 12px; color: var(--text-secondary); background: #f6f8fb; font-size: 12px; }
+.staff-payment-method-table .ant-table-tbody > tr > td { padding: 7px 12px; }
+.staff-payment-method-actions { display: flex; align-items: center; gap: 4px; }
+.staff-payment-method-form { display: flex; flex-direction: column; gap: 16px; }
+.staff-payment-method-form label { display: flex; flex-direction: column; gap: 6px; }
+.staff-payment-method-form .ant-select { width: 100%; }
+.staff-employee-card { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; overflow: hidden; }
+.staff-employee-card > .ant-card-body { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; }
+.staff-employee-toolbar { display: flex; min-height: 60px; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.staff-employee-toolbar-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.staff-empty-description { display: flex; align-items: center; justify-content: center; gap: 4px; }
 .organization-name-link.ant-btn { height: auto; padding: 0 !important; line-height: 1.5; }
 .organization-note-tag.ant-tag { margin-left: 8px; padding: 0 5px; font-size: 10px; line-height: 18px; }
 .organization-empty-card { min-height: 180px; color: var(--text-muted); text-align: center; }
@@ -791,6 +825,8 @@ a { color: inherit; text-decoration: none; }
   .organization-info-grid { grid-template-columns: minmax(0, 1fr); }
   .organization-info-grid > div:nth-last-child(2) { border-bottom: 1px solid #eef0f4; }
   .organization-info-grid > div:last-child { border-bottom: 0; }
+  .staff-employee-toolbar-actions { width: 100%; justify-content: flex-end; margin-left: 0; }
+  .staff-overview-fee-category { min-width: 100% !important; }
 }
 
 .config-center-layout { grid-template-columns: minmax(280px, 304px) minmax(0,1fr); min-height: calc(100vh - 148px); }
