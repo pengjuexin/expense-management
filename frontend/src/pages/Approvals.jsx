@@ -117,8 +117,10 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
   const [configuredPaymentMethods, setConfiguredPaymentMethods] = useState([]);
   const [paymentMethodsLoading, setPaymentMethodsLoading] = useState(false);
   const [selectedPaymentMethodId, setSelectedPaymentMethodId] = useState('');
+  const [approvalAccountSetName, setApprovalAccountSetName] = useState('');
   const detailRequestId = useRef(0);
   const catalogPromiseRef = useRef(null);
+  const accountSetsPromiseRef = useRef(null);
 
   // 切换待办/已办时在渲染阶段同步重置筛选和分页，避免先按旧筛选发一次列表请求。
   if (activeTab !== lastTab) {
@@ -164,6 +166,16 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
     return catalogPromiseRef.current;
   };
 
+  /** 读取账套名称目录，在当前审批页面会话内复用。 */
+  const loadAccountSets = () => {
+    if (!accountSetsPromiseRef.current) {
+      accountSetsPromiseRef.current = api.listAccountSets()
+        .then((items) => Array.isArray(items) ? items : [])
+        .catch(() => { accountSetsPromiseRef.current = null; return []; });
+    }
+    return accountSetsPromiseRef.current;
+  };
+
   /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
   const openApproval = async (row) => {
     const requestId = ++detailRequestId.current;
@@ -179,18 +191,24 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
     setFlowTrackingData(null);
     setReturnTo('start');
     setReturnNode('');
+    setApprovalAccountSetName('');
     setConfiguredPaymentMethods([]);
     setPaymentMethodsLoading(requiresPaymentMethod(row));
     setSelectedPaymentMethodId('');
     setDetailLoading(true);
     try {
-      const [detail, catalog] = await Promise.all([
+      const [detail, catalog, accountSets] = await Promise.all([
         api.getDocument(row.documentType, row.documentId),
         loadConfigCatalog().catch(() => []),
+        loadAccountSets(),
       ]);
       if (requestId !== detailRequestId.current) return;
       const document = detail?.document || row;
       const accountSetCode = document.accountSetCode || row.accountSetCode || '';
+      const accountSet = accountSets.find((item) => String(item.code) === String(accountSetCode));
+      const accountSetName = [document.accountSetName, row.accountSetName, accountSet?.name]
+        .find((value) => value && String(value) !== String(accountSetCode)) || '';
+      setApprovalAccountSetName(accountSetName);
       const methods = requiresPaymentMethod(row) && accountSetCode
         ? await api.listAccountPaymentMethods(accountSetCode).catch(() => [])
         : [];
@@ -492,7 +510,7 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
                 <Descriptions.Item label="单据类型">{TYPE_NAME[activeTask.documentType] || activeTask.documentType || '—'}</Descriptions.Item>
                 <Descriptions.Item label="业务类型">{activeTask.documentTypeName || activeTask.businessTypeName || '—'}</Descriptions.Item>
                 <Descriptions.Item label="申请人 / 部门">{[activeTask.applicantName, formData.department || activeTask.departmentName].filter(Boolean).join(' · ') || '—'}</Descriptions.Item>
-                <Descriptions.Item label="账套">{detailDocument.accountSetName || detailDocument.accountSetCode || activeTask.accountSetName || activeTask.accountSetCode || '—'}</Descriptions.Item>
+                <Descriptions.Item label="账套">{approvalAccountSetName || '—'}</Descriptions.Item>
                 <Descriptions.Item label="当前节点">{activeTask.nodeCode || '—'}</Descriptions.Item>
                 <Descriptions.Item label={activeTask.documentType === 'PREAPPROVAL' ? '立项名称' : '事由'} span={2}>{activeTask.summary || detailDocument.summary || '—'}</Descriptions.Item>
                 <Descriptions.Item label="金额">{formatCnyAmount(activeTask.totalAmount ?? detailDocument.totalAmount)}</Descriptions.Item>

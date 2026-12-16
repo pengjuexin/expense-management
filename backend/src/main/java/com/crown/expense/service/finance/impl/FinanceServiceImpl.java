@@ -494,13 +494,21 @@ public class FinanceServiceImpl implements FinanceService {
                         gross.subtract(tax).max(BigDecimal.ZERO));
                 if (net.signum() == 0 && tax.signum() == 0) continue;
 
+                String baseSummary = firstNonBlank(expense.path("memo").asText(""),
+                        formData.path("summary").asText(""), document.path("summary").asText(""));
+                String projectName = firstNonBlank(expense.path("feeType").asText(""),
+                        expense.path("projectName").asText(""));
+                String lineSummary = projectName.isBlank() || baseSummary.isBlank()
+                        ? firstNonBlank(baseSummary, projectName)
+                        : baseSummary + "-" + projectName;
+
                 ObjectNode expenseLine = accountLine(subjectMapping, formData, departmentName, departmentCode,
                         employeeStaffId, supplierCode, projectCode, paymentAuxiliaryAccount, businessPersonStaffId,
-                        expense.path("memo").asText(formData.path("summary").asText("")), net, BigDecimal.ZERO);
+                        lineSummary, net, BigDecimal.ZERO);
                 lines.add(expenseLine);
                 debitTotal = debitTotal.add(net);
                 if (tax.signum() > 0) {
-                    lines.add(taxLine(formData.path("summary").asText(""), tax));
+                    lines.add(taxLine(lineSummary, tax));
                     debitTotal = debitTotal.add(tax);
                 }
             }

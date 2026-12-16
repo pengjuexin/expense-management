@@ -385,6 +385,7 @@ export default function Staff() {
   ];
 
   const paymentMethodColumns = [
+    { title: '序号', key: 'index', width: 72, render: (_, __, index) => index + 1 },
     { title: '账户类型', dataIndex: 'subjectName', width: 150, render: (value) => value || '—' },
     { title: '支付账号', dataIndex: 'auxiliaryAccount', render: (value) => value || '—' },
     { title: '操作', key: 'actions', width: 142, render: (_, method) => <div className="staff-payment-method-actions">
