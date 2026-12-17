@@ -8,6 +8,7 @@ import { findConfigNode } from '../services/configSeed';
 import { formatCnyAmount, formatPreapprovalDescription } from '../formatters';
 import { PAGE_URLS } from '../pageRoutes';
 import ApprovalFlowTrackingModal from '../components/ApprovalFlowTrackingModal';
+import BudgetSupplementRecords from '../components/BudgetSupplementRecords';
 
 const TYPE_NAME = { PREAPPROVAL: '事前审批', ADVANCE: '预付款', LOAN: '借支', REIMBURSEMENT: '报销' };
 const HIDDEN_FORM_FIELDS = new Set(['summary', 'amount', 'totalAmount', 'department', 'accountSetCode', 'expenseItems', 'invoiceItems', 'businessTypeName', 'sourcePreapprovalId', 'sourceAdvanceDocumentNo', 'offsetAmount', 'prepaymentOffsetAmount', 'prepaidOffsetAmount']);
@@ -45,13 +46,8 @@ function requiresPaymentMethod(row) {
   if (!row || String(row.documentType || '').toUpperCase() === 'PREAPPROVAL') return false;
   const flow = Array.isArray(row.approvalFlow) ? row.approvalFlow : [];
   if (!flow.length) return false;
-  const rowStepIndex = row.stepIndex === null || row.stepIndex === undefined ? NaN : Number(row.stepIndex);
-  if (Number.isInteger(rowStepIndex)) {
-    const flowStepIndexes = flow.map((step) => Number(step?.stepIndex)).filter(Number.isInteger);
-    if (flowStepIndexes.length) return rowStepIndex === Math.max(...flowStepIndexes);
-  }
-  const currentStep = flow.findIndex((step) => approvalStepLabel(step) === row.nodeCode);
-  return currentStep >= 0 && currentStep === flow.length - 1;
+  const paymentStep = flow.find((step) => step?.id === '__cashier_payment__');
+  return !!paymentStep && row.stepIndex != null && Number(row.stepIndex) === Number(paymentStep.stepIndex);
 }
 
 /** 转换或呈现数据；关键参数：value、field。 */
@@ -61,7 +57,18 @@ function formatDetailValue(value, field) {
     return formatCnyAmount(value);
   }
   if (field?.type === 'number') return String(value);
-  if (field?.type === 'file' && typeof value === 'object') return value.name || value.fileName || '附件';
+  if (field?.type === 'file' || value?.attachmentId
+      || (Array.isArray(value) && value.some((file) => file?.attachmentId))) {
+    const files = Array.isArray(value) ? value : [value];
+    return files.length ? <Space direction="vertical" size={2}>{files.map((file, index) => {
+      const id = file?.attachmentId || (field?.type === 'file' ? file?.id : null);
+      const name = file?.name || file?.fileName || (typeof file === 'string' ? file : '附件');
+      return id ? <Button key={index} type="link" size="small" style={{ padding: 0 }}
+        onClick={() => api.downloadAttachment(id, name).catch((error) => reportRequestError(error, '下载附件失败'))}>
+        {name}
+      </Button> : <span key={index}>{name}</span>;
+    })}</Space> : '—';
+  }
   if (Array.isArray(value)) return value.map((item) => typeof item === 'object' ? JSON.stringify(item) : String(item)).join('、');
   if (typeof value === 'object') return JSON.stringify(value);
   return String(value);
@@ -356,7 +363,7 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
     const selected = records.filter((row) => selectedTaskIds.includes(row.taskId));
     if (!selected.length || busy) return;
     if (selected.some(requiresPaymentMethod)) {
-      message.warning('所选单据包含流程最后审批节点，请逐张打开审批详情配置支付方式后通过');
+      message.warning('所选单据包含出纳付款任务，请逐张打开审批详情选择支付方式');
       return;
     }
     setBusy(true);
@@ -391,7 +398,7 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
       return;
     }
     if (selected.some(requiresPaymentMethod)) {
-      message.warning('所选单据包含流程最后审批节点，请逐张打开审批详情配置支付方式后通过');
+      message.warning('所选单据包含出纳付款任务，请逐张打开审批详情选择支付方式');
       return;
     }
     const hasLargeAmount = selected.some((row) => Number(row.totalAmount || 0) > 50000);
@@ -457,6 +464,11 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
     : '事前审批描述暂不可用';
   const projectBudget = projectLedger?.projectAmount || projectLedger?.estimatedTaxInclusiveAmount || sourceDocument?.totalAmount || sourceDocument?.formData?.amount || sourceDocument?.formData?.totalAmount;
   const projectUsed = projectLedger?.reimbursedAmount ?? projectLedger?.committed;
+  // 已生效的补充记录 + 当前待审批的补充申请（补充审批中），按顺序展示。
+  const supplementRecords = [
+    ...(Array.isArray(formData.budgetSupplements) ? formData.budgetSupplements : []),
+    ...(approvalDetail?.pendingBudgetSupplement ? [approvalDetail.pendingBudgetSupplement] : []),
+  ];
   const offsetAmount = formData.offsetAmount ?? formData.prepaymentOffsetAmount ?? formData.prepaidOffsetAmount ?? formData.offset ?? 0;
   const advanceDocumentNo = formData.sourceAdvanceDocumentNo || formData.prepaymentDocumentNo || formData.prepayDocumentNo || formData.relatedAdvanceDocumentNo;
   const approvalFlow = Array.isArray(activeTask?.approvalFlow) && activeTask.approvalFlow.length
@@ -527,6 +539,10 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
                   {formatDetailValue(field.value, field)}
                 </Descriptions.Item>)}
               </Descriptions>
+            </Card>}
+
+            {supplementRecords.length > 0 && <Card title="补充申请信息" bordered={false}>
+              <BudgetSupplementRecords records={supplementRecords} />
             </Card>}
 
             {invoiceCheckEnabled && <Card title="费用明细" bordered={false}>

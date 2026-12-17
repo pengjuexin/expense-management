@@ -8,9 +8,11 @@ import com.crown.expense.common.ApiException;
 import com.crown.expense.common.PageResult;
 import com.crown.expense.common.Jsons;
 import com.crown.expense.pojo.approval.ApprovalStep;
+import com.crown.expense.pojo.approval.RoleTaskScope;
 import com.crown.expense.pojo.resource.Role;
 import com.crown.expense.security.Actor;
 import com.crown.expense.service.approval.ApprovalRoleResolver;
+import com.crown.expense.service.approval.ApprovalRoleResolver.ScopeContext;
 import com.crown.expense.service.approval.ApprovalService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -234,10 +236,15 @@ public class ApprovalServiceImpl implements ApprovalService {
     @Override
     public List<JsonNode> list(String tab, Actor actor) {
         return switch (tab) {
-            case "todo" -> taskRows(mapper.todoRows(actor.id(), actor.organizationId()));
+            case "todo" -> taskRows(mapper.todoRows(actor.id(), actor.organizationId(), todoScopes(actor)));
             case "done" -> taskRows(mapper.doneRows(actor.id(), actor.organizationId()));
             default -> throw ApiException.badRequest("未知审批列表类型");
         };
+    }
+
+    /** 当前操作者按角色管理范围可审批的待办范围。 */
+    private List<RoleTaskScope> todoScopes(Actor actor) {
+        return roleResolver.taskScopes(roleResolver.context(actor), actor);
     }
 
     /** 批量补齐任务的实例步骤快照，避免逐条查询。 */
@@ -263,7 +270,7 @@ public class ApprovalServiceImpl implements ApprovalService {
         long offset = (long) (safePage - 1) * safeSize;
         List<Map<String, Object>> rows;
         if ("todo".equals(tab)) {
-            rows = mapper.pageTodoRows(actor.id(), actor.organizationId(), documentNo, businessType, summary, applicant, status, safeSize, offset);
+            rows = mapper.pageTodoRows(actor.id(), actor.organizationId(), todoScopes(actor), documentNo, businessType, summary, applicant, status, safeSize, offset);
         } else if ("done".equals(tab)) {
             rows = mapper.pageDoneRows(actor.id(), actor.organizationId(), documentNo, businessType, summary, applicant, status, safeSize, offset);
         } else {
@@ -286,7 +293,9 @@ public class ApprovalServiceImpl implements ApprovalService {
         String instanceId = instance == null ? null : string(instance, "instanceId", "instance_id");
         List<ApprovalStep> steps = instanceId == null || instanceId.isBlank() ? List.of() : steps(instanceId);
         ArrayNode flow = approvalFlow(steps);
-        List<Role> roles = roleResolver.roles(actor);
+        ScopeContext context = roleResolver.context(actor);
+        List<Role> roles = context.getRoles();
+        String documentDepartmentId = roleResolver.documentDepartmentId(organizationId, type, documentId);
         List<Map<String, Object>> pendingRows = mapper.selectPendingTasksByDocument(organizationId, type, documentId);
         ArrayNode pendingTasks = jsons.mapper().createArrayNode();
         Map<Integer, List<String>> pendingNames = new LinkedHashMap<>();
@@ -294,7 +303,7 @@ public class ApprovalServiceImpl implements ApprovalService {
             Number stepIndex = number(row, "stepIndex", "step_index");
             String assignedRole = string(row, "assignedRole", "assigned_role");
             String assignedUserName = string(row, "assignedUserName", "assigned_user_name");
-            List<String> candidates = new ArrayList<>(roleResolver.candidateNames(roles, assignedRole));
+            List<String> candidates = new ArrayList<>(roleResolver.scopedCandidateNames(context, documentDepartmentId, assignedRole));
             if (candidates.isEmpty() && assignedUserName != null && !assignedUserName.isBlank()) {
                 candidates.add(assignedUserName);
             }
@@ -324,7 +333,7 @@ public class ApprovalServiceImpl implements ApprovalService {
             if (pending != null && !pending.isEmpty()) {
                 names.addAll(pending);
             } else {
-                for (String name : roleResolver.candidateNamesForStep(roles, step)) {
+                for (String name : roleResolver.scopedCandidateNamesForStep(context, documentDepartmentId, step)) {
                     if (name != null && !names.contains(name)) names.add(name);
                 }
             }
@@ -343,6 +352,24 @@ public class ApprovalServiceImpl implements ApprovalService {
         if (currentNode == null && pendingTasks.size() > 0) currentNode = pendingTasks.get(0).path("nodeName").asText(null);
         result.put("currentNode", currentNode);
         return result;
+    }
+
+    /** 当前操作者是否可按角色管理范围或历史审批记录查看该单据的审批信息。 */
+    @Override
+    public boolean hasApprovalAccess(String type, String documentId, Actor actor) {
+        if (actor == null || actor.id() == null || actor.id().isBlank()) return false;
+        String organizationId = actor.organizationId();
+        if (mapper.countActorApprovalLogs(organizationId, type, documentId, actor.id()) > 0) return true;
+        if (mapper.countLegacyDirectTasks(organizationId, type, documentId, actor.id()) > 0) return true;
+        List<String> taskRoles = mapper.selectTaskRolesByDocument(organizationId, type, documentId);
+        if (taskRoles == null || taskRoles.isEmpty()) return false;
+        ScopeContext context = roleResolver.context(actor);
+        String documentDepartmentId = roleResolver.documentDepartmentId(organizationId, type, documentId);
+        for (String role : taskRoles) {
+            if (role == null || role.isBlank()) continue;
+            if (roleResolver.hasScopedMember(context, actor, documentDepartmentId, role)) return true;
+        }
+        return false;
     }
 
     /** 执行业务处理；关键参数：record、实例步骤。 */

@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { Button, Card, Input, Modal, Select, Space, Table, Tag, Typography } from 'antd';
 import { DownloadOutlined, DownOutlined, UpOutlined } from '@ant-design/icons';
 import { api, reportRequestError } from '../services/api';
+import BudgetSupplementRecords from '../components/BudgetSupplementRecords';
 import { formatCnyAmount } from '../formatters';
 import { downloadExcel } from '../services/spreadsheets';
 
@@ -11,7 +12,7 @@ const { Option } = Select;
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：value、fallback。 */
 function amountOf(value, fallback = 0) {
-  if (value === null || value === undefined || value === '') return '\u2014';
+  if (value === null || value === undefined || value === '') return '—';
   const amount = Number(value);
   return Number.isFinite(amount) ? amount : fallback;
 }
@@ -53,13 +54,18 @@ function preapprovalTitle(row) {
   return row.preapprovalTitle || row.relatedDocumentName || '事前审批';
 }
 
-const DETAIL_HIDDEN_KEYS = new Set(['summary', 'amount', 'totalAmount', 'department', 'businessTypeName']);
+const DETAIL_SKIP_KEYS = new Set(['businessTypeName']);
+
+/** 与表单设计器一致：字段占 24 栅格中的 width 列，缺省为 12 列。 */
+function ledgerFieldWidth(field) {
+  return Math.max(1, Math.min(24, Math.round(Number(field?.width) || 12)));
+}
 
 function detailValue(field, value) {
-  if (value === null || value === undefined || value === '') return '\u2014';
+  if (value === null || value === undefined || value === '') return '—';
   if (field?.type === 'amount') return formatCnyAmount(value);
-  if (typeof value === 'boolean') return value ? '\u662f' : '\u5426';
-  if (Array.isArray(value)) return value.map((item) => detailValue(field, item)).join('\u3001');
+  if (typeof value === 'boolean') return value ? '是' : '否';
+  if (Array.isArray(value)) return value.map((item) => detailValue(field, item)).join('、');
   if (typeof value === 'object') return value.label || value.name || value.fileName || JSON.stringify(value);
   if (field?.type === 'select' && Array.isArray(field.options)) {
     const option = field.options.find((item) => String(typeof item === 'object'
@@ -69,24 +75,61 @@ function detailValue(field, value) {
   return String(value);
 }
 
-function projectDetailGroups(formConfig, formData) {
-  const seen = new Set();
-  const groups = (formConfig?.groups || []).map((group) => ({
-    id: group.id || group.name,
-    name: group.name,
-    fields: (group.fields || []).filter((field) => {
-      if (!field.key || seen.has(field.key) || DETAIL_HIDDEN_KEYS.has(field.key) || formData[field.key] === undefined) return false;
-      seen.add(field.key);
+/** 表单字段取值；摘要、金额等基础字段缺失时从单据头回填，保证台账查看内容完整。 */
+function documentFormValue(key, formData, document) {
+  const value = formData?.[key];
+  if (value !== undefined && value !== null && value !== '') return value;
+  if (key === 'summary') return document?.summary;
+  if (key === 'amount' || key === 'totalAmount') return document?.totalAmount;
+  if (key === 'department') return document?.department;
+  if (key === 'businessTypeName') return document?.documentTypeName;
+  return value;
+}
+
+/** 按表单设计器配置还原分组与字段顺序：基础信息在前，其余分组及字段宽度完全沿用表单配置。 */
+function ledgerFormGroups(formConfig, formData, document) {
+  const formGroups = formConfig?.groups || [];
+  const groupedKeys = new Set(formGroups.flatMap((group) => (group.fields || []).map((field) => field?.key)));
+  const shownKeys = new Set();
+  const selection = document?.formId === 'engineering-preapproval' && Array.isArray(formData?.selectedFormGroupIds)
+    ? new Set(formData.selectedFormGroupIds.map(String)) : null;
+  const configuredGroups = [];
+  formGroups.forEach((group, index) => {
+    const id = group.id || 'group-' + index;
+    if (selection && !selection.has(String(id))) return;
+    const fields = (group.fields || []).filter((field) => {
+      if (!field?.key || DETAIL_SKIP_KEYS.has(field.key) || shownKeys.has(field.key)) return false;
+      shownKeys.add(field.key);
       return true;
-    }).map((field) => ({ ...field, value: detailValue(field, formData[field.key]) })),
-  })).filter((group) => group.fields.length);
-  const ungrouped = (formConfig?.schema?.fields || []).filter((field) => {
-    if (!field.key || seen.has(field.key) || DETAIL_HIDDEN_KEYS.has(field.key) || formData[field.key] === undefined) return false;
-    seen.add(field.key);
-    return true;
-  }).map((field) => ({ ...field, value: detailValue(field, formData[field.key]) }));
-  if (ungrouped.length) groups.unshift({ id: 'base-fields', name: '\u57fa\u672c\u4fe1\u606f', fields: ungrouped });
-  return groups;
+    }).map((field) => ({
+      ...field,
+      label: field.label || field.key,
+      value: detailValue(field, documentFormValue(field.key, formData, document)),
+    }));
+    if (fields.length) configuredGroups.push({ id, name: group.name || '申请内容', fields });
+  });
+  // 未出现在任何分组中的设计器字段（如摘要、申请金额）放在表单最前的基础信息分组。
+  const baseFields = (formConfig?.schema?.fields || []).filter((field) =>
+    field?.key && !DETAIL_SKIP_KEYS.has(field.key) && !groupedKeys.has(field.key)
+  ).map((field) => ({
+    ...field,
+    label: field.label || field.key,
+    value: detailValue(field, documentFormValue(field.key, formData, document)),
+  }));
+  const groups = [];
+  if (baseFields.length) {
+    groups.push({ id: 'base-info', name: '基本信息', fields: baseFields });
+  } else if (document) {
+    groups.push({
+      id: 'base-info',
+      name: '基本信息',
+      fields: [
+        { key: 'summary', label: '摘要', type: 'text', width: 12, value: detailValue({ type: 'text' }, document.summary) },
+        { key: 'amount', label: '申请金额', type: 'amount', width: 12, value: detailValue({ type: 'amount' }, document.totalAmount) },
+      ],
+    });
+  }
+  return [...groups, ...configuredGroups];
 }
 
 export default function ProjectLedger() {
@@ -173,10 +216,15 @@ export default function ProjectLedger() {
     { title: '操作', key: 'action', width: 108, render: (_, row) => <Button type="link" className="project-ledger-view-action" onClick={() => setSelectedRow(row)}>查看</Button> },
   ];
 
+  columns.splice(6, 0, { title: '已关联预付款', dataIndex: 'advanceAmount', width: 144, align: 'right', render: (_, row) => formatCnyAmount(row.advanceAmount) });
   const detailDocument = selectedDetail?.document || {};
   const detailForm = selectedDetail?.formData || detailDocument.formData || {};
-  const detailGroups = projectDetailGroups(selectedDetail?.formConfig, detailForm);
+  const detailGroups = ledgerFormGroups(selectedDetail?.formConfig, detailForm, detailDocument);
   const selectedAmount = selectedRow ? projectAmount(detailDocument.totalAmount ? { totalAmount: detailDocument.totalAmount } : selectedRow) : 0;
+  const supplementRecords = [
+    ...(Array.isArray(detailForm.budgetSupplements) ? detailForm.budgetSupplements : []),
+    ...(selectedDetail?.pendingBudgetSupplement ? [selectedDetail.pendingBudgetSupplement] : []),
+  ];
 
   return <>
     <div className="page-heading">
@@ -220,18 +268,44 @@ export default function ProjectLedger() {
         </header>
         <section className="project-ledger-detail-card">
           <div className="project-ledger-detail-heading"><b>事前审批信息</b><span>{preapprovalNumber(selectedRow)}</span></div>
-          <div className="project-ledger-detail-rows">
-            {detailLoading ? <div className="project-ledger-detail-row"><span>正在加载详情…</span></div> : <>
-              <div className="project-ledger-detail-row"><label>{"\u6458\u8981"}</label><span>{detailDocument.summary || selectedRow.summary || "\u2014"}</span></div>
-              <div className="project-ledger-detail-row"><label>{"\u7533\u8bf7\u91d1\u989d"}</label><span>{formatCnyAmount(detailDocument.totalAmount ?? selectedRow.projectAmount ?? selectedAmount)}</span></div>
-              {detailGroups.map((group) => <React.Fragment key={group.id}>
-                {group.name && <div className="project-ledger-detail-group-title">{group.name}</div>}
-                {group.fields.map((field) => <div className="project-ledger-detail-row" key={field.key}>
-                  <label>{field.label || field.key}</label><span>{field.value}</span>
-                </div>)}
-              </React.Fragment>)}
-            </>}
-          </div>
+          {detailLoading ? <div className="project-ledger-detail-loading">正在加载详情…</div>
+            : <div className="project-ledger-form">
+              {detailGroups.map((group) => <div className="form-group-card" key={group.id}>
+                <div className="form-group-heading"><b>{group.name}</b></div>
+                <div className="form-group-fields-grid">
+                  {group.fields.map((field) => <div className="form-field-preview" key={field.key}
+                    style={{ gridColumn: 'span ' + ledgerFieldWidth(field) }}>
+                    <label>{field.label || field.key}{field.required && <em>*</em>}</label>
+                    <div className={'project-ledger-field-value' + (field.type === 'textarea' ? ' is-textarea' : '')
+                      + (field.value === '—' ? ' is-empty' : '')}>{field.value}</div>
+                  </div>)}
+                </div>
+              </div>)}
+              {!detailGroups.length && <div className="project-ledger-detail-loading">
+                摘要：{detailDocument.summary || selectedRow.summary || '—'}　申请金额：{formatCnyAmount(detailDocument.totalAmount ?? selectedRow.projectAmount ?? selectedAmount)}
+              </div>}
+              {supplementRecords.length > 0 && <div className="form-group-card project-ledger-supplements">
+                <div className="form-group-heading"><b>补充申请信息</b></div>
+                <BudgetSupplementRecords records={supplementRecords} />
+              </div>}
+              {(selectedDetail?.advanceDocuments || []).length > 0 && <div className="form-group-card project-ledger-advances">
+                <div className="form-group-heading"><b>关联预付款</b></div>
+                <div className="form-group-fields-grid">
+                  <div className="form-field-preview" style={{ gridColumn: 'span 24' }}>
+                    <label>预付款预算上限</label>
+                    <div className="project-ledger-field-value">{formatCnyAmount(selectedDetail?.advanceLimitAmount)}</div>
+                  </div>
+                  <div className="form-field-preview" style={{ gridColumn: 'span 24' }}>
+                    <label>累计关联预付款</label>
+                    <div className="project-ledger-field-value">{formatCnyAmount(selectedDetail?.advanceAmount)}</div>
+                  </div>
+                  {selectedDetail.advanceDocuments.map((advance) => <div className="form-field-preview" key={advance.documentId} style={{ gridColumn: 'span 12' }}>
+                    <label>{advance.documentNo} · {advance.status}</label>
+                    <div className="project-ledger-field-value">{advance.summary || '预付款申请'}　{formatCnyAmount(advance.totalAmount)}</div>
+                  </div>)}
+                </div>
+              </div>}
+            </div>}
         </section>
       </div>}
     </Modal>

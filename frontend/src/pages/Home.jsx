@@ -23,6 +23,8 @@ function dateParts(value) {
 /** 实现此模块的界面或数据处理逻辑；关键参数：{ dispatch、list、todos、loading、history }。 */
 function Home({ dispatch, list, todos, loading, total, todoTotal }) {
   const flowRef = useRef(null);
+  const [flowMounted, setFlowMounted] = useState(false);
+  const [pendingFlowAction, setPendingFlowAction] = useState(null);
   const [showReport, setShowReport] = useState(false);
   const [approvalTask, setApprovalTask] = useState(null);
   const [myPage, setMyPage] = useState(1);
@@ -36,6 +38,21 @@ function Home({ dispatch, list, todos, loading, total, todoTotal }) {
     dispatch({ type: 'documents/loadTodos', payload: { pageNum: 1, pageSize } });
   };
   useEffect(() => { refresh(); }, [dispatch]);
+
+  // The application form loads configuration and directory data on mount.
+  // Keep it out of the home page until the user actually opens a document.
+  useEffect(() => {
+    if (!flowMounted || !pendingFlowAction || !flowRef.current) return;
+    const action = pendingFlowAction;
+    setPendingFlowAction(null);
+    if (action.type === 'open') flowRef.current.open();
+    if (action.type === 'openDocument') flowRef.current.openDocument(action.row, action.readOnly);
+  }, [flowMounted, pendingFlowAction]);
+
+  const runFlowAction = (action) => {
+    setFlowMounted(true);
+    setPendingFlowAction(action);
+  };
 
   /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
   const deleteDraft = (row) => {
@@ -70,8 +87,8 @@ function Home({ dispatch, list, todos, loading, total, todoTotal }) {
     { title: '金额', dataIndex: 'totalAmount', width: '18%', align: 'right', render: money },
     { title: '操作', width: '18%', render: (_, row) => <span className="home-row-actions">
       {['DRAFT', 'RETURNED'].includes(row.status)
-        ? <button className="table-link" onClick={() => flowRef.current?.openDocument(row, false)}>编辑</button>
-        : <button className="table-link" onClick={() => flowRef.current?.openDocument(row, true)}>查看</button>}
+        ? <button className="table-link" onClick={() => runFlowAction({ type: 'openDocument', row, readOnly: false })}>编辑</button>
+        : <button className="table-link" onClick={() => runFlowAction({ type: 'openDocument', row, readOnly: true })}>查看</button>}
       {row.status === 'DRAFT' && <button className="table-link danger" disabled={deletingId === row.documentType + '-' + row.documentId}
         onClick={() => deleteDraft(row)}>删除</button>}
     </span> },
@@ -94,7 +111,7 @@ function Home({ dispatch, list, todos, loading, total, todoTotal }) {
     {!showReport && <div className="home-dashboard">
       <section className="prototype-card shortcut-card">
         <div className="prototype-card-pad quick-title"><h3>快捷方式</h3></div>
-        <div className="shortcut-action"><button className="create-main-button" onClick={() => flowRef.current?.open()}>创建报销或申请</button></div>
+        <div className="shortcut-action"><button className="create-main-button" onClick={() => runFlowAction({ type: 'open' })}>创建报销或申请</button></div>
       </section>
 
       <div className="home-columns">
@@ -115,7 +132,7 @@ function Home({ dispatch, list, todos, loading, total, todoTotal }) {
         </section>
       </div>
     </div>}
-    <ApplicationFlow ref={flowRef} onPageChange={setShowReport} onComplete={refresh} />
+    {flowMounted && <ApplicationFlow ref={flowRef} onPageChange={setShowReport} onComplete={refresh} />}
     {approvalTask && <Approvals modalOnly initialTask={approvalTask} onClose={() => setApprovalTask(null)} />}
   </>;
 }

@@ -5,7 +5,7 @@
   <sql id="staffColumns">
     s.id AS id, s.comp_id AS compId, s.name AS name, s.org_id AS orgId, s.emp_no AS empNo,
     s.emp_sts AS empSts, DATE_FORMAT(s.sync_time, '%Y-%m-%d %H:%i:%s') AS syncTime,
-    o.org_name AS orgName, c.org_name AS enterpriseName
+    o.org_name AS orgName, o.category AS departmentCategory, c.org_name AS enterpriseName
   </sql>
   <sql id="staffJoin">
     FROM feikong_resource_staff s

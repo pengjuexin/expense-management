@@ -22,6 +22,8 @@ public class Staff {
     private String syncTime;
     /** 所属机构名称（Mapper JOIN 填充，用于展示/角色成员）。 */
     private String orgName;
+    /** 所属部门类型（Mapper JOIN 机构表 category 字段填充）。 */
+    private String departmentCategory;
     /** 企业/法人名称（Mapper JOIN 所属账套机构 org_name 填充）。 */
     private String enterpriseName;
     private Long totalCount;
@@ -49,6 +51,9 @@ public class Staff {
 
     public String getOrgName() { return orgName; }
     public void setOrgName(String orgName) { this.orgName = orgName; }
+
+    public String getDepartmentCategory() { return departmentCategory; }
+    public void setDepartmentCategory(String departmentCategory) { this.departmentCategory = departmentCategory; }
 
     public String getEnterpriseName() { return enterpriseName; }
     public void setEnterpriseName(String enterpriseName) { this.enterpriseName = enterpriseName; }
