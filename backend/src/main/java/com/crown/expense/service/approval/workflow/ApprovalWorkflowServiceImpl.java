@@ -446,7 +446,8 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
         if (assignedRole != null && !assignedRole.isBlank()) {
             return roleResolver.hasScopedMember(roleResolver.context(actor), actor, documentDepartmentId, assignedRole);
         }
-        return task.assignedUserId() != null && actor.id().equals(task.assignedUserId());
+        return task.assignedUserId() != null
+                && roleResolver.actorIds(roleResolver.context(actor), actor).contains(task.assignedUserId());
     }
 
     /** 执行业务处理；关键参数：instanceId、stepIndex、step。 */

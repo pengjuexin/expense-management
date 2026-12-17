@@ -75,17 +75,23 @@
     <if test="status != null and status != ''">AND d.status=#{status}</if>
   </sql>
   <select id="listDocuments" resultType="map">
-    SELECT d.* FROM feikong_document d WHERE d.organization_id=#{organizationId} AND d.applicant_id=#{applicantId} AND d.deleted=0
+    SELECT d.* FROM feikong_document d WHERE d.organization_id=#{organizationId} AND d.applicant_id IN
+    <foreach collection="applicantIds" item="applicantId" open="(" separator="," close=")">#{applicantId}</foreach>
+    AND d.deleted=0
     <include refid="documentFilters"/> ORDER BY d.created_at DESC
   </select>
   <select id="pageDocuments" resultType="map">
-    SELECT d.*,COUNT(*) OVER() AS total_count FROM feikong_document d WHERE d.organization_id=#{organizationId} AND d.applicant_id=#{applicantId} AND d.deleted=0
+    SELECT d.*,COUNT(*) OVER() AS total_count FROM feikong_document d WHERE d.organization_id=#{organizationId} AND d.applicant_id IN
+    <foreach collection="applicantIds" item="applicantId" open="(" separator="," close=")">#{applicantId}</foreach>
+    AND d.deleted=0
     <include refid="documentFilters"/>
     ORDER BY d.created_at DESC LIMIT #{limit} OFFSET #{offset}
   </select>
   <select id="distinctBusinessTypes" resultType="string">
     SELECT DISTINCT d.document_type_name FROM feikong_document d
-    WHERE d.organization_id=#{organizationId} AND d.applicant_id=#{applicantId} AND d.deleted=0
+    WHERE d.organization_id=#{organizationId} AND d.applicant_id IN
+    <foreach collection="applicantIds" item="applicantId" open="(" separator="," close=")">#{applicantId}</foreach>
+      AND d.deleted=0
       AND d.document_type_name IS NOT NULL AND d.document_type_name &lt;&gt; ''
     <if test="type != null and type != ''">AND d.document_type=#{type}</if>
     ORDER BY d.document_type_name

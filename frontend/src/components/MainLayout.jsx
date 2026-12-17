@@ -62,11 +62,16 @@ function buildIdentityData(roles, staffRows, organization) {
   (staffRows || []).forEach((staff) => { if (staff?.id) staffById[staff.id] = staff; });
 
   const peopleByUserId = new Map();
+  const actorIdByAlias = {};
   (roles || []).filter((role) => role.enabled !== false).forEach((role) => {
     (role.members || []).filter(isActiveRoleMember).forEach((member) => {
-      const userId = member.userId || member.memberId || member.staffId;
-      if (!userId) return;
       const staff = resolveMemberStaff(staffById, member);
+      // 本地身份统一用员工档案 ID，避免历史 userId 与新分配角色时使用的 staffId
+      // 不一致，导致同一员工在身份切换器出现两次、待办按错误 ID 过滤。
+      const userId = staff?.id || member.staffId || member.userId || member.memberId;
+      if (!userId) return;
+      [member.userId, member.memberId, member.staffId, userId].filter(Boolean)
+        .forEach((alias) => { actorIdByAlias[alias] = userId; });
       let orgId = staff?.orgId || '';
       if (!orgId && member.department && orgIdsByName[member.department]?.length === 1) {
         orgId = orgIdsByName[member.department][0];
@@ -111,7 +116,7 @@ function buildIdentityData(roles, staffRows, organization) {
     subtreeByOrgId[node.id] = list;
     return list;
   })(root);
-  return { root, people, subtreeByOrgId, orgNameById, parentById };
+  return { root, people, subtreeByOrgId, orgNameById, parentById, actorIdByAlias };
 }
 
 const ICONS = [
@@ -142,6 +147,15 @@ function MainLayout({ children, location, dispatch, todoCount }) {
       const data = buildIdentityData(roles, staffRows, organization);
       setIdentityData(data);
       const storedActor = sessionStorage.getItem('devActor') || DEFAULT_DEV_ACTOR;
+      const canonicalActor = data.actorIdByAlias?.[storedActor];
+      if (canonicalActor && canonicalActor !== storedActor) {
+        const person = data.people.find((item) => item.userId === canonicalActor);
+        sessionStorage.setItem('devActor', canonicalActor);
+        if (person) sessionStorage.setItem('devActorName', person.name);
+        sessionStorage.setItem('devActorIdentity', 'staff:' + canonicalActor);
+        window.location.reload();
+        return;
+      }
       const validActor = storedActor === DEFAULT_DEV_ACTOR || data.people.some((item) => item.userId === storedActor);
       if (!validActor) {
         sessionStorage.setItem('devActor', DEFAULT_DEV_ACTOR);

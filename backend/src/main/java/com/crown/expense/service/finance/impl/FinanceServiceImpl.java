@@ -19,6 +19,7 @@ import com.crown.expense.service.resource.StaffService;
 import com.crown.expense.pojo.resource.Department;
 import com.crown.expense.pojo.resource.Staff;
 import com.crown.expense.security.Actor;
+import com.crown.expense.service.approval.ApprovalRoleResolver;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -68,11 +69,12 @@ public class FinanceServiceImpl implements FinanceService {
     private final InvoiceDetailService invoiceDetails;
     private final InvoiceVerifyGateway invoiceGateway;
     private final InvoiceOcrTaskService ocrTasks;
+    private final ApprovalRoleResolver roleResolver;
 
     public FinanceServiceImpl(FinanceMapper mapper, Jsons jsons, DocumentService documents, ConfigService configs,
                               AccountSetService accountSets, StaffService staffService, U9VoucherGateway u9,
                               InvoiceDetailService invoiceDetails, InvoiceVerifyGateway invoiceGateway,
-                              InvoiceOcrTaskService ocrTasks) {
+                              InvoiceOcrTaskService ocrTasks, ApprovalRoleResolver roleResolver) {
         this.mapper = mapper;
         this.jsons = jsons;
         this.documents = documents;
@@ -83,6 +85,7 @@ public class FinanceServiceImpl implements FinanceService {
         this.invoiceDetails = invoiceDetails;
         this.invoiceGateway = invoiceGateway;
         this.ocrTasks = ocrTasks;
+        this.roleResolver = roleResolver;
     }
 
     /** 执行业务处理；关键参数：actor。 */
@@ -456,7 +459,8 @@ public class FinanceServiceImpl implements FinanceService {
                 if (matches.size() == 1) applicantStaff = matches.get(0);
             }
         }
-        if (applicantStaff == null && (applicantId.isBlank() || applicantId.equals(actor.id()))) {
+        if (applicantStaff == null && (applicantId.isBlank()
+                || roleResolver.actorIds(roleResolver.context(actor), actor).contains(applicantId))) {
             applicantStaff = staffService.getCurrent(actor);
         }
         String employeeStaffId = firstNonBlank(formData.path("auxiliaryEmployeeStaffId").asText(""),

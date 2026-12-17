@@ -140,6 +140,25 @@ public class ApprovalRoleResolver {
         return new ArrayList<>(byIdentity.values());
     }
 
+    /** 当前操作者关联的全部身份标识，兼容历史 userId/memberId 与员工档案 staffId 不一致的数据。 */
+    public List<String> actorIds(ScopeContext context, Actor actor) {
+        LinkedHashSet<String> ids = new LinkedHashSet<>();
+        if (actor == null || actor.id() == null || actor.id().isBlank()) return new ArrayList<>(ids);
+        String actorId = actor.id().trim();
+        ids.add(actorId);
+        if (context == null) return new ArrayList<>(ids);
+        for (Role role : context.roles) {
+            if (Boolean.FALSE.equals(role.getEnabled()) || role.getMembers() == null) continue;
+            for (RoleMember member : role.getMembers()) {
+                if (!isActiveMember(member) || !matchesActor(member, actorId)) continue;
+                for (String value : new String[]{member.getStaffId(), member.getUserId(), member.getMemberId()}) {
+                    if (value != null && !value.isBlank()) ids.add(value.trim());
+                }
+            }
+        }
+        return new ArrayList<>(ids);
+    }
+
     /** 成员对应的员工所在机构（部门或门店）；优先按员工档案关联。 */
     public String staffOrgId(ScopeContext context, RoleMember member) {
         if (context == null || member == null) return null;
@@ -325,7 +344,7 @@ public class ApprovalRoleResolver {
     /** 成员可用于匹配操作者的身份标识。 */
     public String memberIdentity(RoleMember member) {
         if (member == null) return null;
-        for (String value : new String[]{member.getUserId(), member.getMemberId(), member.getStaffId()}) {
+        for (String value : new String[]{member.getStaffId(), member.getUserId(), member.getMemberId()}) {
             if (value != null && !value.isBlank()) return value.trim();
         }
         return null;
