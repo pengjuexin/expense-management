@@ -284,7 +284,10 @@ function MainLayout({ children, location, dispatch, todoCount }) {
         <span><b>费控报销</b><small>EXPENSE CONTROL</small></span>
       </Link>
       {DEV_LOCAL &&
-        <div className="dev-actor-switch" onMouseLeave={() => closeSwitcher()}>
+        <div className="dev-actor-switch" onMouseLeave={(event) => {
+          if (document.activeElement && event.currentTarget.contains(document.activeElement)) return;
+          closeSwitcher();
+        }}>
           <span>本地身份</span>
           <button type="button" className="dev-actor-trigger" aria-label="开发环境用户" aria-expanded={switcherOpen}
             onMouseEnter={openSwitcher} onFocus={openSwitcher}
@@ -344,6 +347,7 @@ function MainLayout({ children, location, dispatch, todoCount }) {
           <div className="prototype-flyout">
             {group.items.map(({ id, url, label }) => <Link key={id} to={url}
               className={'prototype-flyout-item' + (url === activePath ? ' active' : '')}
+              onClick={(event) => event.currentTarget.blur()}
               >{label}</Link>)}
           </div>
         </div>)}
