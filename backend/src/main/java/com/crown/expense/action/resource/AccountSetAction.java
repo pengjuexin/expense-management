@@ -6,7 +6,9 @@ package com.crown.expense.action.resource;
 import com.crown.expense.common.ApiEnvelope;
 import com.crown.expense.pojo.resource.AccountSet;
 import com.crown.expense.pojo.resource.Department;
+import com.crown.expense.security.Actor;
 import com.crown.expense.security.ActorProvider;
+import com.crown.expense.service.approval.ApprovalRoleResolver;
 import com.crown.expense.service.resource.AccountSetService;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,6 +30,8 @@ import java.util.Map;
 public class AccountSetAction {
     @Autowired
     private AccountSetService accountSets;
+    @Autowired
+    private ApprovalRoleResolver roleResolver;
     @Autowired
     private ActorProvider actors;
 
@@ -52,6 +56,18 @@ public class AccountSetAction {
     @GetMapping("/directory/application-options")
     public ApiEnvelope<Map<String, Object>> applicationDirectory(HttpServletRequest request) {
         return ApiEnvelope.ok(accountSets.applicationDirectory(actors.current(request)));
+    }
+
+    @GetMapping("/directory/manageable-departments")
+    /** 当前登录人员管理范围覆盖的部门/门店标识，供申请单所属部门下拉限定可选范围。 */
+    public ApiEnvelope<Map<String, Object>> manageableDepartments(HttpServletRequest request) {
+        Actor actor = actors.current(request);
+        boolean[] all = new boolean[]{false};
+        List<String> orgIds = roleResolver.manageableOrgIds(roleResolver.context(actor), actor, all);
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("all", all[0]);
+        result.put("departmentIds", orgIds);
+        return ApiEnvelope.ok(result);
     }
 
     @GetMapping("/directory/departments")

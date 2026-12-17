@@ -109,18 +109,35 @@
     INSERT INTO feikong_approval_log(organization_id,instance_id,document_type,document_id,task_id,step_index,node_name,actor_id,actor_name,action_code,action_label,opinion)
     VALUES(#{organizationId},#{instanceId},#{type},#{documentId},#{taskId},#{stepIndex},#{nodeName},#{actorId},#{actorName},#{actionCode},#{actionLabel},#{opinion})
   </insert>
-  <!-- 待办可见性：任务按角色池流转，动态匹配操作者当前在职且有权限的角色；兼容无角色的历史直派任务。 -->
+  <!-- 单据所属部门/门店：优先读取表单保存的 departmentId 属性，缺失时按部门名称在当前账套机构树中匹配。 -->
+  <sql id="todoDocumentDepartmentId">
+    COALESCE(
+      (SELECT a.value_text FROM feikong_document_attribute a
+       WHERE a.organization_id=d.organization_id AND a.document_type=d.document_type
+         AND a.document_id=d.document_id AND a.field_key='departmentId'
+         AND a.value_text IS NOT NULL AND a.value_text &lt;&gt; '' LIMIT 1),
+      (SELECT o.org_id FROM feikong_resource_department o
+       WHERE o.organization_id=d.organization_id AND o.remove_flag='N' AND o.org_name=d.department
+         AND (d.account_set_code IS NULL OR d.account_set_code='' OR o.org_id LIKE CONCAT('dept-', d.account_set_code, '-%'))
+       ORDER BY CHAR_LENGTH(o.org_id) LIMIT 1)
+    )
+  </sql>
+  <!-- 待办可见性：按操作者每个角色成员的管理范围动态匹配任务角色与单据部门；兼容无角色的历史直派任务。 -->
   <sql id="roleTaskVisibility">
     (
-      EXISTS (
-        SELECT 1 FROM feikong_resource_role_member m
-        JOIN feikong_resource_role r ON r.role_id=m.role_id AND r.organization_id=m.organization_id
-        WHERE m.organization_id=t.organization_id AND r.enabled=1
-          AND (m.status IS NULL OR TRIM(m.status)='' OR LOWER(m.status) NOT IN ('0','离职','inactive','disabled'))
-          AND (m.user_id=#{userId} OR m.member_id=#{userId} OR m.staff_id=#{userId})
-          AND (t.assigned_role=r.role_id OR t.assigned_role=r.role_name OR t.assigned_role=r.role_code)
-      )
-      OR ((t.assigned_role IS NULL OR TRIM(t.assigned_role)='') AND t.assigned_user_id=#{userId})
+      <if test="scopes != null and scopes.size() > 0">
+        <foreach collection="scopes" item="sc" separator=" OR ">
+          (
+            (t.assigned_role=#{sc.roleId} OR t.assigned_role=#{sc.roleName} OR t.assigned_role=#{sc.roleCode})
+            <if test="sc.all == false">
+              AND <include refid="todoDocumentDepartmentId"/> IN
+              <foreach collection="sc.orgIds" item="orgId" open="(" separator="," close=")">#{orgId}</foreach>
+            </if>
+          )
+        </foreach>
+        OR
+      </if>
+      ((t.assigned_role IS NULL OR TRIM(t.assigned_role)='') AND t.assigned_user_id=#{userId})
     )
   </sql>
   <sql id="assignedRoleName">
@@ -188,5 +205,31 @@
     FROM feikong_approval_task t
     LEFT JOIN feikong_approval_instance i ON i.instance_id=t.instance_id AND i.organization_id=t.organization_id
     WHERE t.task_id=#{taskId} AND t.document_type=#{type} AND t.document_id=#{documentId} AND t.organization_id=#{organizationId}
+  </select>
+  <select id="selectDocumentDepartmentId" resultType="string">
+    SELECT COALESCE(
+      (SELECT a.value_text FROM feikong_document_attribute a
+       WHERE a.organization_id=#{organizationId} AND a.document_type=#{type} AND a.document_id=#{documentId}
+         AND a.field_key='departmentId' AND a.value_text IS NOT NULL AND a.value_text &lt;&gt; '' LIMIT 1),
+      (SELECT o.org_id FROM feikong_document d
+       JOIN feikong_resource_department o ON o.organization_id=d.organization_id AND o.remove_flag='N' AND o.org_name=d.department
+         AND (d.account_set_code IS NULL OR d.account_set_code='' OR o.org_id LIKE CONCAT('dept-', d.account_set_code, '-%'))
+       WHERE d.organization_id=#{organizationId} AND d.document_type=#{type} AND d.document_id=#{documentId} AND d.deleted=0
+       ORDER BY CHAR_LENGTH(o.org_id) LIMIT 1)
+    )
+  </select>
+  <select id="selectTaskRolesByDocument" resultType="string">
+    SELECT DISTINCT assigned_role FROM feikong_approval_task
+    WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId}
+      AND assigned_role IS NOT NULL AND TRIM(assigned_role) &lt;&gt; ''
+  </select>
+  <select id="countActorApprovalLogs" resultType="int">
+    SELECT COUNT(*) FROM feikong_approval_log
+    WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId} AND actor_id=#{actorId}
+  </select>
+  <select id="countLegacyDirectTasks" resultType="int">
+    SELECT COUNT(*) FROM feikong_approval_task
+    WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId}
+      AND assigned_user_id=#{userId} AND (assigned_role IS NULL OR TRIM(assigned_role)='')
   </select>
 </mapper>

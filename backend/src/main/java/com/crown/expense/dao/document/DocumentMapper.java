@@ -15,7 +15,6 @@ public interface DocumentMapper {
     int nextSequence(@Param("type") String type, @Param("month") String month);
     Long lastInsertId();
     Map<String, Object> nextPendingApprovalStep(@Param("organizationId") String organizationId, @Param("type") String type, @Param("documentId") String documentId);
-    int countUserApprovalRecords(@Param("organizationId") String organizationId, @Param("type") String type, @Param("documentId") String documentId, @Param("userId") String userId);
 
     int insertDocument(@Param("type") String type, @Param("id") String id, @Param("organizationId") String organizationId, @Param("documentNo") String documentNo, @Param("formId") String formId, @Param("businessTypeId") String businessTypeId, @Param("formVersion") long formVersion, @Param("documentTypeName") String documentTypeName, @Param("summary") String summary, @Param("accountSet") String accountSet, @Param("applicantId") String applicantId, @Param("applicantName") String applicantName, @Param("department") String department, @Param("amount") BigDecimal amount);
     int updateDocument(@Param("formId") String formId, @Param("businessTypeId") String businessTypeId, @Param("formVersion") long formVersion, @Param("documentTypeName") String documentTypeName, @Param("summary") String summary, @Param("accountSet") String accountSet, @Param("department") String department, @Param("amount") BigDecimal amount, @Param("id") String id);

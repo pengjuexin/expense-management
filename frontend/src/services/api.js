@@ -76,6 +76,7 @@ export const api = {
   getApplicationCatalog: () => request('/config/application/catalog'),
   getApplicationForm: (nodeId) => request('/config/application/forms/' + encodeURIComponent(nodeId)),
   getApplicationDirectory: () => request('/directory/application-options'),
+  getManageableDepartments: () => request('/directory/manageable-departments'),
   listApplicationProjects: () => request('/directory/application-options/projects'),
   listApplicationSuppliers: () => request('/directory/application-options/suppliers'),
   listConfigTemplates: () => request('/config/templates'),

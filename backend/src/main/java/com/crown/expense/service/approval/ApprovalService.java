@@ -87,4 +87,7 @@ public interface ApprovalService {
 
     /** 查询单据当前审批实例的流程跟踪信息：步骤快照、待审批任务和具体审批人。 */
     Map<String, Object> tracking(String organizationId, String type, String documentId, Actor actor);
+
+    /** 当前操作者是否可按角色管理范围或历史审批记录查看该单据的审批信息。 */
+    boolean hasApprovalAccess(String type, String documentId, Actor actor);
 }

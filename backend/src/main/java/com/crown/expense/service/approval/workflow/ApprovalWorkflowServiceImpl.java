@@ -4,10 +4,12 @@
 package com.crown.expense.service.approval.workflow;
 
 import com.crown.expense.service.approval.ApprovalRoleResolver;
+import com.crown.expense.service.approval.ApprovalRoleResolver.ScopeContext;
 import com.crown.expense.service.approval.ApprovalService;
 import com.crown.expense.common.ApiException;
 import com.crown.expense.common.Jsons;
 import com.crown.expense.pojo.approval.ApprovalStep;
+import com.crown.expense.pojo.resource.Department;
 import com.crown.expense.pojo.resource.Role;
 import com.crown.expense.service.config.ConfigService;
 import com.crown.expense.service.document.DocumentService;
@@ -64,6 +66,9 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
         JsonNode flow = configs.flow(document.path("formId").asText(document.path("businessTypeId").asText(type)));
         List<ApprovalStep> steps = buildSteps(flow.path("nodes"), document);
         if (steps.isEmpty()) throw ApiException.conflict("审批流程没有可执行的审批节点");
+        ensureDepartmentInManagementScope(type, documentId, actor);
+        // 提交前先校验下一环节（首节点）在单据所属部门/门店下是否有人可审批，避免产生半截实例。
+        resolveStepRoles(type, documentId, steps.get(0), actor);
         String instanceId = UUID.randomUUID().toString();
         // 重新提交会替换实例标识，先清掉该单据上一轮的步骤快照。
         queries.deleteStepsByDocument(type, documentId);
@@ -106,7 +111,8 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
         if (!"PENDING".equals(task.status())) throw ApiException.conflict("该审批任务已处理");
         if (!"ACTIVE".equals(task.instanceStatus())) throw ApiException.conflict("该审批流程已结束或已变更");
         if (task.currentStep() != task.stepIndex()) throw ApiException.conflict("审批流程已流转，该审批任务已失效");
-        if (!canHandle(task, actor)) throw new ApiException(HttpStatus.FORBIDDEN, "当前用户无权处理此审批任务");
+        String documentDepartmentId = roleResolver.documentDepartmentId(actor.organizationId(), type, id);
+        if (!canHandle(task, actor, documentDepartmentId)) throw new ApiException(HttpStatus.FORBIDDEN, "当前用户无权处理此审批任务");
         log.info("审批操作 action={} taskId={} nodeName={} type={} documentId={} actor={}", action, taskId, task.nodeName(), type, id, actor.id());
         String opinion = body.path("opinion").asText("").trim();
         if ("RETURN".equals(action) && opinion.isBlank()) throw ApiException.badRequest("退回必须填写审批意见");
@@ -114,6 +120,12 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
         if (steps.isEmpty()) throw ApiException.conflict("审批流程步骤快照不存在");
         ApprovalStep currentStep = findStep(steps, task.stepIndex());
         if (currentStep == null) throw ApiException.conflict("审批流程步骤不存在");
+        // 通过前先校验下一个环节是否有人可审批；无人可审批时阻断本次操作并提示配置角色。
+        int nextIndex = task.stepIndex() + 1;
+        boolean approvesStep = "APPROVE".equals(action) && lastPendingAtStep(task.instanceId(), task.stepIndex(), currentStep);
+        if (approvesStep && nextIndex < steps.size()) {
+            resolveStepRoles(type, id, steps.get(nextIndex), actor);
+        }
         String actionLabel = "APPROVE".equals(action) ? "通过" : "退回";
         int updated = queries.updateTaskStatus("APPROVE".equals(action) ? "APPROVED" : "RETURNED", taskId);
         if (updated != 1) throw ApiException.conflict("该审批任务已处理");
@@ -142,7 +154,6 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
 
         boolean stepComplete = stepComplete(task.instanceId(), task.stepIndex(), currentStep);
         if (!stepComplete) return documents.findRaw(type, id);
-        int nextIndex = task.stepIndex() + 1;
         if (nextIndex >= steps.size()) {
             documents.updateApprovalStatus(type, id, actor.organizationId(), type.equals("PREAPPROVAL") ? "EFFECTIVE" : "APPROVED");
             queries.setInstanceStatus("COMPLETED", task.instanceId());
@@ -278,27 +289,87 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
 
     /** 创建或保存数据；每个角色生成一条不绑定具体人员的任务，由角色成员动态认领。 */
     private void createTasks(String instanceId, String type, String documentId, int index, ApprovalStep step, Actor actor) {
+        List<Role> resolvedRoles = resolveStepRoles(type, documentId, step, actor);
+        for (Role configured : resolvedRoles) {
+            // assigned_role 保存角色标识（岗位），assigned_user_id / assigned_user_name 留空，处理人按角色成员及其管理范围动态查询。
+            queries.createTask(UUID.randomUUID().toString(), actor.organizationId(), instanceId, type, documentId, index,
+                    step.getNodeKey(), step.getNodeName(), configured.getId(), null, null);
+        }
+    }
+
+    /**
+     * 校验审批步骤配置的角色在单据所属部门/门店范围内有在职可审批人员，并返回可用的角色配置。
+     * 审批人/会签（全部）节点要求每个角色都有可审批人员；会签（任一）节点至少一个角色有可审批人员即可。
+     */
+    private List<Role> resolveStepRoles(String type, String documentId, ApprovalStep step, Actor actor) {
         List<ApprovalStep.Role> stepRoles = new ArrayList<>();
         if ("SIGN".equalsIgnoreCase(step.getNodeType())) {
             stepRoles.addAll(step.getRoles());
         } else {
             stepRoles.add(new ApprovalStep.Role(step.getSelectedRoleKey(), step.getSelectedRoleName(), step.getNodeType(), 0));
         }
-        List<Role> roleRows = roleResolver.roles(actor);
+        ScopeContext context = roleResolver.context(actor);
+        List<Role> roleRows = context.getRoles();
+        String documentDepartmentId = roleResolver.documentDepartmentId(actor.organizationId(), type, documentId);
+        String departmentName = departmentName(context, documentDepartmentId);
+        String departmentText = departmentName == null ? "当前部门/门店" : "部门/门店【" + departmentName + "】";
+        boolean anySign = "SIGN".equalsIgnoreCase(step.getNodeType()) && "any".equalsIgnoreCase(step.getSignRule());
+        List<Role> resolved = new ArrayList<>();
+        List<String> unavailableRoleNames = new ArrayList<>();
         for (ApprovalStep.Role role : stepRoles) {
             String roleKey = role.getRoleKey() == null || role.getRoleKey().isBlank() ? role.getRoleName() : role.getRoleKey();
             String roleName = role.getRoleName() == null || role.getRoleName().isBlank() ? roleKey : role.getRoleName();
             if (roleKey == null || roleKey.isBlank())
                 throw ApiException.conflict("审批节点没有设置处理角色：" + step.getNodeName());
             Role configured = roleResolver.primaryRole(roleRows, roleKey, roleName);
-            if (configured == null)
-                throw ApiException.conflict("审批角色“" + roleName + "”不存在或已停用");
-            if (roleResolver.activeMembers(configured).isEmpty())
-                throw ApiException.conflict("审批角色“" + roleName + "”未分配在职人员");
-            // assigned_role 保存角色标识（岗位），assigned_user_id / assigned_user_name 留空，处理人按角色成员动态查询。
-            queries.createTask(UUID.randomUUID().toString(), actor.organizationId(), instanceId, type, documentId, index,
-                    step.getNodeKey(), step.getNodeName(), configured.getId(), null, null);
+            if (configured == null) {
+                if (anySign) { unavailableRoleNames.add(roleName); continue; }
+                throw ApiException.conflict("下一环节“" + step.getNodeName() + "”配置的角色“" + roleName
+                        + "”不存在或已停用，请先在角色管理中配置" + departmentText + "对应的“" + roleName + "”角色");
+            }
+            String displayName = configured.getName() == null || configured.getName().isBlank() ? roleName : configured.getName();
+            boolean hasCandidate = !roleResolver.activeMembers(configured).isEmpty()
+                    && roleResolver.hasScopedCandidate(context, documentDepartmentId,
+                            configured.getId(), configured.getName(), configured.getCode());
+            if (!hasCandidate) {
+                if (anySign) { unavailableRoleNames.add(displayName); continue; }
+                throw ApiException.conflict("下一环节“" + step.getNodeName() + "”没有可审批人员，请先在角色管理中配置"
+                        + departmentText + "对应的“" + displayName + "”角色人员");
+            }
+            resolved.add(configured);
         }
+        if (resolved.isEmpty()) {
+            String roleNames = String.join("、", unavailableRoleNames);
+            throw ApiException.conflict("下一环节“" + step.getNodeName() + "”没有可审批人员，请先在角色管理中配置"
+                    + departmentText + "对应的“" + roleNames + "”角色人员");
+        }
+        return resolved;
+    }
+
+    /** 校验单据所属部门/门店在当前提交人的管理范围内（管理范围为全部组织或无角色成员时不限制）。 */
+    private void ensureDepartmentInManagementScope(String type, String documentId, Actor actor) {
+        ScopeContext context = roleResolver.context(actor);
+        boolean[] all = new boolean[]{false};
+        List<String> managedOrgIds = roleResolver.manageableOrgIds(context, actor, all);
+        if (all[0]) return;
+        String documentDepartmentId = roleResolver.documentDepartmentId(actor.organizationId(), type, documentId);
+        if (documentDepartmentId != null && managedOrgIds.contains(documentDepartmentId.trim())) return;
+        throw ApiException.badRequest("所属部门/门店不在当前人员的管理范围内，请重新选择");
+    }
+
+    /** 单据所属部门/门店名称；无法匹配时返回 null。 */
+    private String departmentName(ScopeContext context, String documentDepartmentId) {
+        if (context == null || documentDepartmentId == null || documentDepartmentId.isBlank()) return null;
+        Department department = context.getDepartmentById().get(documentDepartmentId.trim());
+        if (department == null || department.getName() == null || department.getName().isBlank()) return null;
+        return department.getName().trim();
+    }
+
+    /** 本次通过后当前步骤是否完成：会签或签直接完成；其余在无其他待处理任务时完成。 */
+    private boolean lastPendingAtStep(String instanceId, int stepIndex, ApprovalStep step) {
+        if ("SIGN".equalsIgnoreCase(step.getNodeType()) && "any".equalsIgnoreCase(step.getSignRule())) return true;
+        Integer pending = queries.countPendingAtStep(instanceId, stepIndex);
+        return pending == null || pending <= 1;
     }
 
     /** 审批任务转状态快照，包含实例状态与当前步骤用于防重入校验。 */
@@ -313,12 +384,12 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
                 currentStep == null ? -1 : currentStep.intValue());
     }
 
-    /** 角色池任务：当前操作者必须是任务角色下的在职成员；无角色的历史直派任务仍按处理人校验。 */
-    private boolean canHandle(TaskState task, Actor actor) {
+    /** 角色池任务：当前操作者必须是任务角色下的在职成员，且其管理范围覆盖单据所属部门/门店；无角色的历史直派任务仍按处理人校验。 */
+    private boolean canHandle(TaskState task, Actor actor, String documentDepartmentId) {
         if (actor == null || actor.id() == null || actor.id().isBlank()) return false;
         String assignedRole = task.assignedRole();
         if (assignedRole != null && !assignedRole.isBlank()) {
-            return roleResolver.isMemberOfRole(roleResolver.roles(actor), actor, assignedRole);
+            return roleResolver.hasScopedMember(roleResolver.context(actor), actor, documentDepartmentId, assignedRole);
         }
         return task.assignedUserId() != null && actor.id().equals(task.assignedUserId());
     }

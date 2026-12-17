@@ -132,7 +132,7 @@ public class DocumentServiceImpl implements DocumentService {
         JsonNode doc = record == null ? null : row(record, type);
         if (doc == null) throw ApiException.notFound("单据不存在");
         if (!actor.organizationId().equals(doc.path("organizationId").asText()) ||
-                (!actor.id().equals(doc.path("applicantId").asText()) && !hasApprovalAccess(type, id, actor.id(), actor.organizationId()))) {
+                (!actor.id().equals(doc.path("applicantId").asText()) && !hasApprovalAccess(type, id, actor))) {
             throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "无权查看此单据");
         }
         List<JsonNode> logs = mapper.approvalHistory(actor.organizationId(), type, id).stream().map(this::historyRow).toList();
@@ -162,7 +162,7 @@ public class DocumentServiceImpl implements DocumentService {
         String organizationId = stringValue(value(record, "organizationId", "organization_id"));
         String applicantId = stringValue(value(record, "applicantId", "applicant_id"));
         if (!actor.organizationId().equals(organizationId) ||
-                (!actor.id().equals(applicantId) && !hasApprovalAccess(type, id, actor.id(), organizationId))) {
+                (!actor.id().equals(applicantId) && !hasApprovalAccess(type, id, actor))) {
             throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "无权查看此单据");
         }
         // 流程跟踪弹窗只用头信息、历史记录和审批步骤，不再组装 typed formData 和发票明细。
@@ -788,10 +788,9 @@ public class DocumentServiceImpl implements DocumentService {
         return dateTime.format(DateTimeFormatter.ofPattern(pattern));
     }
 
-    /** 申请人以外，在该单据上被分配过审批任务或产生过审批记录的用户也可查看（含待办与已办）。 */
-    private boolean hasApprovalAccess(String type, String id, String userId, String organizationId) {
-        Integer count = mapper.countUserApprovalRecords(organizationId, type, id, userId);
-        return count != null && count > 0;
+    /** 申请人以外，按角色管理范围匹配到该单据审批任务或已有审批记录的用户可查看（含待办与已办）。 */
+    private boolean hasApprovalAccess(String type, String id, Actor actor) {
+        return approvals.hasApprovalAccess(type, id, actor);
     }
 
     /** 执行业务处理；关键参数：document、actor。 */
