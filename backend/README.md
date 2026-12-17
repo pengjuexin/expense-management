@@ -57,7 +57,7 @@ POST /api/documents/{type}/{id}/submit
 ../sql/insert-all-data.sql（标准表单、审批流、分组模板、菜单、账簿科目 Excel 数据、基础资料及本地演示数据）
 ```
 
-按顺序执行建表脚本和初始化数据脚本。配置关系化表已经合并到 `../sql/schema-oceanbase-mysql.sql`，默认表单、审批流、分组模板、目录版本指针及标准科目数据由 `../sql/insert-all-data.sql` 直接写入各自关系表，后端不在启动时迁移或回填数据。全新数据库执行这两个脚本即可。已有数据库若报 `Unknown column 'subject_level'`，说明账簿科目表结构落后于代码；在目标库执行一次 `../sql/migration-ledger-subject-expand.sql` 后重启后端。该迁移会补齐 Excel 科目字段并同步科目数据，不需要删除或重建数据库。需要重置时单独执行 `../sql/drop-all-tables.sql`；它会删除业务库中的全部表和数据。
+按顺序执行建表脚本和初始化数据脚本。配置关系化表已经合并到 `../sql/schema-oceanbase-mysql.sql`，默认表单、审批流、分组模板、目录版本指针及标准科目数据由 `../sql/insert-all-data.sql` 直接写入各自关系表，后端不在启动时迁移或回填数据。全新数据库执行这两个脚本即可。需要重置时单独执行 `../sql/drop-all-tables.sql`；它会删除业务库中的全部表和数据。后续所有库表变更均须按类型整合到 `schema-oceanbase-mysql.sql`、`insert-all-data.sql`、`drop-all-tables.sql` 三个脚本中，不再新增独立 migration 脚本（详见项目根目录 README）。
 
 在 `backend/` 目录启动服务：
 

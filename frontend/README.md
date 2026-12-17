@@ -11,7 +11,7 @@ React 18、Dva 2、Ant Design 4、Webpack 5。页面由 React 组件渲染，生
 ../sql/insert-all-data.sql
 ```
 
-先执行 `schema-oceanbase-mysql.sql` 建表，再执行 `insert-all-data.sql` 导入标准配置、账簿科目 Excel 全字段、基础资料和本地演示数据。已有数据库升级账簿科目表时，先按说明执行 `migration-ledger-subject-expand.sql`。需要重置时单独执行 `drop-all-tables.sql`，它会删除 `my_app` 中全部表结构及数据。前端不内置科目目录 mock 数据。
+先执行 `schema-oceanbase-mysql.sql` 建表，再执行 `insert-all-data.sql` 导入标准配置、账簿科目 Excel 全字段、基础资料和本地演示数据。需要重置时单独执行 `drop-all-tables.sql`，它会删除 `my_app` 中全部表结构及数据。后续所有库表变更均须按类型整合到 `schema-oceanbase-mysql.sql`、`insert-all-data.sql`、`drop-all-tables.sql` 三个脚本中，不再新增独立 migration 脚本（详见项目根目录 README）。前端不内置科目目录 mock 数据。
 
 ```bash
 npm ci

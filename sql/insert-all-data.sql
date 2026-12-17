@@ -3920,5 +3920,53 @@ INSERT INTO feikong_config_account_mapping (mapping_id,form_node_id,account_set_
 ('退员工多缴社保费用-SET-01-管理部门-224103','social-refund','SET-01','管理部门','224103','冲对应部门社保费用',0,0,0,0,0,0,0,0),
 ('收到工伤赔偿款，及生育津贴-SET-01-管理部门-224103','injury-compensation','SET-01','管理部门','224103','其他应付款-应付个人款',0,0,0,0,0,0,0,0)
 ON DUPLICATE KEY UPDATE form_node_id=VALUES(form_node_id),account_set_code=VALUES(account_set_code),department_fee_category=VALUES(department_fee_category),subject_code=VALUES(subject_code),subject_name=VALUES(subject_name),auxiliary_person=VALUES(auxiliary_person),auxiliary_department=VALUES(auxiliary_department),auxiliary_project=VALUES(auxiliary_project),auxiliary_supplier=VALUES(auxiliary_supplier),auxiliary_contract=VALUES(auxiliary_contract),auxiliary_bank_card=VALUES(auxiliary_bank_card),auxiliary_business_person=VALUES(auxiliary_business_person),sort_order=VALUES(sort_order);
+
+-- 旧库兼容：优先恢复目录节点自己的已发布版本，再保留原先继承的表单/流程版本指针（原 migration-disable-catalog-inheritance.sql）。
+DROP TEMPORARY TABLE IF EXISTS tmp_catalog_config_snapshot;
+CREATE TEMPORARY TABLE tmp_catalog_config_snapshot AS
+WITH RECURSIVE ancestors AS (
+  SELECT child.node_id, parent.node_id AS ancestor_id, parent.parent_node_id,
+         parent.own_form, parent.own_flow, parent.form_config_id, parent.flow_config_id, 1 AS depth
+  FROM feikong_config_catalog_node child
+  JOIN feikong_config_catalog_node parent ON parent.node_id = child.parent_node_id
+  WHERE child.own_form = 0 OR child.own_flow = 0
+  UNION ALL
+  SELECT a.node_id, parent.node_id, parent.parent_node_id,
+         parent.own_form, parent.own_flow, parent.form_config_id, parent.flow_config_id, a.depth + 1
+  FROM ancestors a
+  JOIN feikong_config_catalog_node parent ON parent.node_id = a.parent_node_id
+  WHERE a.depth < 63
+), ranked AS (
+  SELECT a.*,
+         ROW_NUMBER() OVER (PARTITION BY node_id ORDER BY (own_form = 1 AND form_config_id IS NOT NULL) DESC, depth) AS form_rank,
+         ROW_NUMBER() OVER (PARTITION BY node_id ORDER BY (own_flow = 1 AND flow_config_id IS NOT NULL) DESC, depth) AS flow_rank
+  FROM ancestors a
+)
+SELECT n.node_id,
+       CASE WHEN n.own_form = 1 THEN n.form_config_id
+            ELSE COALESCE(
+              (SELECT v.version_id FROM feikong_config_version v
+               WHERE v.config_kind = 'form' AND v.config_key = n.node_id AND v.version_status = 'PUBLISHED'
+               ORDER BY v.version_no DESC LIMIT 1),
+              CASE WHEN f.own_form = 1 THEN f.form_config_id END
+            ) END AS form_config_id,
+       CASE WHEN n.own_flow = 1 THEN n.flow_config_id
+            ELSE COALESCE(
+              (SELECT v.version_id FROM feikong_config_version v
+               WHERE v.config_kind = 'flow' AND v.config_key = n.node_id AND v.version_status = 'PUBLISHED'
+               ORDER BY v.version_no DESC LIMIT 1),
+              CASE WHEN w.own_flow = 1 THEN w.flow_config_id END
+            ) END AS flow_config_id
+FROM feikong_config_catalog_node n
+LEFT JOIN ranked f ON f.node_id = n.node_id AND f.form_rank = 1
+LEFT JOIN ranked w ON w.node_id = n.node_id AND w.flow_rank = 1
+WHERE n.own_form = 0 OR n.own_flow = 0;
+
+UPDATE feikong_config_catalog_node n
+JOIN tmp_catalog_config_snapshot s ON s.node_id = n.node_id
+SET n.form_config_id = s.form_config_id, n.flow_config_id = s.flow_config_id,
+    n.own_form = 1, n.own_flow = 1;
+DROP TEMPORARY TABLE tmp_catalog_config_snapshot;
+
 COMMIT;
 -- END: business menu and subject mapping seed

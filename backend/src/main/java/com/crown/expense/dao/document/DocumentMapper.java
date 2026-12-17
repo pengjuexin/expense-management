@@ -47,5 +47,7 @@ public interface DocumentMapper {
                             @Param("limit") int limit, @Param("offset") long offset);
     Map<String, Object> projectLedgerDetail(@Param("organizationId") String organizationId, @Param("documentId") String documentId);
     Map<String, Object> latestPendingChange(@Param("type") String type, @Param("id") String id);
+    List<Map<String, Object>> budgetCommittedReimbursements(@Param("organizationId") String organizationId);
+    List<Map<String, Object>> lockCommittedReimbursements(@Param("organizationId") String organizationId, @Param("preapprovalNo") String preapprovalNo);
     int updateApprovalStatus(@Param("type") String type, @Param("status") String status, @Param("organizationId") String organizationId, @Param("documentId") String documentId);
 }

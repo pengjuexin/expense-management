@@ -8,6 +8,7 @@ import { findConfigNode } from '../services/configSeed';
 import { formatCnyAmount, formatPreapprovalDescription } from '../formatters';
 import { PAGE_URLS } from '../pageRoutes';
 import ApprovalFlowTrackingModal from '../components/ApprovalFlowTrackingModal';
+import BudgetSupplementRecords from '../components/BudgetSupplementRecords';
 
 const TYPE_NAME = { PREAPPROVAL: '事前审批', ADVANCE: '预付款', LOAN: '借支', REIMBURSEMENT: '报销' };
 const HIDDEN_FORM_FIELDS = new Set(['summary', 'amount', 'totalAmount', 'department', 'accountSetCode', 'expenseItems', 'invoiceItems', 'businessTypeName', 'sourcePreapprovalId', 'sourceAdvanceDocumentNo', 'offsetAmount', 'prepaymentOffsetAmount', 'prepaidOffsetAmount']);
@@ -457,6 +458,11 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
     : '事前审批描述暂不可用';
   const projectBudget = projectLedger?.projectAmount || projectLedger?.estimatedTaxInclusiveAmount || sourceDocument?.totalAmount || sourceDocument?.formData?.amount || sourceDocument?.formData?.totalAmount;
   const projectUsed = projectLedger?.reimbursedAmount ?? projectLedger?.committed;
+  // 已生效的补充记录 + 当前待审批的补充申请（补充审批中），按顺序展示。
+  const supplementRecords = [
+    ...(Array.isArray(formData.budgetSupplements) ? formData.budgetSupplements : []),
+    ...(approvalDetail?.pendingBudgetSupplement ? [approvalDetail.pendingBudgetSupplement] : []),
+  ];
   const offsetAmount = formData.offsetAmount ?? formData.prepaymentOffsetAmount ?? formData.prepaidOffsetAmount ?? formData.offset ?? 0;
   const advanceDocumentNo = formData.sourceAdvanceDocumentNo || formData.prepaymentDocumentNo || formData.prepayDocumentNo || formData.relatedAdvanceDocumentNo;
   const approvalFlow = Array.isArray(activeTask?.approvalFlow) && activeTask.approvalFlow.length
@@ -527,6 +533,10 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
                   {formatDetailValue(field.value, field)}
                 </Descriptions.Item>)}
               </Descriptions>
+            </Card>}
+
+            {supplementRecords.length > 0 && <Card title="补充申请信息" bordered={false}>
+              <BudgetSupplementRecords records={supplementRecords} />
             </Card>}
 
             {invoiceCheckEnabled && <Card title="费用明细" bordered={false}>

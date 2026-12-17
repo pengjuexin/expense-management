@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { Button, Card, Input, Modal, Select, Space, Table, Tag, Typography } from 'antd';
 import { DownloadOutlined, DownOutlined, UpOutlined } from '@ant-design/icons';
 import { api, reportRequestError } from '../services/api';
+import BudgetSupplementRecords from '../components/BudgetSupplementRecords';
 import { formatCnyAmount } from '../formatters';
 import { downloadExcel } from '../services/spreadsheets';
 
@@ -214,6 +215,10 @@ export default function ProjectLedger() {
   const detailForm = selectedDetail?.formData || detailDocument.formData || {};
   const detailGroups = ledgerFormGroups(selectedDetail?.formConfig, detailForm, detailDocument);
   const selectedAmount = selectedRow ? projectAmount(detailDocument.totalAmount ? { totalAmount: detailDocument.totalAmount } : selectedRow) : 0;
+  const supplementRecords = [
+    ...(Array.isArray(detailForm.budgetSupplements) ? detailForm.budgetSupplements : []),
+    ...(selectedDetail?.pendingBudgetSupplement ? [selectedDetail.pendingBudgetSupplement] : []),
+  ];
 
   return <>
     <div className="page-heading">
@@ -272,6 +277,10 @@ export default function ProjectLedger() {
               </div>)}
               {!detailGroups.length && <div className="project-ledger-detail-loading">
                 摘要：{detailDocument.summary || selectedRow.summary || '—'}　申请金额：{formatCnyAmount(detailDocument.totalAmount ?? selectedRow.projectAmount ?? selectedAmount)}
+              </div>}
+              {supplementRecords.length > 0 && <div className="form-group-card project-ledger-supplements">
+                <div className="form-group-heading"><b>补充申请信息</b></div>
+                <BudgetSupplementRecords records={supplementRecords} />
               </div>}
               {(selectedDetail?.advanceDocuments || []).length > 0 && <div className="form-group-card project-ledger-advances">
                 <div className="form-group-heading"><b>关联预付款</b></div>

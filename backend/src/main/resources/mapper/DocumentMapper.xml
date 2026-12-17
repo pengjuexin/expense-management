@@ -43,11 +43,11 @@
   <update id="markChangePending">UPDATE feikong_document SET status='CHANGE_PENDING',change_request=1,change_reason=#{reason},updated_at=CURRENT_TIMESTAMP(3) WHERE document_id=#{id} AND document_type='PREAPPROVAL'</update>
   <insert id="insertChange" parameterType="map">
     INSERT INTO feikong_document_change(change_id,document_type,document_id,form_id,business_type_id,
-      form_version_id,summary,account_set_code,document_type_name,department,total_amount,change_reason,requested_by)
+      form_version_id,change_type,summary,account_set_code,document_type_name,department,total_amount,change_reason,supplement_reason,requested_by,requested_by_name)
     VALUES(#{changeId},#{type},#{id},#{formId,jdbcType=VARCHAR},#{businessTypeId,jdbcType=VARCHAR},
-      #{formVersion,jdbcType=BIGINT},#{summary,jdbcType=VARCHAR},#{accountSet,jdbcType=VARCHAR},
+      #{formVersion,jdbcType=BIGINT},#{changeType,jdbcType=VARCHAR},#{summary,jdbcType=VARCHAR},#{accountSet,jdbcType=VARCHAR},
       #{documentTypeName,jdbcType=VARCHAR},#{department,jdbcType=VARCHAR},#{amount,jdbcType=DECIMAL},
-      #{reason},#{actorId})
+      #{reason},#{supplementReason,jdbcType=VARCHAR},#{actorId},#{actorName,jdbcType=VARCHAR})
   </insert>
   <insert id="insertChangeField" parameterType="map">
     INSERT INTO feikong_document_change_field(change_id,field_key,value_type,value_text,sort_order)
@@ -184,12 +184,35 @@
   <select id="latestPendingChange" resultType="map">
     SELECT change_id AS changeId, document_type AS documentType, document_id AS documentId,
            form_id AS formId, business_type_id AS businessTypeId, form_version_id AS formVersionId,
-           summary, account_set_code AS accountSetCode, document_type_name AS documentTypeName,
-           department, total_amount AS totalAmount, change_reason AS changeReason,
-           requested_by AS requestedBy, requested_at AS requestedAt
+           change_type AS changeType, summary, account_set_code AS accountSetCode, document_type_name AS documentTypeName,
+           department, total_amount AS totalAmount, change_reason AS changeReason, supplement_reason AS supplementReason,
+           requested_by AS requestedBy, requested_by_name AS requestedByName, requested_at AS requestedAt
     FROM feikong_document_change
     WHERE document_type=#{type} AND document_id=#{id} AND status='PENDING'
     ORDER BY requested_at DESC LIMIT 1
+  </select>
+  <!-- 已占用立项额度的报销单：待审批或已审批完成（含已付款/已完成/已记账）的关联报销单。 -->
+  <select id="budgetCommittedReimbursements" resultType="map">
+    SELECT d.document_id AS documentId, d.document_no AS documentNo, d.summary, d.status,
+           d.total_amount AS totalAmount, b.source_preapproval_no AS sourcePreapprovalNo
+    FROM feikong_document d
+    JOIN feikong_document_business b
+      ON b.organization_id=d.organization_id AND b.document_type=d.document_type AND b.document_id=d.document_id
+    WHERE d.organization_id=#{organizationId} AND d.deleted=0 AND d.document_type='REIMBURSEMENT'
+      AND d.status IN ('PENDING_APPROVAL','APPROVED','PAID','COMPLETED','ACCOUNTED')
+      AND b.source_preapproval_no IS NOT NULL AND b.source_preapproval_no&lt;&gt;''
+    ORDER BY d.created_at, d.document_no
+  </select>
+  <!-- 提交校验时锁定指定事前审批单下的已占用报销单，读取最新已提交数据，防止并发重复占用额度。 -->
+  <select id="lockCommittedReimbursements" resultType="map">
+    SELECT d.document_id AS documentId, d.total_amount AS totalAmount
+    FROM feikong_document d
+    JOIN feikong_document_business b
+      ON b.organization_id=d.organization_id AND b.document_type=d.document_type AND b.document_id=d.document_id
+    WHERE d.organization_id=#{organizationId} AND d.deleted=0 AND d.document_type='REIMBURSEMENT'
+      AND d.status IN ('PENDING_APPROVAL','APPROVED','PAID','COMPLETED','ACCOUNTED')
+      AND b.source_preapproval_no=#{preapprovalNo}
+    FOR UPDATE
   </select>
   <update id="updateApprovalStatus">UPDATE feikong_document SET status=#{status},updated_at=CURRENT_TIMESTAMP(3) WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId}</update>
 
