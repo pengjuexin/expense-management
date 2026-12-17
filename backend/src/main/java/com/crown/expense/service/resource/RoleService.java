@@ -36,11 +36,11 @@ public interface RoleService {
     List<RoleMember> assignMembers(String roleId, JsonNode body, Actor actor);
 
     /** 更新单个成员的管理范围；body 携带 scope。 */
-    RoleMember updateMember(String roleId, String memberId, JsonNode body, Actor actor);
+    RoleMember updateMember(String roleId, String roleMemberId, JsonNode body, Actor actor);
 
     /** 移除单个成员。 */
-    void removeMember(String roleId, String memberId, Actor actor);
+    void removeMember(String roleId, String roleMemberId, Actor actor);
 
-    /** 批量移除成员；body 携带 memberIds。 */
+    /** 批量移除成员；body 携带 roleMemberIds。 */
     void removeMembers(String roleId, JsonNode body, Actor actor);
 }

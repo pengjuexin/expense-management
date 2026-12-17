@@ -140,7 +140,7 @@ public class ApprovalRoleResolver {
         return new ArrayList<>(byIdentity.values());
     }
 
-    /** 当前操作者关联的全部身份标识，兼容历史 userId/memberId 与员工档案 staffId 不一致的数据。 */
+    /** 当前操作者关联的登录 ID 和员工 ID，兼容历史 userId 与 staffId 不一致的数据。 */
     public List<String> actorIds(ScopeContext context, Actor actor) {
         LinkedHashSet<String> ids = new LinkedHashSet<>();
         if (actor == null || actor.id() == null || actor.id().isBlank()) return new ArrayList<>(ids);
@@ -151,7 +151,7 @@ public class ApprovalRoleResolver {
             if (Boolean.FALSE.equals(role.getEnabled()) || role.getMembers() == null) continue;
             for (RoleMember member : role.getMembers()) {
                 if (!isActiveMember(member) || !matchesActor(member, actorId)) continue;
-                for (String value : new String[]{member.getStaffId(), member.getUserId(), member.getMemberId()}) {
+                for (String value : new String[]{member.getStaffId(), member.getUserId()}) {
                     if (value != null && !value.isBlank()) ids.add(value.trim());
                 }
             }
@@ -162,7 +162,7 @@ public class ApprovalRoleResolver {
     /** 成员对应的员工所在机构（部门或门店）；优先按员工档案关联。 */
     public String staffOrgId(ScopeContext context, RoleMember member) {
         if (context == null || member == null) return null;
-        for (String candidate : new String[]{member.getStaffId(), member.getUserId(), member.getMemberId()}) {
+        for (String candidate : new String[]{member.getStaffId(), member.getUserId()}) {
             if (candidate == null || candidate.isBlank()) continue;
             Staff staff = context.staffById.get(candidate.trim());
             if (staff != null && staff.getOrgId() != null && !staff.getOrgId().isBlank()) {
@@ -344,7 +344,7 @@ public class ApprovalRoleResolver {
     /** 成员可用于匹配操作者的身份标识。 */
     public String memberIdentity(RoleMember member) {
         if (member == null) return null;
-        for (String value : new String[]{member.getStaffId(), member.getUserId(), member.getMemberId()}) {
+        for (String value : new String[]{member.getStaffId(), member.getUserId()}) {
             if (value != null && !value.isBlank()) return value.trim();
         }
         return null;
@@ -401,7 +401,7 @@ public class ApprovalRoleResolver {
     public boolean matchesActor(RoleMember member, String actorId) {
         if (member == null || actorId == null || actorId.isBlank()) return false;
         String id = actorId.trim();
-        return id.equals(trim(member.getUserId())) || id.equals(trim(member.getMemberId())) || id.equals(trim(member.getStaffId()));
+        return id.equals(trim(member.getUserId())) || id.equals(trim(member.getStaffId()));
     }
 
     /** 任务角色列可能保存角色标识或历史角色名称，统一解析为角色展示名。 */

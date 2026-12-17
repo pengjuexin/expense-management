@@ -8,12 +8,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class RoleMember {
-    /** 角色成员唯一标识（roleId:memberId）。 */
+    /** 角色成员记录唯一标识。 */
     private String id;
     /** 所属角色标识。 */
     private String roleId;
-    /** 成员标识。 */
-    private String memberId;
     /** 用户标识。 */
     private String userId;
     /** 关联员工标识。 */
@@ -77,9 +75,6 @@ public class RoleMember {
 
     public String getRoleId() { return roleId; }
     public void setRoleId(String roleId) { this.roleId = roleId; }
-
-    public String getMemberId() { return memberId; }
-    public void setMemberId(String memberId) { this.memberId = memberId; }
 
     public String getUserId() { return userId; }
     public void setUserId(String userId) { this.userId = userId; }

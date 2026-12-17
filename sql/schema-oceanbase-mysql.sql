@@ -800,10 +800,9 @@ CREATE TABLE IF NOT EXISTS feikong_resource_role (
 ) COMMENT='角色基本信息';
 
 CREATE TABLE IF NOT EXISTS feikong_resource_role_member (
-  role_member_id VARCHAR(255) NOT NULL COMMENT '角色成员唯一标识（roleId:memberId）',
+  role_member_id VARCHAR(255) NOT NULL COMMENT '角色成员记录唯一标识（roleId:userId）',
   organization_id VARCHAR(64) NOT NULL DEFAULT '1' COMMENT '组织/租户隔离标识',
   role_id VARCHAR(128) NOT NULL COMMENT '所属角色标识',
-  member_id VARCHAR(128) NOT NULL DEFAULT '' COMMENT '成员标识',
   user_id VARCHAR(128) NOT NULL DEFAULT '' COMMENT '用户标识',
   staff_id VARCHAR(128) NOT NULL DEFAULT '' COMMENT '关联员工标识',
   member_name VARCHAR(128) NOT NULL DEFAULT '' COMMENT '成员姓名',

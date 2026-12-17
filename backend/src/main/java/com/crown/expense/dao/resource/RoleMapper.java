@@ -39,14 +39,16 @@ public interface RoleMapper {
                                  @Param("limit") int limit, @Param("offset") long offset);
 
     /** 查询单个角色成员。 */
-    RoleMember selectMember(@Param("organizationId") String organizationId, @Param("id") String id);
+    RoleMember selectMember(@Param("organizationId") String organizationId, @Param("roleId") String roleId,
+                            @Param("id") String id);
 
     /** 新增或更新角色成员。 */
     int upsertMember(@Param("member") RoleMember member, @Param("organizationId") String organizationId,
                      @Param("actorId") String actorId);
 
     /** 删除单个角色成员。 */
-    int deleteMember(@Param("organizationId") String organizationId, @Param("id") String id);
+    int deleteMember(@Param("organizationId") String organizationId, @Param("roleId") String roleId,
+                     @Param("id") String id);
 
     /** 删除角色下全部成员。 */
     int deleteMembersByRole(@Param("organizationId") String organizationId, @Param("roleId") String roleId);

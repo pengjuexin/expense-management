@@ -28,9 +28,9 @@ function normalizeDeptNode(dept) {
   };
 }
 
-/** 角色成员关联的员工档案：优先 staffId，其次兼容 userId / memberId。 */
+/** 角色成员关联的员工档案：优先 staffId，其次兼容 userId。 */
 function resolveMemberStaff(staffById, member) {
-  for (const key of [member?.staffId, member?.userId, member?.memberId]) {
+  for (const key of [member?.staffId, member?.userId]) {
     if (key && staffById[key]) return staffById[key];
   }
   return null;
@@ -68,9 +68,9 @@ function buildIdentityData(roles, staffRows, organization) {
       const staff = resolveMemberStaff(staffById, member);
       // 本地身份统一用员工档案 ID，避免历史 userId 与新分配角色时使用的 staffId
       // 不一致，导致同一员工在身份切换器出现两次、待办按错误 ID 过滤。
-      const userId = staff?.id || member.staffId || member.userId || member.memberId;
+      const userId = staff?.id || member.staffId || member.userId;
       if (!userId) return;
-      [member.userId, member.memberId, member.staffId, userId].filter(Boolean)
+      [member.userId, member.staffId, userId].filter(Boolean)
         .forEach((alias) => { actorIdByAlias[alias] = userId; });
       let orgId = staff?.orgId || '';
       if (!orgId && member.department && orgIdsByName[member.department]?.length === 1) {

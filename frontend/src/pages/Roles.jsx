@@ -170,7 +170,7 @@ export default function Roles() {
   const saveScope = async () => {
     let values; try { values = await assignForm.validateFields(); } catch { return; }
     setBusy(true);
-    try { await api.updateRoleMember(activeId, dialog.member.memberId || dialog.member.id, { scope: values.scope }); message.success('数据范围已更新'); setDialog(null); await load(activeId); }
+    try { await api.updateRoleMember(activeId, dialog.member.id, { scope: values.scope }); message.success('数据范围已更新'); setDialog(null); await load(activeId); }
     catch (failure) { reportRequestError(failure); } finally { setBusy(false); }
   };
   /** 实现此模块的界面或数据处理逻辑；关键参数：ids。 */
@@ -210,7 +210,7 @@ export default function Roles() {
     { title: '管理范围', key: 'scope', width: 170, render: (_, member) => scopeName(member) },
     { title: '操作', key: 'action', width: 135, render: (_, member) => <Space className="table-actions" size={12}>
       <Button type="link" onClick={() => editScope(member)}>权限范围</Button>
-      <Button type="link" danger onClick={() => removeMembers([member.memberId || member.id])}>删除</Button>
+      <Button type="link" danger onClick={() => removeMembers([member.id])}>删除</Button>
     </Space> },
   ];
 
@@ -244,7 +244,7 @@ export default function Roles() {
               <Button disabled={!selected.length || busy} onClick={() => removeMembers(selected)}>批量删除</Button>
               <Button type="primary" disabled={!active || busy} onClick={openAssign}>分配用户</Button>
             </div>
-            <Table className="role-member-table" tableLayout="fixed" loading={loading || busy} size="middle" rowKey={(row) => row.memberId || row.id} columns={columns} dataSource={visibleMembers}
+            <Table className="role-member-table" tableLayout="fixed" loading={loading || busy} size="middle" rowKey="id" columns={columns} dataSource={visibleMembers}
               rowSelection={{ selectedRowKeys: selected, onChange: setSelected }} pagination={{ pageSize: 8, showTotal: (total) => '共 ' + total + ' 条记录' }} locale={{ emptyText: '该角色暂未分配用户' }} />
           </> : <Empty description="请选择角色" />}
         </section>
