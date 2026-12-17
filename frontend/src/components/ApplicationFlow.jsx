@@ -90,8 +90,6 @@ const INVOICE_TYPE_OPTIONS = [
   { value: '02', label: '货运发票' },
   { value: '03', label: '机动车销售统一发票/电子发票（机动车销售统一发票）' },
   { value: '04', label: '增值税普通发票' },
-  { value: '08', label: '增值税电子专用发票/电子发票（增值税专用发票）' },
-  { value: '10', label: '增值税电子普通发票/电子发票（普通发票）' },
   { value: '11', label: '增值税普通发票（卷票）' },
   { value: '14', label: '增值税电子普通发票（通行费）' },
   { value: '15', label: '二手车销售统一发票' },
@@ -100,9 +98,9 @@ const INVOICE_TYPE_OPTIONS = [
   { value: '83', label: '电子发票（铁路电子客票）' },
 ];
 /** 这些发票类型必须填写金额(含税)和不含税金额。 */
-const NET_AMOUNT_REQUIRED_INVOICE_TYPES = new Set(['01', '03', '08', '15']);
+const NET_AMOUNT_REQUIRED_INVOICE_TYPES = new Set(['01', '03', '15']);
 /** 这些发票类型必须填写校验码后六位。 */
-const CHECK_CODE_REQUIRED_INVOICE_TYPES = new Set(['04', '10', '11', '14']);
+const CHECK_CODE_REQUIRED_INVOICE_TYPES = new Set(['04', '11', '14']);
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：value。 */
 function toMomentDate(value) {
@@ -596,6 +594,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const [invoiceDiffReason, setInvoiceDiffReason] = useState('');
   const [applicationAmount, setApplicationAmount] = useState(0);
   const [selectedPreapprovalId, setSelectedPreapprovalId] = useState('');
+  const linkedPrefillRequest = useRef(null);
   const [linkedPreapprovalInfo, setLinkedPreapprovalInfo] = useState(null);
   const [linkedPreapprovalLoading, setLinkedPreapprovalLoading] = useState(false);
   const [budgetSupplementOpen, setBudgetSupplementOpen] = useState(false);
@@ -637,6 +636,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     setInvoiceDiffReason('');
     setApplicationAmount(0);
     setSelectedPreapprovalId('');
+    linkedPrefillRequest.current = null;
     setLinkedPreapprovalInfo(null);
     setLinkedPreapprovalLoading(false);
     setBudgetSupplementOpen(false);
@@ -767,6 +767,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       const fallbackDepartment = leafDepartments(setup.departments, detail.document.accountSetCode, departmentCategories)[0];
       setDepartment(data.department || fallbackDepartment?.name || '');
       setDepartmentId(existingDepartment?.id || (!data.department ? fallbackDepartment?.id : '') || '');
+      linkedPrefillRequest.current = null;
       setSelectedPreapprovalId(data.sourcePreapprovalId || '');
       setBudgetSupplementPending(preOptions.some((option) => option.value === data.sourcePreapprovalId && option.status === 'CHANGE_PENDING'));
       const invoiceDetailMap = new Map((detail.invoiceDetails || [])
@@ -901,6 +902,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     setInvoiceDiffReason('');
     setApplicationAmount(0);
     setSelectedPreapprovalId('');
+    linkedPrefillRequest.current = null;
     setBudgetSupplementPending(false);
     loadForm({ ...item, key: root.key, label: item.label });
   };
@@ -1348,6 +1350,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         const ungroupedFields = [...markedFields.values()].filter((field) => !usedKeys.has(field.key));
         if (ungroupedFields.length) groups.push({ id: 'linked-basic-fields', name: '立项信息', fields: ungroupedFields });
         if (!cancelled) setLinkedPreapprovalInfo({
+          selectionId: selectedPreapprovalId,
           documentNo: source.document.documentNo || selectedPreapprovalId,
           groups,
           formData: source.formData || {},
@@ -1594,7 +1597,9 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       !['summary', 'sourcePreapprovalId', 'amount', 'totalAmount'].includes(field.key) &&
       !(isReimbursement && selection?.other?.needApplicationContent === false)),
   })).filter((group) => group.fields.length);
-  const applicationAmountField = amountInApplication ? { ...schemaAmount, label: '金额' } : null;
+  const applicationAmountField = schemaAmount && !amountInBasicInfo && !invoiceCheckEnabled
+    ? { ...schemaAmount, label: '金额' }
+    : null;
   // 字典型所属部门字段与基础信息的所属部门使用相同费用分类限制。
   const departmentOptions = Array.from(new Set(
     leafDepartments(departments, accountSetCode, allowedDepartmentCategories).map((item) => item.name),
@@ -1688,7 +1693,9 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       {loading ? <div className="report-loading"><Spin /> 正在读取表单配置…</div> : <Form form={form} className="report-form" layout="vertical"
         onValuesChange={(changedValues) => {
           if (Object.prototype.hasOwnProperty.call(changedValues, 'sourcePreapprovalId')) {
-            setSelectedPreapprovalId(changedValues.sourcePreapprovalId || '');
+            const sourcePreapprovalId = changedValues.sourcePreapprovalId || '';
+            linkedPrefillRequest.current = sourcePreapprovalId || null;
+            setSelectedPreapprovalId(sourcePreapprovalId);
             setBudgetSupplementPending(false);
           }
           if (!schemaAmount || !Object.prototype.hasOwnProperty.call(changedValues, schemaAmount.key)) return;
@@ -1835,8 +1842,8 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
               overlayStyle={{ maxWidth: 560 }}
               title={<div className="invoice-manual-tip">
                 <div>1.发票代码：发票种类为数电发票时无需填写；</div>
-                <div>2.金额：发票类型为增值税专用发票，机动车销售统一发票，数电电子发票（机动车销售统一发票），增值税电子专用发票，数电电子发票（增值税专用发票），二手车销售统一发票时，金额必须填写。二手车销售统一发票的发票车价合计填写于金额（含税）栏即可；</div>
-                <div>3.校验码：发票类型为增值税普通发票，增值税电子普通发票，数电电子发票（普通发票），增值税普通发票（卷票），增值税电子普通发票（通行费）时，校验码必须填写，填写校验码后六位即可。</div>
+                <div>2.金额：发票类型为增值税专用发票、机动车销售统一发票、电子发票（机动车销售统一发票）、二手车销售统一发票时，金额必须填写。二手车销售统一发票的发票车价合计填写于金额（含税）栏即可；</div>
+                <div>3.校验码：发票类型为增值税普通发票、增值税普通发票（卷票）、增值税电子普通发票（通行费）时，校验码必须填写，填写校验码后六位即可。</div>
               </div>}
             >
               <span className="invoice-manual-tip-trigger" tabIndex={0} role="button" aria-label="手工填写提示">手工填写提示❓</span>

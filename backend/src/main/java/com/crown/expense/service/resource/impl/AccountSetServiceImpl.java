@@ -166,34 +166,37 @@ public class AccountSetServiceImpl implements AccountSetService {
 
     @Override
     public Map<String, Object> createPaymentMethod(String accountSetCode, String subjectCode,
-                                                    String auxiliaryAccount, Actor actor) {
+                                                    String paymentChannelName, String auxiliaryAccount, Actor actor) {
         String code = requireEnabledAccountSet(accountSetCode, actor);
         String normalizedSubject = requirePaymentSubject(subjectCode);
+        String channelName = requirePaymentChannelName(normalizedSubject, paymentChannelName);
         String account = requireAuxiliaryAccount(auxiliaryAccount);
-        if (mapper.countPaymentMethod(actor.organizationId(), code, normalizedSubject, account, null) > 0) {
-            throw ApiException.badRequest("该账套已配置相同的账户类型和支付账号");
+        if (mapper.countPaymentMethod(actor.organizationId(), code, normalizedSubject, channelName, account, null) > 0) {
+            throw ApiException.badRequest("该账套已配置相同的账户类型、银行名称/支付途径和支付账号");
         }
         String id = UUID.randomUUID().toString();
         mapper.insertPaymentMethod(id, actor.organizationId(), code, normalizedSubject,
-                PAYMENT_SUBJECT_NAMES.get(normalizedSubject), account, actor.id());
+                PAYMENT_SUBJECT_NAMES.get(normalizedSubject), channelName, account, actor.id());
         return mapper.selectPaymentMethod(actor.organizationId(), code, id);
     }
 
     @Override
     public Map<String, Object> updatePaymentMethod(String accountSetCode, String paymentMethodId,
-                                                   String subjectCode, String auxiliaryAccount, Actor actor) {
+                                                   String subjectCode, String paymentChannelName,
+                                                   String auxiliaryAccount, Actor actor) {
         String code = requireEnabledAccountSet(accountSetCode, actor);
         String id = text(paymentMethodId);
         if (id == null || mapper.selectPaymentMethod(actor.organizationId(), code, id) == null) {
             throw ApiException.notFound("支付方式不存在");
         }
         String normalizedSubject = requirePaymentSubject(subjectCode);
+        String channelName = requirePaymentChannelName(normalizedSubject, paymentChannelName);
         String account = requireAuxiliaryAccount(auxiliaryAccount);
-        if (mapper.countPaymentMethod(actor.organizationId(), code, normalizedSubject, account, id) > 0) {
-            throw ApiException.badRequest("该账套已配置相同的账户类型和支付账号");
+        if (mapper.countPaymentMethod(actor.organizationId(), code, normalizedSubject, channelName, account, id) > 0) {
+            throw ApiException.badRequest("该账套已配置相同的账户类型、银行名称/支付途径和支付账号");
         }
         mapper.updatePaymentMethod(actor.organizationId(), code, id, normalizedSubject,
-                PAYMENT_SUBJECT_NAMES.get(normalizedSubject), account, actor.id());
+                PAYMENT_SUBJECT_NAMES.get(normalizedSubject), channelName, account, actor.id());
         return mapper.selectPaymentMethod(actor.organizationId(), code, id);
     }
 
@@ -218,6 +221,15 @@ public class AccountSetServiceImpl implements AccountSetService {
             throw ApiException.badRequest("请选择有效的账户类型");
         }
         return code;
+    }
+
+    private String requirePaymentChannelName(String subjectCode, String paymentChannelName) {
+        String channelName = text(paymentChannelName);
+        if (channelName == null) {
+            throw ApiException.badRequest("100203".equals(subjectCode) ? "请输入支付途径" : "请输入银行名称");
+        }
+        if (channelName.length() > 128) throw ApiException.badRequest("银行名称/支付途径不能超过128个字符");
+        return channelName;
     }
 
     private String requireAuxiliaryAccount(String auxiliaryAccount) {

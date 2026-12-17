@@ -706,6 +706,7 @@ CREATE TABLE IF NOT EXISTS feikong_resource_account_payment_method (
   account_set_code VARCHAR(64) NOT NULL COMMENT '所属账套编码',
   subject_code VARCHAR(16) NOT NULL COMMENT '银行存款科目编码',
   subject_name VARCHAR(64) NOT NULL COMMENT '银行存款科目名称',
+  payment_channel_name VARCHAR(128) NOT NULL DEFAULT '' COMMENT '银行名称或支付途径',
   auxiliary_account VARCHAR(128) NOT NULL COMMENT '支付账号辅助核算值',
   created_by VARCHAR(128) NOT NULL DEFAULT '' COMMENT '创建人标识',
   updated_by VARCHAR(128) NOT NULL DEFAULT '' COMMENT '最后修改人标识',

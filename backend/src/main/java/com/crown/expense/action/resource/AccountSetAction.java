@@ -78,7 +78,8 @@ public class AccountSetAction {
                                                                  @RequestBody JsonNode body,
                                                                  HttpServletRequest request) {
         return ApiEnvelope.ok(accountSets.createPaymentMethod(accountSetCode,
-                body.path("subjectCode").asText(""), body.path("auxiliaryAccount").asText(""),
+                body.path("subjectCode").asText(""), body.path("paymentChannelName").asText(""),
+                body.path("auxiliaryAccount").asText(""),
                 actors.current(request)));
     }
 
@@ -88,7 +89,8 @@ public class AccountSetAction {
                                                                  @RequestBody JsonNode body,
                                                                  HttpServletRequest request) {
         return ApiEnvelope.ok(accountSets.updatePaymentMethod(accountSetCode, paymentMethodId,
-                body.path("subjectCode").asText(""), body.path("auxiliaryAccount").asText(""),
+                body.path("subjectCode").asText(""), body.path("paymentChannelName").asText(""),
+                body.path("auxiliaryAccount").asText(""),
                 actors.current(request)));
     }
 

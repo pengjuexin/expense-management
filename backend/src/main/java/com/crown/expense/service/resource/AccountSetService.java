@@ -36,8 +36,9 @@ public interface AccountSetService {
     List<Map<String, Object>> paymentMethods(String accountSetCode, Actor actor);
     Map<String, Object> paymentMethod(String accountSetCode, String paymentMethodId, Actor actor);
     Map<String, Object> createPaymentMethod(String accountSetCode, String subjectCode,
-                                            String auxiliaryAccount, Actor actor);
+                                            String paymentChannelName, String auxiliaryAccount, Actor actor);
     Map<String, Object> updatePaymentMethod(String accountSetCode, String paymentMethodId,
-                                            String subjectCode, String auxiliaryAccount, Actor actor);
+                                            String subjectCode, String paymentChannelName,
+                                            String auxiliaryAccount, Actor actor);
     void deletePaymentMethod(String accountSetCode, String paymentMethodId, Actor actor);
 }

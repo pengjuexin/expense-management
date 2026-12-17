@@ -583,8 +583,8 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
               onChange={(value) => setSelectedPaymentMethodId(value || '')}>
               {configuredPaymentMethods.map((method) => <Select.Option key={method.paymentMethodId}
                 value={method.paymentMethodId}
-                label={[method.subjectName, method.auxiliaryAccount].filter(Boolean).join(' ')}>
-                {[method.subjectName, method.auxiliaryAccount].filter(Boolean).join(' · ')}
+                label={[method.subjectName, method.paymentChannelName, method.auxiliaryAccount].filter(Boolean).join(' ')}>
+                {[method.subjectName, method.paymentChannelName, method.auxiliaryAccount].filter(Boolean).join(' · ')}
               </Select.Option>)}
             </Select>
           </label>

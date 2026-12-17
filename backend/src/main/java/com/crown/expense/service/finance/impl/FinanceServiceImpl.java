@@ -29,6 +29,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -44,13 +45,15 @@ public class FinanceServiceImpl implements FinanceService {
     private static final Logger log = LoggerFactory.getLogger(FinanceServiceImpl.class);
     /** 发票类型编码，与前端下拉框及税局查验口径保持一致。 */
     private static final Set<String> INVOICE_TYPES = Set.of(
-            "01", "02", "03", "04", "08", "10", "11", "14", "15", "61", "72", "83");
+            "01", "02", "03", "04", "11", "14", "15", "61", "72", "83");
     /** 这些发票类型必须填写金额(含税)和不含税金额。 */
-    private static final Set<String> NET_AMOUNT_REQUIRED_TYPES = Set.of("01", "03", "08", "15");
+    private static final Set<String> NET_AMOUNT_REQUIRED_TYPES = Set.of("01", "03", "15");
     /** 这些发票类型的查验金额(je)取不含税金额，其余类型取金额(含税)。 */
-    private static final Set<String> NET_AMOUNT_VERIFY_TYPES = Set.of("01", "03", "08");
+    private static final Set<String> NET_AMOUNT_VERIFY_TYPES = Set.of("01", "03");
     /** 这些发票类型必须填写 6 位校验码。 */
-    private static final Set<String> CHECK_CODE_REQUIRED_TYPES = Set.of("04", "10", "11", "14");
+    private static final Set<String> CHECK_CODE_REQUIRED_TYPES = Set.of("04", "11", "14");
+    /** 这些发票不单独生成进项税分录，税额计入费用分录。 */
+    private static final Set<String> INPUT_TAX_EXCLUDED_TYPES = Set.of("02", "04", "11", "15");
     private static final String ENGINEERING_EXPENSE_CASH_FLOW = "处置固定资产、无形资产和其他长期资产所收回的现金净额";
     private static final String OPERATING_EXPENSE_CASH_FLOW = "支付其他与经营活动有关的现金";
     private static final Map<String, String> PAYMENT_SUBJECT_NAMES = Map.of(
@@ -464,6 +467,8 @@ public class FinanceServiceImpl implements FinanceService {
         String projectCode = formData.path("auxiliaryProjectCode").asText("");
         String nodeId = firstNonBlank(document.path("businessTypeId").asText(""),
                 document.path("formId").asText(""), type);
+        boolean rentAdvance = "ADVANCE".equalsIgnoreCase(type) && "rent-advance".equals(nodeId);
+        boolean rentInvoice = "REIMBURSEMENT".equalsIgnoreCase(type) && "rent-invoice".equals(nodeId);
         JsonNode catalog = configs.catalog(true);
         JsonNode catalogNode = findCatalogNode(catalog, nodeId);
         JsonNode mappings = catalogNode == null ? null : catalogNode.path("accountMappings");
@@ -471,13 +476,21 @@ public class FinanceServiceImpl implements FinanceService {
             throw ApiException.badRequest("该单据尚未配置科目映射，无法生成凭证");
         }
         JsonNode subjectMapping = selectAccountMapping(mappings, departmentCategory);
-        Map<String, Object> paymentMethod = accountSets.paymentMethod(accountSetCode, paymentMethodId, actor);
-        if (paymentMethod == null) throw ApiException.badRequest("请选择当前账套已配置的支付方式");
-        String paymentSubjectCode = text(paymentMethod.get("subjectCode"));
-        String paymentSubjectName = text(paymentMethod.get("subjectName"));
-        String paymentAuxiliaryAccount = text(paymentMethod.get("auxiliaryAccount"));
-        if (!PAYMENT_SUBJECT_NAMES.containsKey(paymentSubjectCode) || paymentAuxiliaryAccount.isBlank()) {
-            throw ApiException.badRequest("当前账套配置的支付方式无效，无法生成凭证");
+        String paymentSubjectCode = "";
+        String paymentSubjectName = "";
+        String paymentChannelName = "";
+        String paymentAuxiliaryAccount = "";
+        if (!rentInvoice) {
+            Map<String, Object> paymentMethod = accountSets.paymentMethod(accountSetCode, paymentMethodId, actor);
+            if (paymentMethod == null) throw ApiException.badRequest("请选择当前账套已配置的支付方式");
+            paymentSubjectCode = text(paymentMethod.get("subjectCode"));
+            paymentSubjectName = text(paymentMethod.get("subjectName"));
+            paymentChannelName = text(paymentMethod.get("paymentChannelName"));
+            paymentAuxiliaryAccount = text(paymentMethod.get("auxiliaryAccount"));
+            if (!PAYMENT_SUBJECT_NAMES.containsKey(paymentSubjectCode) || paymentChannelName.isBlank()
+                    || paymentAuxiliaryAccount.isBlank()) {
+                throw ApiException.badRequest("当前账套配置的支付方式信息不完整，请先完善银行名称/支付途径和支付账号");
+            }
         }
 
         ArrayNode lines = jsons.mapper().createArrayNode();
@@ -485,14 +498,41 @@ public class FinanceServiceImpl implements FinanceService {
         JsonNode expenseItems = formData.path("expenseItems");
         if (!expenseItems.isArray()) expenseItems = formData.path("invoiceItems");
         boolean engineeringExpense = isEngineeringDocument(type, nodeId, catalog);
-        if (expenseItems.isArray() && !expenseItems.isEmpty()) {
+        if (rentAdvance) {
+            BigDecimal amount = firstPositive(lineAmount(document, "totalAmount", "amount"),
+                    lineAmount(formData, "amount", "totalAmount"));
+            if (amount.signum() <= 0) throw ApiException.badRequest("单据金额为零，无法生成凭证");
+            BigDecimal pendingInputTax = rentPendingInputTax(formData, amount);
+            BigDecimal rentAmount = amount.subtract(pendingInputTax).max(BigDecimal.ZERO);
+            String summary = formData.path("summary").asText(document.path("summary").asText(""));
+            if (rentAmount.signum() > 0) {
+                lines.add(accountLine(subjectMapping, formData, departmentName, departmentCode, employeeStaffId,
+                        supplierCode, projectCode, paymentAuxiliaryAccount, businessPersonStaffId,
+                        summary, rentAmount, BigDecimal.ZERO));
+            }
+            if (pendingInputTax.signum() > 0) lines.add(pendingInputTaxLine(summary, pendingInputTax, true));
+            debitTotal = amount;
+        } else if (rentInvoice) {
+            BigDecimal pendingInputTax = linkedRentPendingInputTax(formData, actor);
+            if (pendingInputTax.signum() <= 0) return;
+            String summary = formData.path("summary").asText(document.path("summary").asText(""));
+            lines.add(accountLine(subjectMapping, formData, departmentName, departmentCode, employeeStaffId,
+                    supplierCode, projectCode, "", businessPersonStaffId,
+                    summary, pendingInputTax, BigDecimal.ZERO));
+            lines.add(pendingInputTaxLine(summary, pendingInputTax, false));
+            debitTotal = pendingInputTax;
+        } else if (expenseItems.isArray() && !expenseItems.isEmpty()) {
             for (JsonNode expense : expenseItems) {
                 BigDecimal gross = firstPositive(lineAmount(expense, "amount", "grossAmount"),
                         lineAmount(expense, "netAmount", "amountExcludingTax"));
-                BigDecimal tax = firstPositive(lineAmount(expense, "taxAmount", "tax"), BigDecimal.ZERO);
-                BigDecimal net = firstPositive(lineAmount(expense, "netAmount", "amountExcludingTax"),
-                        gross.subtract(tax).max(BigDecimal.ZERO));
-                if (net.signum() == 0 && tax.signum() == 0) continue;
+                String invoiceType = expense.path("invoiceType").asText("").trim();
+                BigDecimal invoiceTax = firstPositive(lineAmount(expense, "taxAmount", "tax"), BigDecimal.ZERO);
+                BigDecimal tax = INPUT_TAX_EXCLUDED_TYPES.contains(invoiceType) ? BigDecimal.ZERO : invoiceTax;
+                BigDecimal expenseAmount = INPUT_TAX_EXCLUDED_TYPES.contains(invoiceType)
+                        ? gross
+                        : firstPositive(lineAmount(expense, "netAmount", "amountExcludingTax"),
+                                gross.subtract(tax).max(BigDecimal.ZERO));
+                if (expenseAmount.signum() == 0 && tax.signum() == 0) continue;
 
                 String baseSummary = firstNonBlank(expense.path("memo").asText(""),
                         formData.path("summary").asText(""), document.path("summary").asText(""));
@@ -504,9 +544,9 @@ public class FinanceServiceImpl implements FinanceService {
 
                 ObjectNode expenseLine = accountLine(subjectMapping, formData, departmentName, departmentCode,
                         employeeStaffId, supplierCode, projectCode, paymentAuxiliaryAccount, businessPersonStaffId,
-                        lineSummary, net, BigDecimal.ZERO);
+                        lineSummary, expenseAmount, BigDecimal.ZERO);
                 lines.add(expenseLine);
-                debitTotal = debitTotal.add(net);
+                debitTotal = debitTotal.add(expenseAmount);
                 if (tax.signum() > 0) {
                     lines.add(taxLine(lineSummary, tax));
                     debitTotal = debitTotal.add(tax);
@@ -526,9 +566,11 @@ public class FinanceServiceImpl implements FinanceService {
             throw ApiException.badRequest("没有可生成的凭证借方分录");
         }
 
-        lines.add(bankLine(formData.path("summary").asText(document.path("summary").asText("")),
-                paymentSubjectCode, paymentSubjectName, paymentAuxiliaryAccount, debitTotal,
-                cashFlowName(engineeringExpense)));
+        if (!rentInvoice) {
+            lines.add(bankLine(formData.path("summary").asText(document.path("summary").asText("")),
+                    paymentSubjectCode, paymentSubjectName, paymentChannelName, paymentAuxiliaryAccount, debitTotal,
+                    cashFlowName(engineeringExpense)));
+        }
 
         ObjectNode voucher = jsons.mapper().createObjectNode();
         voucher.put("id", UUID.randomUUID().toString());
@@ -538,7 +580,7 @@ public class FinanceServiceImpl implements FinanceService {
         voucher.put("summary", formData.path("summary").asText(document.path("summary").asText("")));
         voucher.put("department", departmentName);
         voucher.put("accountSetCode", accountSetCode);
-        voucher.put("bankAccount", paymentAuxiliaryAccount);
+        voucher.put("bankAccount", rentInvoice ? "" : paymentAuxiliaryAccount);
         voucher.put("accountBookCode", "001");
         voucher.put("voucherTypeCode", "01");
         voucher.put("amount", debitTotal);
@@ -759,11 +801,93 @@ public class FinanceServiceImpl implements FinanceService {
         return line;
     }
 
-    private ObjectNode bankLine(String summary, String subjectCode, String subjectName, String auxiliaryAccount,
-                                BigDecimal credit, String cashFlowName) {
+    private ObjectNode pendingInputTaxLine(String summary, BigDecimal amount, boolean debit) {
+        ObjectNode line = jsons.mapper().createObjectNode();
+        line.put("summary", summary);
+        line.put("subject", "应交税费┆应交税费_进项税额（待收票）");
+        line.put("subjectName", "应交税费┆应交税费_进项税额（待收票）");
+        line.put("accountingSubjectDisplayName", "应交税费┆应交税费_进项税额（待收票）");
+        line.put("subjectCode", "222115|0|0|0|0|0|0|0");
+        line.put("accountingCode", "222115|0|0|0|0|0|0|0");
+        line.put("auxiliaryAccounting", "");
+        line.put("cashFlowName", "");
+        line.put("debitAmount", debit ? amount : BigDecimal.ZERO);
+        line.put("creditAmount", debit ? BigDecimal.ZERO : amount);
+        return line;
+    }
+
+    private BigDecimal linkedRentPendingInputTax(JsonNode rentInvoiceForm, Actor actor) {
+        String advanceNo = firstNonBlank(
+                rentInvoiceForm.path("sourceAdvanceDocumentNo").asText(""),
+                rentInvoiceForm.path("sourceAdvanceNo").asText(""),
+                rentInvoiceForm.path("prepaymentDocumentNo").asText(""),
+                rentInvoiceForm.path("prepayDocumentNo").asText(""),
+                rentInvoiceForm.path("relatedAdvanceDocumentNo").asText(""));
+        if (advanceNo.isBlank()) throw ApiException.badRequest("租金回票缺少关联的租金预付款单");
+
+        JsonNode advance = documents.findByDocumentNo("ADVANCE", advanceNo, actor.organizationId());
+        String advanceNodeId = firstNonBlank(advance.path("businessTypeId").asText(""),
+                advance.path("formId").asText(""));
+        if (!"rent-advance".equals(advanceNodeId)) {
+            throw ApiException.badRequest("关联单据不是租金预付款申请单");
+        }
+        String advanceId = firstNonBlank(advance.path("documentId").asText(""), advance.path("id").asText(""));
+        if (advanceId.isBlank()) throw ApiException.badRequest("未找到关联租金预付款单的单据编号");
+
+        for (Map<String, Object> voucher : mapper.voucherForDocument(actor.organizationId(), "ADVANCE", advanceId)) {
+            JsonNode entries = jsonValue(voucher.get("entriesJson"));
+            if (entries == null || !entries.isArray()) continue;
+            BigDecimal recordedTax = BigDecimal.ZERO;
+            for (JsonNode entry : entries) {
+                String code = firstNonBlank(entry.path("accountingCode").asText(""),
+                        entry.path("subjectCode").asText(""));
+                if (!"222115".equals(code.split("\\|", -1)[0])) continue;
+                recordedTax = recordedTax.add(lineAmount(entry, "debitAmount", "debit"));
+            }
+            if (recordedTax.signum() > 0) return recordedTax;
+        }
+
+        BigDecimal advanceAmount = firstPositive(lineAmount(advance, "totalAmount", "amount"),
+                lineAmount(advance.path("formData"), "amount", "totalAmount"));
+        return rentPendingInputTax(advance.path("formData"), advanceAmount);
+    }
+
+    private BigDecimal rentPendingInputTax(JsonNode rentForm, BigDecimal taxInclusiveAmount) {
+        if (taxInclusiveAmount == null || taxInclusiveAmount.signum() <= 0) return BigDecimal.ZERO;
+        String invoiceType = firstNonBlank(rentForm.path("invoiceType").asText(""),
+                rentForm.path("rentInvoiceType").asText(""));
+        if (!invoiceType.contains("专用发票")) return BigDecimal.ZERO;
+
+        BigDecimal explicitTax = firstPositive(lineAmount(rentForm, "inputTaxAmount", "taxAmount"),
+                lineAmount(rentForm, "inputTax", "tax"));
+        if (explicitTax.signum() > 0) return explicitTax.min(taxInclusiveAmount).setScale(2, RoundingMode.HALF_UP);
+
+        String taxRateText = firstNonBlank(rentForm.path("taxRateText").asText(""),
+                rentForm.path("taxRate").asText(""), rentForm.path("rentTaxRate").asText(""));
+        BigDecimal taxRate = decimalTaxRate(taxRateText);
+        if (taxRate.signum() <= 0) return BigDecimal.ZERO;
+        return taxInclusiveAmount.multiply(taxRate)
+                .divide(BigDecimal.valueOf(100).add(taxRate), 2, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal decimalTaxRate(String value) {
+        if (value == null || value.isBlank()) return BigDecimal.ZERO;
+        try {
+            BigDecimal rate = new BigDecimal(value.replace("%", "").trim());
+            if (rate.signum() <= 0) return BigDecimal.ZERO;
+            return rate.compareTo(BigDecimal.ONE) < 0 ? rate.multiply(BigDecimal.valueOf(100)) : rate;
+        } catch (NumberFormatException ignored) {
+            return BigDecimal.ZERO;
+        }
+    }
+
+    private ObjectNode bankLine(String summary, String subjectCode, String subjectName, String paymentChannelName,
+                                String auxiliaryAccount, BigDecimal credit, String cashFlowName) {
         String safeBankAccount = auxiliaryAccount == null ? "" : auxiliaryAccount.trim();
+        String safeChannelName = paymentChannelName == null ? "" : paymentChannelName.trim();
+        String auxiliaryName = bankAuxiliaryName(subjectCode, safeChannelName, safeBankAccount);
         String subject = "银行存款┆" + subjectName
-                + (safeBankAccount.isBlank() ? "" : "｜银行账号 " + safeBankAccount);
+                + (auxiliaryName.isBlank() ? "" : "｜" + auxiliaryName);
         String code = accountCombinationCode(subjectCode, "0", "0", "0", "0",
                 safeBankAccount.isBlank() ? "0" : safeBankAccount, "0");
         ObjectNode line = jsons.mapper().createObjectNode();
@@ -773,11 +897,28 @@ public class FinanceServiceImpl implements FinanceService {
         line.put("accountingSubjectDisplayName", subject);
         line.put("subjectCode", code);
         line.put("accountingCode", code);
-        line.put("auxiliaryAccounting", safeBankAccount.isBlank() ? "" : "银行账号 " + safeBankAccount);
+        line.put("auxiliaryAccounting", auxiliaryName);
         line.put("cashFlowName", cashFlowName);
         line.put("debitAmount", BigDecimal.ZERO);
         line.put("creditAmount", credit);
         return line;
+    }
+
+    private String bankAuxiliaryName(String subjectCode, String paymentChannelName, String account) {
+        String channel = paymentChannelName == null ? "" : paymentChannelName.trim();
+        String value = account == null ? "" : account.trim();
+        String suffix = lastFourDigits(value);
+        return switch (subjectCode) {
+            case "100201" -> channel + "基本户" + suffix;
+            case "100202" -> channel + suffix;
+            case "100203" -> value.matches("\\d+") ? channel + suffix : channel;
+            default -> channel + suffix;
+        };
+    }
+
+    private String lastFourDigits(String value) {
+        String digits = value == null ? "" : value.replaceAll("\\D", "");
+        return digits.length() <= 4 ? digits : digits.substring(digits.length() - 4);
     }
 
     private String accountCombinationCode(String base, String supplier, String department, String employee,
