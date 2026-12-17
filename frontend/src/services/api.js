@@ -11,7 +11,7 @@ export function reportRequestError(error, fallback = '请求失败') {
 }
 
 /** 读取或请求数据；关键参数：path、options。 */
-export async function request(path, options = {}) {
+export async function request(path, options = {}, responseType = 'json') {
   try {
     const headers = new Headers(options.headers);
     if (typeof options.body === 'string') headers.set('Content-Type', 'application/json');
@@ -22,6 +22,8 @@ export async function request(path, options = {}) {
       if (devActorName) headers.set('X-User-Name', encodeURIComponent(devActorName));
     }
     const response = await fetch(API_BASE + path, { ...options, headers, credentials: 'same-origin' });
+    if (response.ok && responseType === 'blob'
+        && response.headers.get('content-disposition')?.startsWith('attachment')) return await response.blob();
     const body = response.status === 204 ? null : response.headers.get('content-type')?.includes('application/json')
       ? await response.json() : null;
     if (!response.ok || body?.success === false || (!body && response.status !== 204)) {
@@ -84,6 +86,15 @@ export const api = {
   uploadAttachment: async (file) => {
     const data = new FormData(); data.append('file', file);
     return request('/attachments', { method: 'POST', body: data });
+  },
+  downloadAttachment: async (id, name) => {
+    const blob = await request('/attachments/' + encodeURIComponent(id), {}, 'blob');
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name || '附件';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   },
   recognizeInvoice: (attachmentId) => request('/finance/invoices/recognize', {
     method: 'POST', body: JSON.stringify({ attachmentId }),

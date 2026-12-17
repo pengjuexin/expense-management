@@ -28,12 +28,16 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 /** Coordinates approval workflow transactions across the approval, document, and finance domains. */
 @Service
 public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
     private static final Logger log = LoggerFactory.getLogger(ApprovalWorkflowServiceImpl.class);
+    private static final String CASHIER_PAYMENT_NODE = "__cashier_payment__";
+    private static final String CASHIER_ROLE_ID = "role-cashier";
+    private static final String CASHIER_ROLE_CODE = "CASHIER";
     private final ApprovalService queries;
     private final Jsons jsons;
     private final ConfigService configs;
@@ -65,8 +69,18 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
     public void start(String type, String documentId, JsonNode document, Actor actor) {
         JsonNode flow = configs.flow(document.path("formId").asText(document.path("businessTypeId").asText(type)));
         List<ApprovalStep> steps = buildSteps(flow.path("nodes"), document);
-        if (steps.isEmpty()) throw ApiException.conflict("审批流程没有可执行的审批节点");
         ensureDepartmentInManagementScope(type, documentId, actor);
+        if (requiresCashierPayment(type, document)) {
+            ApprovalStep last = steps.isEmpty() ? null : steps.get(steps.size() - 1);
+            int index = last != null && "APPROVER".equals(last.getNodeType())
+                    && isCashierRole(last.getSelectedRoleKey(), last.getSelectedRoleName())
+                    ? last.getStepIndex() : steps.size();
+            ApprovalStep payment = cashierPaymentStep(index);
+            resolveStepRoles(type, documentId, payment, actor);
+            if (index == steps.size()) steps.add(payment);
+            else steps.set(index, payment);
+        }
+        if (steps.isEmpty()) throw ApiException.conflict("审批流程没有可执行的审批节点");
         // 提交前先校验下一环节（首节点）在单据所属部门/门店下是否有人可审批，避免产生半截实例。
         resolveStepRoles(type, documentId, steps.get(0), actor);
         String instanceId = UUID.randomUUID().toString();
@@ -123,8 +137,20 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
         // 通过前先校验下一个环节是否有人可审批；无人可审批时阻断本次操作并提示配置角色。
         int nextIndex = task.stepIndex() + 1;
         boolean approvesStep = "APPROVE".equals(action) && lastPendingAtStep(task.instanceId(), task.stepIndex(), currentStep);
-        if (approvesStep && nextIndex < steps.size()) {
-            resolveStepRoles(type, id, steps.get(nextIndex), actor);
+        boolean cashierPayment = CASHIER_PAYMENT_NODE.equals(currentStep.getNodeKey());
+        if ("APPROVE".equals(action) && cashierPayment && roleResolver.roles(actor).stream().noneMatch(role ->
+                Objects.equals(role.getId(), task.assignedRole()) && isCashierRole(role.getId(), role.getCode()))) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "只有出纳可以确认付款");
+        }
+        ApprovalStep nextStep = nextIndex < steps.size() ? steps.get(nextIndex) : null;
+        if (approvesStep && nextStep == null && !cashierPayment
+                && requiresCashierPayment(type, documents.findRaw(type, id))) {
+            // 已在途的旧实例没有出纳步骤，在最后一个业务审批完成时补入。
+            nextStep = cashierPaymentStep(nextIndex);
+            queries.replaceSteps(task.instanceId(), List.of(nextStep));
+        }
+        if (approvesStep && nextStep != null) {
+            resolveStepRoles(type, id, nextStep, actor);
         }
         String actionLabel = "APPROVE".equals(action) ? "通过" : "退回";
         int updated = queries.updateTaskStatus("APPROVE".equals(action) ? "APPROVED" : "RETURNED", taskId);
@@ -154,7 +180,7 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
 
         boolean stepComplete = stepComplete(task.instanceId(), task.stepIndex(), currentStep);
         if (!stepComplete) return documents.findRaw(type, id);
-        if (nextIndex >= steps.size()) {
+        if (nextStep == null) {
             documents.updateApprovalStatus(type, id, actor.organizationId(), type.equals("PREAPPROVAL") ? "EFFECTIVE" : "APPROVED");
             queries.setInstanceStatus("COMPLETED", task.instanceId());
             if (documents.latestPendingChange(type, id) != null) documents.resolvePendingChange(type, id, true);
@@ -163,12 +189,37 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
                 leases.syncApprovedPreapproval(approved, actor);
                 return approved;
             }
-            finance.generateForApprovedDocument(type, id, body.path("paymentMethodId").asText(""), actor);
+            if (cashierPayment) {
+                finance.generateForApprovedDocument(type, id, body.path("paymentMethodId").asText(""), actor);
+            }
         } else {
             queries.setInstanceStep(nextIndex, task.instanceId());
-            createTasks(task.instanceId(), type, id, nextIndex, steps.get(nextIndex), actor);
+            createTasks(task.instanceId(), type, id, nextIndex, nextStep, actor);
         }
         return documents.findRaw(type, id);
+    }
+
+    private boolean requiresCashierPayment(String type, JsonNode document) {
+        String formId = document.path("formId").asText(document.path("businessTypeId").asText(type));
+        JsonNode options = configs.documentOptions(formId, false);
+        return options != null && options.path("needDetail").asBoolean(false);
+    }
+
+    private boolean isCashierRole(String key, String code) {
+        return CASHIER_ROLE_ID.equals(key) || CASHIER_ROLE_CODE.equals(key) || CASHIER_ROLE_CODE.equals(code);
+    }
+
+    private ApprovalStep cashierPaymentStep(int index) {
+        ApprovalStep step = new ApprovalStep();
+        step.setStepId(UUID.randomUUID().toString());
+        step.setStepIndex(index);
+        step.setNodeKey(CASHIER_PAYMENT_NODE);
+        step.setNodeName("出纳付款");
+        step.setNodeType("APPROVER");
+        step.setSelectedRoleKey(CASHIER_ROLE_ID);
+        step.setSelectedRoleName("出纳");
+        step.getRoles().add(new ApprovalStep.Role(CASHIER_ROLE_ID, "出纳", "APPROVER", 0));
+        return step;
     }
     /** 执行业务处理；关键参数：nodes、document。 */
     private List<ApprovalStep> buildSteps(JsonNode nodes, JsonNode document) {
@@ -179,7 +230,8 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
             ApprovalStep step = new ApprovalStep();
             step.setStepId(UUID.randomUUID().toString());
             step.setStepIndex(result.size());
-            step.setNodeKey(node.path("id").asText(step.getStepId()));
+            String nodeKey = node.path("id").asText(step.getStepId());
+            step.setNodeKey(CASHIER_PAYMENT_NODE.equals(nodeKey) ? step.getStepId() : nodeKey);
             step.setNodeName(node.path("name").asText("审批节点"));
             if ("approver".equals(type)) {
                 step.setNodeType("APPROVER");
@@ -321,7 +373,10 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
             String roleName = role.getRoleName() == null || role.getRoleName().isBlank() ? roleKey : role.getRoleName();
             if (roleKey == null || roleKey.isBlank())
                 throw ApiException.conflict("审批节点没有设置处理角色：" + step.getNodeName());
-            Role configured = roleResolver.primaryRole(roleRows, roleKey, roleName);
+            Role configured = CASHIER_PAYMENT_NODE.equals(step.getNodeKey())
+                    ? roleRows.stream().filter(candidate -> !Boolean.FALSE.equals(candidate.getEnabled())
+                            && isCashierRole(candidate.getId(), candidate.getCode())).findFirst().orElse(null)
+                    : roleResolver.primaryRole(roleRows, roleKey, roleName);
             if (configured == null) {
                 if (anySign) { unavailableRoleNames.add(roleName); continue; }
                 throw ApiException.conflict("下一环节“" + step.getNodeName() + "”配置的角色“" + roleName

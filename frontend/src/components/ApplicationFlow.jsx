@@ -469,6 +469,10 @@ async function loadPreapprovalOptions() {
   });
 }
 
+function isRenovationGroup(group) {
+  return group.id === 'renovation-project' || group.name?.trim() === '装修专项';
+}
+
 /** 实现此模块的界面或数据处理逻辑；关键参数：options、other。 */
 function filterPreapprovalOptions(options, other) {
   const allowedFormIds = Array.isArray(other?.preapprovalFormIds)
@@ -482,8 +486,10 @@ function filterPreapprovalOptions(options, other) {
 }
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：options、documentNo。 */
-async function preserveSelectedPreapproval(options, documentNo) {
+async function preserveSelectedPreapproval(options, documentNo, effectiveOptions) {
   if (!documentNo || options.some((item) => item.value === documentNo || item.documentNo === documentNo)) return options;
+  const existing = effectiveOptions.find((item) => item.documentNo === documentNo);
+  if (existing) return [...options, existing];
   const result = await api.listDocuments({ type: 'PREAPPROVAL', documentNo, pageNum: 1, pageSize: 1 }).catch(() => null);
   const documents = result?.records || [];
   const document = (documents || []).find((item) => item.documentNo === documentNo);
@@ -647,6 +653,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const [invoiceDiffReason, setInvoiceDiffReason] = useState('');
   const [applicationAmount, setApplicationAmount] = useState(0);
   const [selectedPreapprovalId, setSelectedPreapprovalId] = useState('');
+  const [selectedFormGroupIds, setSelectedFormGroupIds] = useState([]);
   const [linkedPreapprovalInfo, setLinkedPreapprovalInfo] = useState(null);
   const [linkedPreapprovalLoading, setLinkedPreapprovalLoading] = useState(false);
   const [budgetSupplementOpen, setBudgetSupplementOpen] = useState(false);
@@ -691,6 +698,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     setInvoiceDiffReason('');
     setApplicationAmount(0);
     setSelectedPreapprovalId('');
+    setSelectedFormGroupIds([]);
     linkedPrefillRequest.current = '';
     setLinkedPreapprovalInfo(null);
     setLinkedPreapprovalLoading(false);
@@ -807,7 +815,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         try {
           const sources = await (preapprovalPromise || loadPreapprovalOptions());
           preOptions = filterPreapprovalOptions(sources, other);
-          preOptions = await preserveSelectedPreapproval(preOptions, data.sourcePreapprovalId);
+          preOptions = await preserveSelectedPreapproval(preOptions, data.sourcePreapprovalId, sources);
         } catch (_) { preOptions = []; }
       }
       const label = detail.formData?.businessTypeName || normalizeTypeName(row);
@@ -834,6 +842,11 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         // 补充审批中时补充记录尚未写入表单，查看时把待审批的补充申请一并展示（金额与申请原因）。
         setBudgetSupplements(detail.pendingBudgetSupplement ? [...approvedSupplements, detail.pendingBudgetSupplement] : approvedSupplements);
       }
+      const configuredGroupIds = (resolvedFormConfig.groups || []).map((group, index) => String(group.id || 'group-' + index));
+      const savedGroupIds = Array.isArray(data.selectedFormGroupIds)
+        ? data.selectedFormGroupIds.map(String).filter((id) => configuredGroupIds.includes(id))
+        : configuredGroupIds;
+      setSelectedFormGroupIds(savedGroupIds);
       linkedPrefillRequest.current = '';
       setBudgetSupplementPending(preOptions.some((option) => option.value === data.sourcePreapprovalId && option.status === 'CHANGE_PENDING'));
       const invoiceDetailMap = new Map((detail.invoiceDetails || [])
@@ -946,6 +959,9 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       }
       setSelection(selected);
       setConfig(formConfig);
+      setSelectedFormGroupIds(selected.formId === 'engineering-preapproval'
+        ? (formConfig.groups || []).map((group, index) => String(group.id || 'group-' + index))
+        : []);
     } catch (error) {
       if (requestId === flowRequest.current) {
         setPageOpen(false);
@@ -988,6 +1004,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     setInvoiceDiffReason('');
     setApplicationAmount(0);
     setSelectedPreapprovalId('');
+    setSelectedFormGroupIds([]);
     linkedPrefillRequest.current = '';
     setBudgetSupplementPending(false);
     loadForm({ ...item, key: root.key, label: item.label });
@@ -1115,6 +1132,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       const firstPayment = paymentRows[0] || emptyPaymentRow();
       const formData = {
         ...values,
+        ...(specialtySelectionEnabled ? { selectedFormGroupIds: selectedSpecialtyIds } : {}),
         department,
         departmentId,
         businessTypeName: selection?.label,
@@ -1190,6 +1208,10 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   /** 读取或请求数据；无输入参数。 */
   const requestSubmit = async () => {
     if (submitInFlight.current) return;
+    if (specialtySelectionEnabled && !selectedSpecialtyIds.length) {
+      message.warning('请至少选择一个专项分组');
+      return;
+    }
     submitInFlight.current = true;
     try {
       await form.validateFields();
@@ -1418,6 +1440,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const sourceField = selection?.other?.requirePreapproval === true
     ? activeFields.find((field) => field.key === 'sourcePreapprovalId')
     : null;
+  const isEngineeringAdvance = selection?.key === 'ADVANCE' && selection?.formId === 'engineering-advance';
   useEffect(() => {
     let cancelled = false;
     /** 读取或请求数据；无输入参数。 */
@@ -1438,19 +1461,21 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
           .filter((field) => field.showWhenLinked === true)
           .map((field) => [field.key, field]));
         const showAllEngineeringFields = source.document.formId === 'engineering-preapproval' && !isAdvance;
-        const usedKeys = new Set();
-        const groups = (sourceForm?.groups || []).map((group, index) => ({
-          id: group.id || 'linked-group-' + index,
+        const selectedIds = source.document.formId === 'engineering-preapproval' && Array.isArray(source.formData?.selectedFormGroupIds)
+          ? new Set(source.formData.selectedFormGroupIds.map(String)) : null;
+        const configuredGroups = (sourceForm?.groups || []).map((group, index) => ({
+          ...group, id: group.id || 'group-' + index,
+        }));
+        const groups = configuredGroups.filter((group) => {
+          if (selectedIds && !selectedIds.has(String(group.id))) return false;
+          return !isEngineeringAdvance || isRenovationGroup(group);
+        }).map((group) => ({
+          id: group.id,
           name: group.name || '立项信息',
-          fields: (group.fields || []).filter((field) => showAllEngineeringFields || markedFields.has(field.key)).map((field) => {
-            usedKeys.add(field.key);
-            return markedFields.get(field.key) || field;
-          }),
+          fields: (group.fields || [])
+            .filter((field) => showAllEngineeringFields || markedFields.has(field.key))
+            .map((field) => markedFields.get(field.key) || field),
         })).filter((group) => group.fields.length);
-        const candidateUngroupedFields = showAllEngineeringFields
-          ? (sourceForm?.schema?.fields || []) : [...markedFields.values()];
-        const ungroupedFields = candidateUngroupedFields.filter((field) => !usedKeys.has(field.key));
-        if (ungroupedFields.length) groups.push({ id: 'linked-basic-fields', name: '立项信息', fields: ungroupedFields });
         if (!cancelled) {
           const approvedSupplements = Array.isArray(source.formData?.budgetSupplements) ? source.formData.budgetSupplements : [];
           setLinkedPreapprovalInfo({
@@ -1474,12 +1499,13 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     };
     loadLinkedPreapprovalInfo();
     return () => { cancelled = true; };
-  }, [selectedPreapprovalId, sourceField, selection?.key, catalog]);
+  }, [selectedPreapprovalId, sourceField, selection?.key, isEngineeringAdvance, catalog]);
   const summaryField = activeFields.find((field) => field.key === 'summary');
   const isReimbursement = selection?.key === 'REIMBURSEMENT';
   const isAdvanceOrLoan = ['ADVANCE', 'LOAN'].includes(selection?.key);
   const isAdvance = selection?.key === 'ADVANCE';
   const isPreapproval = selection?.key === 'PREAPPROVAL';
+  const isEngineeringPreapproval = isPreapproval && selection?.formId === 'engineering-preapproval';
   const allowedDepartmentCategories = useMemo(() => departmentCategoriesFor(selection), [selection]);
   const mappingAuxTypes = [...new Set((selection?.accountMappings || []).flatMap((mapping) => mapping.auxiliaryAccounting || mapping.auxiliary || []))];
   const needsProjectCode = !isPreapproval && mappingAuxTypes.includes('项目');
@@ -1595,6 +1621,12 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   // 报销额度占用=同一事前审批单下所有待审批或已审批完成的报销单合计，再次申请需叠加本次金额后与立项额度比较。
   const committedBudgetAmount = isAdvance ? committedAdvanceAmount : numericValue(budgetOption?.budgetCommittedAmount);
   const budgetRemaining = isAdvance ? advanceLimit - committedAdvanceAmount : budgetLimit - committedBudgetAmount;
+  const advanceDocuments = budgetOption?.advanceDocuments || [];
+  const showAdvanceBudget = Boolean(selectedPreapprovalId && budgetOption
+    && (isAdvance || (isReimbursement && (advanceDocuments.length > 0 || committedAdvanceAmount > 0))));
+  const advanceBudgetType = budgetOption?.formId === 'engineering-preapproval'
+    ? (linkedPreapprovalInfo?.groups?.find(isRenovationGroup)?.name || '装修专项')
+    : (budgetOption?.documentTypeName || '预付款');
   const budgetOverage = Math.max(0, isAdvance
     ? committedAdvanceAmount + effectiveApplicationAmount - advanceLimit
     : committedBudgetAmount + effectiveApplicationAmount - budgetLimit);
@@ -1720,6 +1752,11 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       !['summary', 'sourcePreapprovalId', 'amount', 'totalAmount'].includes(field.key) &&
       !(isReimbursement && selection?.other?.needApplicationContent === false)),
   })).filter((group) => group.fields.length);
+  const specialtySelectionEnabled = isEngineeringPreapproval && !!config?.groups?.length && mainGroups.length > 0;
+  const selectedSpecialtyIds = mainGroups.map((group) => String(group.id)).filter((id) => selectedFormGroupIds.includes(id));
+  const visibleGroups = specialtySelectionEnabled
+    ? mainGroups.filter((group) => selectedFormGroupIds.includes(String(group.id)))
+    : mainGroups;
   // 字典型所属部门字段与基础信息的所属部门使用相同费用分类限制。
   const departmentOptions = Array.from(new Set(
     leafDepartments(departments, accountSetCode, allowedDepartmentCategories, allowedDepartmentIds).map((item) => item.name),
@@ -1966,7 +2003,9 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
                     <span>{field.label}</span><b>{linkedFieldValue(field, linkedPreapprovalInfo.formData?.[field.key])}</b>
                   </div>)}</div>
                 </div>)
-                  : linkedPreapprovalInfo && <div className="linked-preapproval-state">该事前审批表单尚未配置“关联立项时展示”字段。</div>}
+                  : linkedPreapprovalInfo && <div className="linked-preapproval-state">{isEngineeringAdvance
+                    ? '该事前审批单没有可展示的装修专项字段。'
+                    : '该事前审批表单尚未配置“关联立项时展示”字段。'}</div>}
             {Array.isArray(linkedPreapprovalInfo?.supplements) && linkedPreapprovalInfo.supplements.length > 0 &&
               <div className="linked-preapproval-supplements">
                 <div className="linked-preapproval-group-title">补充申请信息</div>
@@ -1986,23 +2025,18 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
                 : '当前立项暂无待审批或已审批完成的报销单。'}
             </div>
           </div>}
-          {isAdvance && selectedPreapprovalId && budgetOption && <div className="linked-prepayment-budget">
+          {showAdvanceBudget && <div className="linked-prepayment-budget">
             <div className="linked-prepayment-budget-heading">预付款预算信息</div>
             <div className="linked-prepayment-budget-grid">
-              <div><span>类型</span><b>{budgetOption.formId === 'engineering-preapproval' ? (linkedPreapprovalInfo?.groups?.[0]?.name || '装修专项') : (budgetOption.documentTypeName || '预付款')}</b></div>
-              <div><span>立项金额</span><b>{formatCnyAmount(budgetOption.budgetAmount)}</b></div>
+              <div><span>类型</span><b>{advanceBudgetType}</b></div>
+              <div><span>立项金额</span><b>{formatCnyAmount(budgetLimit)}</b></div>
               <div><span>专项预付款额度</span><b>{formatCnyAmount(advanceLimit)}</b></div>
               <div><span>累计预付款</span><b>{formatCnyAmount(committedAdvanceAmount)}</b></div>
               <div><span>剩余金额</span><b className={advanceLimit - committedAdvanceAmount < 0 ? 'is-over-budget' : ''}>{formatCnyAmount(advanceLimit - committedAdvanceAmount)}</b></div>
             </div>
-            {effectiveApplicationAmount > 0 && budgetOverage > 0.01 && <div style={{ marginTop: 8, color: '#cf1322' }}>
+            {isAdvance && effectiveApplicationAmount > 0 && budgetOverage > 0.01 && <div style={{ marginTop: 8, color: '#cf1322' }}>
               本次申请后累计将超出预付款额度 {formatCnyAmount(budgetOverage)}，不能提交。
             </div>}
-            <div className="linked-prepayment-budget-documents">
-              {budgetOption.advanceDocuments?.length
-                ? `关联单据：${budgetOption.advanceDocuments.map((item) => `${item.documentNo} ${formatCnyAmount(item.totalAmount)}（${item.status}）`).join('；')}`
-                : '当前立项还没有已提交或已审批的预付款。'}
-            </div>
           </div>}
           {budgetSupplementPending && <Alert showIcon type="info" style={{ marginBottom: 16 }}
             message="立项补充审批处理中，通过后额度生效，请重新提交本单" />}
@@ -2014,7 +2048,19 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
               ? <Button size="small" type="primary" onClick={openBudgetSupplement}>立项补充</Button> : null} />}
         </>}
 
-        {mainGroups.map((group) => <React.Fragment key={group.id}>
+        {specialtySelectionEnabled && !readOnly && <>
+          <div className="form-section-title" id="engineering-specialty-title">本次填写的专项</div>
+          <div className="report-row engineering-group-selector">
+            <Checkbox.Group
+              aria-labelledby="engineering-specialty-title"
+              value={selectedSpecialtyIds}
+              options={mainGroups.map((group) => ({ label: group.name || '专项', value: String(group.id) }))}
+              onChange={(ids) => setSelectedFormGroupIds(ids.map(String))}
+            />
+          </div>
+        </>}
+
+        {visibleGroups.map((group) => <React.Fragment key={group.id}>
           <div className="form-section-title">{group.name || '申请内容'}</div>
           <div className="report-row report-field-grid">{group.fields.map(renderField)}</div>
         </React.Fragment>)}

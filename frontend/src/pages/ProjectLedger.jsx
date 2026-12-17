@@ -88,19 +88,25 @@ function documentFormValue(key, formData, document) {
 
 /** 按表单设计器配置还原分组与字段顺序：基础信息在前，其余分组及字段宽度完全沿用表单配置。 */
 function ledgerFormGroups(formConfig, formData, document) {
-  const groupedKeys = new Set();
+  const formGroups = formConfig?.groups || [];
+  const groupedKeys = new Set(formGroups.flatMap((group) => (group.fields || []).map((field) => field?.key)));
+  const shownKeys = new Set();
+  const selection = document?.formId === 'engineering-preapproval' && Array.isArray(formData?.selectedFormGroupIds)
+    ? new Set(formData.selectedFormGroupIds.map(String)) : null;
   const configuredGroups = [];
-  (formConfig?.groups || []).forEach((group, index) => {
+  formGroups.forEach((group, index) => {
+    const id = group.id || 'group-' + index;
+    if (selection && !selection.has(String(id))) return;
     const fields = (group.fields || []).filter((field) => {
-      if (!field?.key || DETAIL_SKIP_KEYS.has(field.key) || groupedKeys.has(field.key)) return false;
-      groupedKeys.add(field.key);
+      if (!field?.key || DETAIL_SKIP_KEYS.has(field.key) || shownKeys.has(field.key)) return false;
+      shownKeys.add(field.key);
       return true;
     }).map((field) => ({
       ...field,
       label: field.label || field.key,
       value: detailValue(field, documentFormValue(field.key, formData, document)),
     }));
-    if (fields.length) configuredGroups.push({ id: group.id || 'group-' + index, name: group.name || '申请内容', fields });
+    if (fields.length) configuredGroups.push({ id, name: group.name || '申请内容', fields });
   });
   // 未出现在任何分组中的设计器字段（如摘要、申请金额）放在表单最前的基础信息分组。
   const baseFields = (formConfig?.schema?.fields || []).filter((field) =>

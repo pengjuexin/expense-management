@@ -215,7 +215,7 @@ public class DocumentServiceImpl implements DocumentService {
         validateDocumentTypeName(documentTypeName);
         String accountSet = jsons.text(payload, "accountSetCode", "");
         validateAccountSet(accountSet, actor);
-        validateFormValues(validationForm, formData, false);
+        validateFormValues(formId, validationForm, formData, false);
         validateInvoiceRows(checkInvoice, formData);
         if (checkInvoice) invoiceDetails.assertInvoiceNumbersAvailable(actor.organizationId(), id, invoiceRows(formData));
         BigDecimal amount = amountFor(checkInvoice, formData);
@@ -252,7 +252,7 @@ public class DocumentServiceImpl implements DocumentService {
         validateSummary(summary);
         validateDocumentTypeName(documentTypeName);
         validateAccountSet(accountSet, actor);
-        validateFormValues(validationForm, formData, false);
+        validateFormValues(formId, validationForm, formData, false);
         validateInvoiceRows(checkInvoice, formData);
         if (checkInvoice) invoiceDetails.assertInvoiceNumbersAvailable(actor.organizationId(), id, invoiceRows(formData));
         mapper.updateDocument(formId, jsons.text(payload, "businessTypeId", formId), formVersion,
@@ -294,9 +294,9 @@ public class DocumentServiceImpl implements DocumentService {
         String id = existing.path("documentId").asText();
         String status = existing.path("status").asText();
         if (!List.of("DRAFT", "RETURNED").contains(status)) throw ApiException.conflict("当前状态不能提交");
-        JsonNode form = configs.form(existing.path("formId").asText(), existing.path("formVersionId").asLong(1));
-        validateFormValues(form, existing.path("formData"), true);
         String formId = existing.path("formId").asText();
+        JsonNode form = configs.form(formId, existing.path("formVersionId").asLong(1));
+        validateFormValues(formId, form, existing.path("formData"), true);
         JsonNode options = configs.documentOptions(formId, true);
         if (options == null) options = jsons.mapper().createObjectNode();
         boolean checkInvoice = options.path("needInvoice").asBoolean();
@@ -342,7 +342,7 @@ public class DocumentServiceImpl implements DocumentService {
         }
         String summary = jsons.text(payload, "summary", jsons.text(formData, "summary", existing.path("summary").asText()));
         validateSummary(summary);
-        validateFormValues(form, formData, true);
+        validateFormValues(formId, form, formData, true);
         validateInvoiceRows(formId, formData);
         String accountSet = jsons.text(payload, "accountSetCode", existing.path("accountSetCode").asText());
         validateAccountSet(accountSet, actor);
@@ -1000,17 +1000,53 @@ public class DocumentServiceImpl implements DocumentService {
     }
 
     /** 按表单配置校验字段类型、范围和长度；requireAll=true 时同时校验必填项（提交关卡）。 */
-    private void validateFormValues(JsonNode form, JsonNode formData, boolean requireAll) {
-        if (formData == null || !formData.isObject()) {
+    private void validateFormValues(String formId, JsonNode form, JsonNode formData, boolean requireAll) {
+        if (!(formData instanceof ObjectNode values)) {
             if (requireAll) throw ApiException.badRequest("表单数据格式不正确");
             return;
         }
         Set<String> checked = new HashSet<>();
+        if ("engineering-preapproval".equals(formId)) {
+            Set<String> inactiveFields = unselectedSpecialtyFields(form.path("groups"), values, requireAll);
+            values.remove(inactiveFields);
+            checked.addAll(inactiveFields);
+        }
         validateFieldValues(form, form.path("schema").path("fields"), formData, requireAll, checked);
         JsonNode groups = form.path("groups");
         if (groups.isArray()) {
             for (JsonNode group : groups) validateFieldValues(form, group.path("fields"), formData, requireAll, checked);
         }
+    }
+
+    private Set<String> unselectedSpecialtyFields(JsonNode groups, ObjectNode values, boolean submitting) {
+        JsonNode selection = values.path("selectedFormGroupIds");
+        if (selection.isMissingNode() || !groups.isArray() || groups.isEmpty()) return Set.of();
+        if (!selection.isArray()) throw ApiException.badRequest("专项分组选择格式不正确");
+
+        Set<String> selectedIds = new HashSet<>();
+        for (JsonNode id : selection) {
+            if (!id.isTextual() || id.asText().isBlank()) throw ApiException.badRequest("专项分组编号不正确");
+            selectedIds.add(id.asText());
+        }
+        if (submitting && selectedIds.isEmpty()) throw ApiException.badRequest("请至少选择一个专项分组");
+
+        Set<String> configuredIds = new HashSet<>();
+        Set<String> activeFields = new HashSet<>(Set.of("summary", "amount", "totalAmount", "sourcePreapprovalId"));
+        Set<String> inactiveFields = new HashSet<>();
+        for (int index = 0; index < groups.size(); index++) {
+            JsonNode group = groups.get(index);
+            String id = group.path("id").asText("");
+            if (id.isEmpty()) id = "group-" + index;
+            configuredIds.add(id);
+            Set<String> keys = selectedIds.contains(id) ? activeFields : inactiveFields;
+            for (JsonNode field : group.path("fields")) {
+                String key = field.path("key").asText("");
+                if (!key.isBlank()) keys.add(key);
+            }
+        }
+        if (!configuredIds.containsAll(selectedIds)) throw ApiException.badRequest("专项分组配置已变化，请重新选择");
+        inactiveFields.removeAll(activeFields);
+        return inactiveFields;
     }
 
     /** 逐字段校验：必填、金额、数字、下拉选项、日期和文本长度。 */
