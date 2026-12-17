@@ -378,6 +378,15 @@ a { color: inherit; text-decoration: none; }
 .linked-preapproval-field { display: flex; align-items: baseline; gap: 10px; min-width: 0; font-size: 13px; line-height: 1.6; }
 .linked-preapproval-field > span { flex: 0 0 112px; color: var(--text-secondary); text-align: right; }
 .linked-preapproval-field > b { min-width: 0; overflow-wrap: anywhere; color: var(--text); font-weight: 500; }
+.linked-prepayment-budget { margin: 0 18px 16px 164px; padding: 12px 14px; background: #f8faff; border: 1px solid #e4eaf5; border-radius: 6px; }
+.linked-prepayment-budget-heading { margin-bottom: 8px; color: var(--text); font-size: 13px; font-weight: 600; }
+.linked-prepayment-budget-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 20px; }
+.linked-prepayment-budget-grid > div { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 13px; line-height: 1.6; }
+.linked-prepayment-budget-grid > div > span { color: var(--text-secondary); white-space: nowrap; }
+.linked-prepayment-budget-grid > div > b { color: var(--text); font-weight: 600; }
+.linked-prepayment-budget-grid > div > b.is-over-budget, .linked-prepayment-budget-warning { color: #cf1322; }
+.linked-prepayment-budget-documents { margin-top: 8px; color: var(--text-muted); font-size: 12px; line-height: 1.6; }
+.linked-prepayment-budget-warning { margin-top: 8px; font-size: 12px; }
 .linked-preapproval-state { display: flex; align-items: center; gap: 8px; min-height: 28px; color: var(--text-muted); font-size: 11px; }
 .linked-preapproval-error { color: var(--red); }
 .report-loading { padding: 44px; color: var(--text-muted); background: #fff; text-align: center; }
@@ -692,7 +701,7 @@ a { color: inherit; text-decoration: none; }
   .report-row-two > .report-field { flex-basis: 100%; }
   .report-row-two > .report-field.report-field-half { flex-basis: 100%; }
   .report-table-wrap { padding-left: 18px; }
-  .linked-preapproval-info { margin-left: 18px; }
+  .linked-preapproval-info, .linked-prepayment-budget { margin-left: 18px; }
   .invoice-section-title, .payment-section-title { align-items: flex-start; flex-direction: column; gap: 3px; }
   .invoice-toolbar { flex-wrap: wrap; }
   .config-center-layout { grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); }

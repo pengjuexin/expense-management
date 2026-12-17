@@ -464,16 +464,15 @@ async function loadPreapprovalOptions() {
 }
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：options、other。 */
-function filterPreapprovalOptions(options, other, catalog) {
-  const allowedFormIds = other?.preapprovalFormIds;
-  const requirePaymentDetails = other?.needDetail === true;
-  if (!other?.requirePreapproval && !Array.isArray(allowedFormIds) && !requirePaymentDetails) return options;
-  const allowed = new Set(Array.isArray(allowedFormIds) ? allowedFormIds : []);
-  return options.filter((option) => {
-    const formId = option.formId || option.businessTypeId;
-    if (Array.isArray(allowedFormIds) && !allowed.has(formId)) return false;
-    return !requirePaymentDetails || findConfigNode(catalog, formId)?.node?.other?.needDetail === true;
-  });
+function filterPreapprovalOptions(options, other) {
+  const allowedFormIds = Array.isArray(other?.preapprovalFormIds)
+    ? other.preapprovalFormIds.filter(Boolean)
+    : [];
+  // 收款明细是当前申请单的设置，不要求来源事前审批也启用收款明细。
+  // 未配置允许类型时按业务管理页面说明不限制类型；配置后才按来源表单筛选。
+  if (!allowedFormIds.length) return options;
+  const allowed = new Set(allowedFormIds);
+  return options.filter((option) => allowed.has(option.formId || option.businessTypeId));
 }
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：options、documentNo。 */
@@ -513,7 +512,13 @@ async function resolvePreapprovalBudget(documentNo, options = [], refresh = fals
     formData = detail?.formData || null;
     budgetAmount = preapprovalAmount({ ...detail?.document, formData: detail?.formData }) || budgetAmount;
   }
-  return { documentId, budgetAmount, document, formData: formData || document?.formData || {}, status: document?.status || option?.status };
+  return {
+    documentId, budgetAmount, document, formData: formData || document?.formData || {},
+    status: document?.status || option?.status,
+    advanceLimitAmount: option?.advanceLimitAmount,
+    advanceAmount: option?.advanceAmount,
+    advanceDocuments: option?.advanceDocuments || [],
+  };
 }
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：field、value。 */
@@ -779,7 +784,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       if (needsPreapprovalOptions) {
         try {
           const sources = await (preapprovalPromise || loadPreapprovalOptions());
-          preOptions = filterPreapprovalOptions(sources, other, setup.tree);
+          preOptions = filterPreapprovalOptions(sources, other);
           preOptions = await preserveSelectedPreapproval(preOptions, data.sourcePreapprovalId);
         } catch (_) { preOptions = []; }
       }
@@ -877,7 +882,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       ]);
       if (requestId !== flowRequest.current) return;
       const formConfig = requiresPreapproval
-        ? withPreapprovalOptions(activeForm, filterPreapprovalOptions(preapprovals, selected.other, catalog), true)
+        ? withPreapprovalOptions(activeForm, filterPreapprovalOptions(preapprovals, selected.other), true)
         : activeForm;
       const books = directory.accounts || [];
       const formDepartments = directory.departments || [];
@@ -1031,7 +1036,14 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
           const amountField = activeFields.find((field) => ['amount', 'totalAmount'].includes(field.key));
           const rawAmount = amountField ? form.getFieldValue(amountField.key) : undefined;
           const actualAmount = invoiceCheckEnabled ? invoiceTotal : rawAmount === undefined ? applicationAmount : numericValue(rawAmount);
-          const budgetAmount = numericValue(budget?.budgetAmount);
+          const budgetAmount = isAdvance
+            ? numericValue(budget?.advanceLimitAmount) || numericValue(budget?.budgetAmount)
+            : numericValue(budget?.budgetAmount);
+          const priorAdvanceAmount = isAdvance ? numericValue(budget?.advanceAmount) : 0;
+          if (isAdvance && budgetAmount > 0 && priorAdvanceAmount + actualAmount - budgetAmount > 0.01) {
+            message.error(`关联立项预付款已占用 ${formatCnyAmount(priorAdvanceAmount)}，本次 ${formatCnyAmount(actualAmount)}，超过预算上限 ${formatCnyAmount(budgetAmount)}，不能提交`);
+            return;
+          }
           if (budgetControlEnabled && !budgetAmount) {
             message.error('未读取到关联事前审批的立项金额，无法完成预算校验');
             return;
@@ -1396,16 +1408,19 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         const markedFields = new Map((sourceForm?.schema?.fields || [])
           .filter((field) => field.showWhenLinked === true)
           .map((field) => [field.key, field]));
+        const showAllEngineeringFields = source.document.formId === 'engineering-preapproval' && !isAdvance;
         const usedKeys = new Set();
         const groups = (sourceForm?.groups || []).map((group, index) => ({
           id: group.id || 'linked-group-' + index,
           name: group.name || '立项信息',
-          fields: (group.fields || []).filter((field) => markedFields.has(field.key)).map((field) => {
+          fields: (group.fields || []).filter((field) => showAllEngineeringFields || markedFields.has(field.key)).map((field) => {
             usedKeys.add(field.key);
-            return markedFields.get(field.key);
+            return markedFields.get(field.key) || field;
           }),
         })).filter((group) => group.fields.length);
-        const ungroupedFields = [...markedFields.values()].filter((field) => !usedKeys.has(field.key));
+        const candidateUngroupedFields = showAllEngineeringFields
+          ? (sourceForm?.schema?.fields || []) : [...markedFields.values()];
+        const ungroupedFields = candidateUngroupedFields.filter((field) => !usedKeys.has(field.key));
         if (ungroupedFields.length) groups.push({ id: 'linked-basic-fields', name: '立项信息', fields: ungroupedFields });
         if (!cancelled) setLinkedPreapprovalInfo({
           documentNo: source.document.documentNo || selectedPreapprovalId,
@@ -1429,6 +1444,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const summaryField = activeFields.find((field) => field.key === 'summary');
   const isReimbursement = selection?.key === 'REIMBURSEMENT';
   const isAdvanceOrLoan = ['ADVANCE', 'LOAN'].includes(selection?.key);
+  const isAdvance = selection?.key === 'ADVANCE';
   const isPreapproval = selection?.key === 'PREAPPROVAL';
   const allowedDepartmentCategories = useMemo(() => departmentCategoriesFor(selection), [selection]);
   const mappingAuxTypes = [...new Set((selection?.accountMappings || []).flatMap((mapping) => mapping.auxiliaryAccounting || mapping.auxiliary || []))];
@@ -1540,8 +1556,13 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const budgetControlEnabled = selection?.other?.requirePreapproval === true && selection?.other?.projectBudgetControl === true;
   const budgetOption = sourceField?.options?.find((option) => option.value === selectedPreapprovalId || option.documentNo === selectedPreapprovalId);
   const budgetLimit = numericValue(budgetOption?.budgetAmount) || preapprovalAmount(budgetOption);
-  const budgetOverage = Math.max(0, effectiveApplicationAmount - budgetLimit);
-  const budgetExceeded = selection?.other?.requirePreapproval === true && budgetLimit > 0 && budgetOverage > 0.01;
+  const advanceLimit = numericValue(budgetOption?.advanceLimitAmount) || budgetLimit;
+  const committedAdvanceAmount = numericValue(budgetOption?.advanceAmount);
+  const budgetOverage = Math.max(0, isAdvance
+    ? committedAdvanceAmount + effectiveApplicationAmount - advanceLimit
+    : effectiveApplicationAmount - budgetLimit);
+  const displayedBudgetLimit = isAdvance ? advanceLimit : budgetLimit;
+  const budgetExceeded = !isAdvance && selection?.other?.requirePreapproval === true && budgetLimit > 0 && budgetOverage > 0.01;
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const openBudgetSupplement = () => {
     setBudgetSupplementAmount(Number(budgetOverage.toFixed(2)));
@@ -1783,8 +1804,9 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       {loading ? <div className="report-loading"><Spin /> 正在读取表单配置…</div> : <Form form={form} className="report-form" layout="vertical"
         onValuesChange={(changedValues) => {
           if (Object.prototype.hasOwnProperty.call(changedValues, 'sourcePreapprovalId')) {
-            linkedPrefillRequest.current = changedValues.sourcePreapprovalId || '';
-            setSelectedPreapprovalId(changedValues.sourcePreapprovalId || '');
+            const nextPreapprovalId = changedValues.sourcePreapprovalId || '';
+            linkedPrefillRequest.current = nextPreapprovalId || null;
+            setSelectedPreapprovalId(nextPreapprovalId);
             setBudgetSupplementPending(false);
           }
           if (!schemaAmount || !Object.prototype.hasOwnProperty.call(changedValues, schemaAmount.key)) return;
@@ -1899,12 +1921,30 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
             </div>
             {linkedPreapprovalLoading ? <div className="linked-preapproval-state"><Spin size="small" /> 正在读取关联立项内容…</div>
               : linkedPreapprovalInfo?.groups?.length ? linkedPreapprovalInfo.groups.map((group) => <div className="linked-preapproval-group" key={group.id}>
-                  {linkedPreapprovalInfo.groups.length > 1 && <div className="linked-preapproval-group-title">{group.name}</div>}
+                  {(linkedPreapprovalInfo.groups.length > 1 || isAdvance) && <div className="linked-preapproval-group-title">{group.name}</div>}
                   <div className="linked-preapproval-grid">{group.fields.map((field) => <div className="linked-preapproval-field" key={field.key}>
                     <span>{field.label}</span><b>{linkedFieldValue(field, linkedPreapprovalInfo.formData?.[field.key])}</b>
                   </div>)}</div>
                 </div>)
                   : linkedPreapprovalInfo && <div className="linked-preapproval-state">该事前审批表单尚未配置“关联立项时展示”字段。</div>}
+          </div>}
+          {isAdvance && selectedPreapprovalId && budgetOption && <div className="linked-prepayment-budget">
+            <div className="linked-prepayment-budget-heading">预付款预算信息</div>
+            <div className="linked-prepayment-budget-grid">
+              <div><span>类型</span><b>{budgetOption.formId === 'engineering-preapproval' ? (linkedPreapprovalInfo?.groups?.[0]?.name || '装修专项') : (budgetOption.documentTypeName || '预付款')}</b></div>
+              <div><span>立项金额</span><b>{formatCnyAmount(budgetOption.budgetAmount)}</b></div>
+              <div><span>专项预付款额度</span><b>{formatCnyAmount(advanceLimit)}</b></div>
+              <div><span>累计预付款</span><b>{formatCnyAmount(committedAdvanceAmount)}</b></div>
+              <div><span>剩余金额</span><b className={advanceLimit - committedAdvanceAmount < 0 ? 'is-over-budget' : ''}>{formatCnyAmount(advanceLimit - committedAdvanceAmount)}</b></div>
+            </div>
+            {effectiveApplicationAmount > 0 && budgetOverage > 0.01 && <div style={{ marginTop: 8, color: '#cf1322' }}>
+              本次申请后累计将超出预付款额度 {formatCnyAmount(budgetOverage)}，不能提交。
+            </div>}
+            <div className="linked-prepayment-budget-documents">
+              {budgetOption.advanceDocuments?.length
+                ? `关联单据：${budgetOption.advanceDocuments.map((item) => `${item.documentNo} ${formatCnyAmount(item.totalAmount)}（${item.status}）`).join('；')}`
+                : '当前立项还没有已提交或已审批的预付款。'}
+            </div>
           </div>}
           {budgetSupplementPending && <Alert showIcon type="info" style={{ marginBottom: 16 }}
             message="立项补充审批处理中，通过后额度生效，请重新提交本单" />}

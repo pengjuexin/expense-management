@@ -482,7 +482,21 @@ public class DocumentServiceImpl implements DocumentService {
     /** 执行业务处理；关键参数：actor。 */
     @Override
     public List<JsonNode> preapprovalOptions(Actor actor) {
-        return rows(mapper.preapprovalOptions(actor.organizationId()), "PREAPPROVAL", false);
+        List<JsonNode> documents = rows(mapper.preapprovalOptions(actor.organizationId()), "PREAPPROVAL", false);
+        Map<String, List<Map<String, Object>>> advancesBySource = new HashMap<>();
+        mapper.projectAdvances(actor.organizationId(), null).forEach(advance ->
+                advancesBySource.computeIfAbsent(stringValue(value(advance, "sourcePreapprovalNo", "source_preapproval_no")), ignored -> new ArrayList<>()).add(advance));
+        for (JsonNode document : documents) {
+            if (!(document instanceof ObjectNode item)) continue;
+            List<Map<String, Object>> advances = advancesBySource.getOrDefault(document.path("documentNo").asText(), List.of());
+            BigDecimal used = advances.stream().map(a -> decimalValue(value(a, "totalAmount", "total_amount"))).reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal limit = prepaymentLimit(document);
+            item.put("advanceLimitAmount", limit);
+            item.put("advanceAmount", used);
+            item.put("advanceRemainingAmount", limit.subtract(used).max(BigDecimal.ZERO));
+            item.set("advanceDocuments", jsons.mapper().valueToTree(advances.stream().map(this::advanceSummary).toList()));
+        }
+        return documents;
     }
 
     /** 执行业务处理；关键参数：actor。 */
@@ -539,6 +553,11 @@ public class DocumentServiceImpl implements DocumentService {
         result.set("document", document);
         result.set("formData", document.path("formData"));
         result.set("formConfig", formConfig);
+        List<Map<String, Object>> advances = mapper.projectAdvances(actor.organizationId(), document.path("documentNo").asText());
+        BigDecimal advanceAmount = advances.stream().map(a -> decimalValue(value(a, "totalAmount", "total_amount"))).reduce(BigDecimal.ZERO, BigDecimal::add);
+        result.put("advanceLimitAmount", prepaymentLimit(document));
+        result.put("advanceAmount", advanceAmount);
+        result.set("advanceDocuments", jsons.mapper().valueToTree(advances.stream().map(this::advanceSummary).toList()));
         return result;
     }
 
@@ -552,6 +571,7 @@ public class DocumentServiceImpl implements DocumentService {
         if (summary == null) summary = "";
         BigDecimal budget = decimalValue(value(record, "totalAmount", "total_amount"));
         BigDecimal reimbursed = decimalValue(value(record, "reimbursedAmount", "reimbursed_amount"));
+        BigDecimal advanceAmount = decimalValue(value(record, "advanceAmount", "advance_amount"));
         item.put("id", id); item.put("documentId", id); item.put("documentType", "PREAPPROVAL");
         item.put("documentNo", documentNo); item.put("preapprovalNo", documentNo);
         item.put("preapprovalTitle", stringValue(value(record, "documentTypeName", "document_type_name")));
@@ -564,6 +584,7 @@ public class DocumentServiceImpl implements DocumentService {
         put(item, "summary", summary);
         put(item, "status", value(record, "projectStatus", "project_status"));
         item.put("totalAmount", budget); item.put("formData", jsons.mapper().createObjectNode());
+        item.put("advanceAmount", advanceAmount);
         Object formVersion = value(record, "formVersionId", "form_version_id");
         item.put("formVersionId", formVersion instanceof Number number ? number.longValue() : 0L);
         BigDecimal remaining = budget.subtract(reimbursed).max(BigDecimal.ZERO);
@@ -1071,8 +1092,10 @@ public class DocumentServiceImpl implements DocumentService {
         if (source == null) throw ApiException.notFound("未找到对应单据");
         JsonNode allowedTypes = other.path("preapprovalFormIds");
         String sourceFormId = stringValue(value(source, "formId", "form_id"));
-        boolean allowed = false;
-        if (allowedTypes.isArray()) {
+        // 未配置允许类型时不限制来源；配置了非空白名单后才严格按来源表单校验。
+        boolean restrictAllowedTypes = allowedTypes.isArray() && !allowedTypes.isEmpty();
+        boolean allowed = !restrictAllowedTypes;
+        if (restrictAllowedTypes) {
             for (JsonNode allowedType : allowedTypes) {
                 if (allowedType.asText().equals(sourceFormId)) {
                     allowed = true;
@@ -1087,6 +1110,24 @@ public class DocumentServiceImpl implements DocumentService {
             throw ApiException.conflict("关联立项的补充审批处理中，请待审批通过后再提交本单");
         if (!List.of("EFFECTIVE", "CHANGED", "APPROVED").contains(sourceStatus))
             throw ApiException.badRequest("请选择已生效的关联事前审批单");
+        if ("ADVANCE".equals(document.path("documentType").asText())) {
+            mapper.lockPreapprovalByNo(document.path("organizationId").asText("1"), preapprovalNo);
+            JsonNode sourceDocument = row(source, "PREAPPROVAL");
+            BigDecimal limit = prepaymentLimit(sourceDocument);
+            List<Map<String, Object>> advances = mapper.projectAdvances(document.path("organizationId").asText("1"), preapprovalNo);
+            String currentId = document.path("documentId").asText();
+            BigDecimal alreadyCommitted = advances.stream()
+                    .filter(advance -> !currentId.equals(stringValue(value(advance, "documentId", "document_id"))))
+                    .map(advance -> decimalValue(value(advance, "totalAmount", "total_amount")))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal current = decimalValue(document.path("totalAmount"));
+            if (current.signum() <= 0) current = amountFor(checkInvoice, document.path("formData"));
+            if (limit.signum() <= 0) throw ApiException.conflict("无法读取关联立项的预付款预算，不能提交本次预付款");
+            if (alreadyCommitted.add(current).subtract(limit).compareTo(new BigDecimal("0.01")) > 0)
+                throw ApiException.conflict("关联立项预付款累计超出预算：已占用 " + alreadyCommitted.toPlainString()
+                        + "，本次申请 " + current.toPlainString() + "，预算上限 " + limit.toPlainString());
+            return;
+        }
         if (!other.path("projectBudgetControl").asBoolean(false)) return;
 
         Object total = value(source, "totalAmount", "total_amount");
@@ -1101,5 +1142,26 @@ public class DocumentServiceImpl implements DocumentService {
         if (limit.signum() <= 0) throw ApiException.conflict("未读取到关联事前审批的立项金额，无法完成预算校验");
         if (applied.subtract(limit).compareTo(new BigDecimal("0.01")) > 0)
             throw ApiException.conflict("申请金额超出立项额度，请先发起立项补充审批");
+    }
+
+    private BigDecimal prepaymentLimit(JsonNode preapproval) {
+        JsonNode formData = preapproval.path("formData");
+        String formId = preapproval.path("formId").asText(preapproval.path("businessTypeId").asText(""));
+        if ("engineering-preapproval".equals(formId)) {
+            BigDecimal hardRenovation = decimalValue(formData.path("renovationEstimate"));
+            if (hardRenovation.signum() > 0) return hardRenovation;
+        }
+        BigDecimal amount = decimalValue(preapproval.path("totalAmount"));
+        return amount.signum() > 0 ? amount : extractAmount(formData);
+    }
+
+    private Map<String, Object> advanceSummary(Map<String, Object> row) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("documentId", value(row, "documentId", "document_id"));
+        item.put("documentNo", value(row, "documentNo", "document_no"));
+        item.put("summary", row.get("summary"));
+        item.put("status", row.get("status"));
+        item.put("totalAmount", value(row, "totalAmount", "total_amount"));
+        return item;
     }
 }

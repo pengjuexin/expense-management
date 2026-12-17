@@ -40,6 +40,8 @@ public interface DocumentMapper {
     List<Map<String, Object>> approvalHistory(@Param("organizationId") String organizationId, @Param("type") String type, @Param("id") String id);
     List<Map<String, Object>> preapprovalOptions(@Param("organizationId") String organizationId);
     List<Map<String, Object>> projectReimbursements(@Param("organizationId") String organizationId);
+    List<Map<String, Object>> projectAdvances(@Param("organizationId") String organizationId, @Param("preapprovalNo") String preapprovalNo);
+    Map<String, Object> lockPreapprovalByNo(@Param("organizationId") String organizationId, @Param("documentNo") String documentNo);
     List<Map<String, Object>> pageProjectLedger(@Param("organizationId") String organizationId, @Param("preapprovalNo") String preapprovalNo, @Param("projectName") String projectName,
                             @Param("department") String department, @Param("applicant") String applicant, @Param("status") String status,
                             @Param("limit") int limit, @Param("offset") long offset);

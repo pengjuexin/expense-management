@@ -209,6 +209,7 @@ export default function ProjectLedger() {
     { title: '操作', key: 'action', width: 108, render: (_, row) => <Button type="link" className="project-ledger-view-action" onClick={() => setSelectedRow(row)}>查看</Button> },
   ];
 
+  columns.splice(6, 0, { title: '已关联预付款', dataIndex: 'advanceAmount', width: 144, align: 'right', render: (_, row) => formatCnyAmount(row.advanceAmount) });
   const detailDocument = selectedDetail?.document || {};
   const detailForm = selectedDetail?.formData || detailDocument.formData || {};
   const detailGroups = ledgerFormGroups(selectedDetail?.formConfig, detailForm, detailDocument);
@@ -271,6 +272,23 @@ export default function ProjectLedger() {
               </div>)}
               {!detailGroups.length && <div className="project-ledger-detail-loading">
                 摘要：{detailDocument.summary || selectedRow.summary || '—'}　申请金额：{formatCnyAmount(detailDocument.totalAmount ?? selectedRow.projectAmount ?? selectedAmount)}
+              </div>}
+              {(selectedDetail?.advanceDocuments || []).length > 0 && <div className="form-group-card project-ledger-advances">
+                <div className="form-group-heading"><b>关联预付款</b></div>
+                <div className="form-group-fields-grid">
+                  <div className="form-field-preview" style={{ gridColumn: 'span 24' }}>
+                    <label>预付款预算上限</label>
+                    <div className="project-ledger-field-value">{formatCnyAmount(selectedDetail?.advanceLimitAmount)}</div>
+                  </div>
+                  <div className="form-field-preview" style={{ gridColumn: 'span 24' }}>
+                    <label>累计关联预付款</label>
+                    <div className="project-ledger-field-value">{formatCnyAmount(selectedDetail?.advanceAmount)}</div>
+                  </div>
+                  {selectedDetail.advanceDocuments.map((advance) => <div className="form-field-preview" key={advance.documentId} style={{ gridColumn: 'span 12' }}>
+                    <label>{advance.documentNo} · {advance.status}</label>
+                    <div className="project-ledger-field-value">{advance.summary || '预付款申请'}　{formatCnyAmount(advance.totalAmount)}</div>
+                  </div>)}
+                </div>
               </div>}
             </div>}
         </section>
