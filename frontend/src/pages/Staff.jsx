@@ -381,6 +381,7 @@ export default function Staff() {
     { title: '工号', key: 'empNo', width: 130, render: (_, row) => staffIdOf(row) || '—' },
     { title: '姓名', dataIndex: 'name', width: 120, render: (_, row) => rowNameOf(row) || '—' },
     { title: '部门', key: 'orgName', width: 200, render: (_, row) => departmentNameOf(row, departmentsById) || '—' },
+    { title: '部门类型', dataIndex: 'departmentCategory', width: 110, render: (value) => value || '—' },
     { title: '状态', dataIndex: 'empSts', width: 100, render: (value) => <Tag color={EMP_STATUS_COLORS[String(value)] || 'default'}>{statusLabelOf(value)}</Tag> }
   ];
 
@@ -414,7 +415,7 @@ export default function Staff() {
 
   const exportRows = rows.map((row) => [
     row.id || '', row.enterpriseName || '', staffIdOf(row), rowNameOf(row),
-    departmentNameOf(row, departmentsById), statusLabelOf(row.empSts),
+    departmentNameOf(row, departmentsById), row.departmentCategory || '', statusLabelOf(row.empSts),
   ]);
 
   return <>
@@ -488,13 +489,13 @@ export default function Staff() {
               onChange={(value) => { setStatusFilter(value || ''); setPage(1); }} style={{ width: 150 }} />
             <div className="staff-employee-toolbar-actions">
               <Button icon={<DownloadOutlined />} disabled={!rows.length} onClick={() => downloadExcel('员工信息.xlsx', [
-                ['员工ID', '企业名称', '工号', '姓名', '部门', '状态'],
+                ['员工ID', '企业名称', '工号', '姓名', '部门', '部门类型', '状态'],
                 ...exportRows,
               ])}>导出当前页</Button>
             </div>
           </div>
           <Table className="staff-table" rowKey={(row) => row.id || row.staffId} size="middle" columns={columns}
-            dataSource={rows} loading={staffLoading || syncing} scroll={{ x: 920 }}
+            dataSource={rows} loading={staffLoading || syncing} scroll={{ x: 1020 }}
             pagination={{
               current: page,
               pageSize,
