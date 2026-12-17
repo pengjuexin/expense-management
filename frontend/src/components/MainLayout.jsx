@@ -128,6 +128,7 @@ function MainLayout({ children, location, dispatch, todoCount }) {
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [hoveredOrgId, setHoveredOrgId] = useState('');
   const [peopleLimit, setPeopleLimit] = useState(PEOPLE_PAGE_SIZE);
+  const [searchKeyword, setSearchKeyword] = useState('');
   const hoverTimerRef = useRef(null);
   useEffect(() => {
     if (!DEV_LOCAL) return undefined;
@@ -192,6 +193,7 @@ function MainLayout({ children, location, dispatch, todoCount }) {
     setSwitcherOpen(false);
     setHoveredOrgId('');
     setPeopleLimit(PEOPLE_PAGE_SIZE);
+    setSearchKeyword('');
   };
   /** 切换本地身份：保存人员 userId 和姓名，刷新页面使各页面按新身份重新加载。 */
   const changeDevActor = (userId) => {
@@ -227,15 +229,30 @@ function MainLayout({ children, location, dispatch, todoCount }) {
   useEffect(() => {
     setPeopleLimit(PEOPLE_PAGE_SIZE);
   }, [hoveredOrgId]);
+  /** 模糊搜索人员：按姓名、账号、部门/门店、角色匹配，多个空格分隔的关键词需同时命中。 */
+  const searchTerms = useMemo(() => searchKeyword.trim().toLowerCase().split(/\s+/).filter(Boolean), [searchKeyword]);
+  const searching = searchTerms.length > 0;
+  const searchResults = useMemo(() => {
+    if (!identityData || !searching) return [];
+    return identityData.people.filter((person) => {
+      const haystack = [person.name, person.userId, person.orgName, ...person.roles]
+        .filter(Boolean).join(' ').toLowerCase();
+      return searchTerms.every((term) => haystack.includes(term));
+    });
+  }, [identityData, searching, searchTerms]);
+  useEffect(() => {
+    setPeopleLimit(PEOPLE_PAGE_SIZE);
+  }, [searchKeyword]);
   const hoveredPeople = identityData && hoveredOrgId ? (identityData.subtreeByOrgId[hoveredOrgId] || []) : [];
   const hoveredName = identityData && hoveredOrgId ? (identityData.orgNameById[hoveredOrgId] || '') : '';
-  const visiblePeople = hoveredPeople.slice(0, peopleLimit);
+  const shownPeople = searching ? searchResults : hoveredPeople;
+  const visiblePeople = shownPeople.slice(0, peopleLimit);
   /** 人员列表滚动到底部附近时分批追加渲染，避免一次性渲染数百行。 */
   const handlePeopleScroll = (event) => {
     const target = event.currentTarget;
-    if (peopleLimit >= hoveredPeople.length) return;
+    if (peopleLimit >= shownPeople.length) return;
     if (target.scrollTop + target.clientHeight >= target.scrollHeight - 60) {
-      setPeopleLimit((current) => Math.min(hoveredPeople.length, current + PEOPLE_PAGE_SIZE));
+      setPeopleLimit((current) => Math.min(shownPeople.length, current + PEOPLE_PAGE_SIZE));
     }
   };
   const selectOrg = (orgId) => {
@@ -287,20 +304,31 @@ function MainLayout({ children, location, dispatch, todoCount }) {
                   <div className="dev-identity-org-tree">{renderOrgNode(identityData.root, 0)}</div>
                 </div>
                 <div className="dev-identity-people">
-                  {hoveredOrgId ? <>
-                    <div className="dev-identity-people-head"><b>{hoveredName || '部门/门店'}</b><span>{hoveredPeople.length} 人</span></div>
+                  <div className="dev-identity-search">
+                    <input type="text" value={searchKeyword} placeholder="搜索姓名 / 账号 / 部门 / 角色"
+                      aria-label="搜索人员" onChange={(event) => setSearchKeyword(event.target.value)} />
+                    {searchKeyword && <button type="button" className="dev-identity-search-clear" aria-label="清空搜索"
+                      onClick={() => setSearchKeyword('')}>×</button>}
+                  </div>
+                  <div className="dev-identity-people-head">
+                    <b>{searching ? '搜索结果' : (hoveredOrgId ? (hoveredName || '部门/门店') : '人员')}</b>
+                    <span>{searching || hoveredOrgId ? shownPeople.length + ' 人' : ''}</span>
+                  </div>
+                  {searching || hoveredOrgId ? <>
                     <div className="dev-identity-people-list" onScroll={handlePeopleScroll}>
-                      {hoveredPeople.length ? visiblePeople.map((person) => <button type="button" key={person.userId}
+                      {shownPeople.length ? visiblePeople.map((person) => <button type="button" key={person.userId}
                         className={'dev-identity-person' + (person.userId === storedActor ? ' active' : '')}
                         onClick={() => changeDevActor(person.userId)}>
                         <span className="dev-identity-person-main"><b>{person.name}</b><small>{person.orgName}</small></span>
                         <span className="dev-identity-person-roles">{person.roles.map((roleName) => <em key={roleName}>{roleName}</em>)}</span>
-                      </button>) : <div className="dev-identity-empty">该组织下暂无已分配角色的人员</div>}
-                      {visiblePeople.length < hoveredPeople.length && <div className="dev-identity-more">
-                        已显示 {visiblePeople.length} / {hoveredPeople.length} 人，继续向下滚动加载更多
+                      </button>) : <div className="dev-identity-empty">
+                        {searching ? '未找到匹配的人员' : '该组织下暂无已分配角色的人员'}
+                      </div>}
+                      {visiblePeople.length < shownPeople.length && <div className="dev-identity-more">
+                        已显示 {visiblePeople.length} / {shownPeople.length} 人，继续向下滚动加载更多
                       </div>}
                     </div>
-                  </> : <div className="dev-identity-empty">鼠标移至左侧部门或门店查看其下人员姓名及角色</div>}
+                  </> : <div className="dev-identity-empty">鼠标移至左侧部门或门店查看其下人员，或在上方搜索人员</div>}
                 </div>
               </>}
           </div>}

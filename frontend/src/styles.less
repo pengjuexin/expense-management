@@ -71,6 +71,11 @@ a { color: inherit; text-decoration: none; }
 .dev-org-node-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dev-org-node-count { flex: 0 0 auto; min-width: 18px; padding: 0 5px; color: var(--text-muted); background: #eef1f6; border-radius: 9px; font-size: 10px; line-height: 16px; text-align: center; }
 .dev-identity-people { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.dev-identity-search { position: relative; flex: 0 0 auto; padding: 10px 12px 8px; border-bottom: 1px solid var(--line); }
+.dev-identity-search input { display: block; width: 100%; height: 30px; padding: 0 26px 0 9px; color: var(--text); background: #fff; border: 1px solid var(--line-dark); border-radius: 5px; font-size: 12px; outline: none; box-sizing: border-box; }
+.dev-identity-search input:focus { border-color: var(--blue); box-shadow: 0 0 0 2px rgba(47,107,255,.12); }
+.dev-identity-search-clear { position: absolute; top: 50%; right: 20px; width: 18px; height: 18px; margin-top: -1px; padding: 0; color: var(--text-muted); background: #eef1f6; border: 0; border-radius: 50%; font-size: 12px; line-height: 18px; text-align: center; cursor: pointer; }
+.dev-identity-search-clear:hover { color: var(--text); background: #e2e7f0; }
 .dev-identity-people-head { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 10px; min-height: 42px; padding: 0 14px; border-bottom: 1px solid var(--line); font-size: 13px; }
 .dev-identity-people-head b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dev-identity-people-head > span { color: var(--text-muted); font-size: 11px; white-space: nowrap; }
