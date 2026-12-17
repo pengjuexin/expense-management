@@ -4,6 +4,7 @@ import { connect } from 'dva';
 import { Button, Card, Input, message, Modal, Select, Space, Table, Tag, Typography } from 'antd';
 import { DownOutlined, PlusOutlined, UpOutlined } from '@ant-design/icons';
 import ApplicationFlow from '../components/ApplicationFlow';
+import ApprovalFlowTrackingModal from '../components/ApprovalFlowTrackingModal';
 import { api, reportRequestError } from '../services/api';
 import { formatCnyAmount } from '../formatters';
 
@@ -32,6 +33,9 @@ function Documents({ dispatch, list, loading, total, pageNum, pageSize, preappro
   const [filters, setFilters] = useState(EMPTY_DOCUMENT_FILTERS);
   const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
+  const [flowTrackingVisible, setFlowTrackingVisible] = useState(false);
+  const [flowTrackingLoading, setFlowTrackingLoading] = useState(false);
+  const [flowTrackingData, setFlowTrackingData] = useState(null);
   /** 读取或请求数据；筛选条件由服务端执行。 */
   const load = (nextPage = 1, nextPageSize = pageSize || 10, applied = filters) => dispatch({
     type: 'documents/loadDocuments',
@@ -76,6 +80,21 @@ function Documents({ dispatch, list, loading, total, pageNum, pageSize, preappro
     });
   };
 
+  /** 打开流程跟踪弹窗，读取当前单据的流程步骤、待审批人员和历史记录。 */
+  const openFlowTracking = async (row) => {
+    setFlowTrackingVisible(true);
+    setFlowTrackingLoading(true);
+    setFlowTrackingData(null);
+    try {
+      const data = await api.getDocumentFlowTracking(row.documentType, row.documentId);
+      setFlowTrackingData(data || null);
+    } catch (error) {
+      reportRequestError(error, '读取流程跟踪失败');
+    } finally {
+      setFlowTrackingLoading(false);
+    }
+  };
+
   const columns = [
     { title: '单据编号', dataIndex: 'documentNo', width: 171 },
     { title: '业务类型', dataIndex: 'documentType', width: 171, render: (value, row) => row.documentTypeName || row.businessTypeName || TYPE_NAME[value] || value },
@@ -84,16 +103,18 @@ function Documents({ dispatch, list, loading, total, pageNum, pageSize, preappro
     { title: '金额', dataIndex: 'totalAmount', width: 135, align: 'right', render: formatCnyAmount },
     { title: '状态', dataIndex: 'status', width: 108, render: (value) => <Tag color={STATUS_COLOR[value] || 'default'}>{STATUS_NAME[value] || value}</Tag> },
     { title: '创建时间', dataIndex: 'createdAt', width: 135, render: formatAccountingDate },
-    { title: '操作', width: preapprovalOnly ? 171 : 149, render: (_, row) => <Space className="table-actions" size={8}>
+    { title: '操作', width: preapprovalOnly ? 239 : 219, render: (_, row) => <Space className="table-actions" size={8}>
       {row.status === 'DRAFT' ? <>
         <Button type="link" onClick={() => flowRef.current?.openDocument(row, false)}>编辑</Button>
         <Button type="link" danger loading={deletingId === row.documentType + '-' + row.documentId}
           onClick={() => deleteDraft(row)}>删除</Button>
       </> : row.status === 'RETURNED' ? <>
         <Button type="link" onClick={() => flowRef.current?.openDocument(row, true)}>查看</Button>
+        <Button type="link" onClick={() => openFlowTracking(row)}>流程跟踪</Button>
         <Button type="link" onClick={() => flowRef.current?.openDocument(row, false)}>继续处理</Button>
       </> : <>
         <Button type="link" onClick={() => flowRef.current?.openDocument(row, true)}>查看</Button>
+        <Button type="link" onClick={() => openFlowTracking(row)}>流程跟踪</Button>
         {preapprovalOnly && ['EFFECTIVE', 'CHANGED', 'APPROVED'].includes(row.status) &&
           <Button type="link" onClick={() => flowRef.current?.openChangeDocument(row)}>变更</Button>}
       </>}
@@ -134,11 +155,13 @@ function Documents({ dispatch, list, loading, total, pageNum, pageSize, preappro
         <div className="voucher-list-heading"><b>{preapprovalOnly ? '事前审批列表' : '申请单列表'}</b></div>
         <Table rowKey={(row) => row.documentType + '-' + row.documentId} loading={loading}
           rowClassName={(row) => row.status === 'RETURNED' ? 'document-row-returned' : ''}
-          columns={columns} scroll={{ x: 952 }} dataSource={list}
+          columns={columns} scroll={{ x: 1022 }} dataSource={list}
           pagination={{ current: pageNum, pageSize, total, showTotal: (count) => '共 ' + count + ' 条', onChange: (nextPage, nextPageSize) => load(nextPage, nextPageSize || pageSize || 10, filters) }} />
       </Card>
     </div>}
     <ApplicationFlow ref={flowRef} preapprovalOnly={preapprovalOnly} onPageChange={setShowReport} onComplete={load} />
+    <ApprovalFlowTrackingModal visible={flowTrackingVisible} loading={flowTrackingLoading} data={flowTrackingData}
+      title="流程跟踪" onCancel={() => setFlowTrackingVisible(false)} />
   </>;
 }
 

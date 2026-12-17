@@ -544,30 +544,39 @@ function withPreapprovalOptions(config, options, force = false) {
   };
 }
 
-/** 实现此模块的界面或数据处理逻辑；关键参数：catalog、family、prefix、parentEnabled。 */
-function listCategoryForms(catalog, family, prefix = [], parentEnabled = true) {
+/** 把单据目录整理为分级树和按顺序展开的表单列表，结构同业务管理中的目录树。 */
+function categorySelection(catalog, family, prefix = [], parentEnabled = true) {
   const root = (catalog || []).find((item) => item.id === family || item.family === family);
-  if (!root) return [];
-  /** 实现此模块的界面或数据处理逻辑；关键参数：node、path、enabled。 */
+  if (!root) return { types: [], tree: [] };
+  const types = [];
+  /** 关键参数：node、path、enabled；返回带叶节点序号的目录节点。 */
   const visit = (node, path, enabled) => {
     const active = enabled && node.enabled !== false;
-    if (!active) return [];
-    if (node.kind === 'form') return [{
-      id: node.id, formId: node.formId || node.id, key: family, label: node.name,
-      family, businessTypeId: node.id, path: path.join(' / '),
-      other: node.other || {}, accountMappings: node.accountMappings || [],
-    }];
-    return (node.children || []).flatMap((child) => visit(child, [...path, node.name], active));
+    if (!active) return null;
+    if (node.kind === 'form') {
+      types.push({
+        id: node.id, formId: node.formId || node.id, key: family, label: node.name,
+        family, businessTypeId: node.id, path: path.join(' / '),
+        other: node.other || {}, accountMappings: node.accountMappings || [],
+      });
+      return { kind: 'form', id: node.id, name: node.name, index: types.length - 1 };
+    }
+    const children = (node.children || [])
+      .map((child) => visit(child, [...path, node.name], active))
+      .filter(Boolean);
+    return children.length ? { kind: 'folder', id: node.id, name: node.name, children } : null;
   };
-  return visit(root, prefix, parentEnabled);
+  const rootNode = visit(root, prefix, parentEnabled);
+  const tree = rootNode?.kind === 'folder' ? rootNode.children : [rootNode].filter(Boolean);
+  return { types, tree };
 }
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：catalog。 */
 function categoryOptions(catalog) {
-  return documentFamilies.map((family) => ({
-    ...family, key: family.value, label: family.label,
-    types: listCategoryForms(catalog, family.value),
-  })).filter((item) => item.types.length);
+  return documentFamilies.map((family) => {
+    const { types, tree } = categorySelection(catalog, family.value);
+    return { ...family, key: family.value, label: family.label, types, tree };
+  }).filter((item) => item.types.length);
 }
 
 const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPageChange, preapprovalOnly = false }, ref) {
@@ -578,6 +587,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const [typeOpen, setTypeOpen] = useState(false);
   const [pageOpen, setPageOpen] = useState(false);
   const [typeIndex, setTypeIndex] = useState(0);
+  const [collapsedTypeFolders, setCollapsedTypeFolders] = useState([]);
   const [config, setConfig] = useState(null);
   const [catalog, setCatalog] = useState([]);
   const [accountSets, setAccountSets] = useState([]);
@@ -637,6 +647,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     setCategoryOpen(false);
     setTypeOpen(false);
     setPageOpen(false);
+    setCollapsedTypeFolders([]);
     setRoot(null);
     setSelection(null);
     setConfig(null);
@@ -732,6 +743,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       if (!only) { message.info('当前没有可发起的事前审批表单'); return; }
       setRoot(only);
       setTypeIndex(0);
+      setCollapsedTypeFolders([]);
       setTypeOpen(true);
     } else {
       setCategoryOpen(true);
@@ -832,6 +844,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const chooseRoot = (item) => {
     setRoot(item);
     setTypeIndex(0);
+    setCollapsedTypeFolders([]);
     setCategoryOpen(false);
     setTypeOpen(true);
   };
@@ -1697,6 +1710,32 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     </div>
   );
 
+  /** 展开或收起类型树中的文件夹。 */
+  const toggleTypeFolder = (id) => setCollapsedTypeFolders((current) => current.includes(id)
+    ? current.filter((item) => item !== id) : [...current, id]);
+
+  /** 按业务管理的目录层级递归渲染类型树，文件夹为可折叠分组，表单为可选节点。 */
+  const renderTypeTree = (nodes, depth = 0) => (nodes || []).map((node) => {
+    if (node.kind === 'folder') {
+      const collapsed = collapsedTypeFolders.includes(node.id);
+      return <React.Fragment key={'folder-' + node.id}>
+        <button type="button" className="type-tree-folder" style={{ paddingLeft: 30 + depth * 20 }}
+          aria-expanded={!collapsed} onClick={() => toggleTypeFolder(node.id)}>
+          <span className={'type-tree-caret' + (collapsed ? ' collapsed' : '')}>▾</span>{node.name}
+        </button>
+        <div className={'type-tree-children' + (collapsed ? ' collapsed' : '')}>
+          <div className="type-tree-children-inner">{renderTypeTree(node.children, depth + 1)}</div>
+        </div>
+      </React.Fragment>;
+    }
+    return <button type="button" key={'form-' + node.id}
+      className={'type-tree-item' + (typeIndex === node.index ? ' selected' : '')}
+      style={{ paddingLeft: 30 + depth * 20 }}
+      onClick={() => setTypeIndex(node.index)}>
+      <span className="type-tree-icon">▫</span>{node.name}
+    </button>;
+  });
+
   return <>
     {categoryOpen && <div className="proto-mask" onMouseDown={(event) => event.target === event.currentTarget && setCategoryOpen(false)}>
       <section className="proto-modal proto-modal-blue" role="dialog" aria-modal="true" aria-label="选择申请类别">
@@ -1717,11 +1756,13 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         <div className="proto-modal-body">
           <div className="type-tree">
             <div className="type-tree-folder"><span>▾</span>{root.label}</div>
-            {root.types.map((item, index) => <button key={item.label}
-              className={'type-tree-item' + (typeIndex === index ? ' selected' : '') + ' indented'}
-              onClick={() => setTypeIndex(index)}>
-              <span className="type-tree-icon">▫</span>{item.label}
-            </button>)}
+            {root.tree?.length
+              ? renderTypeTree(root.tree)
+              : root.types.map((item, index) => <button type="button" key={item.label}
+                className={'type-tree-item' + (typeIndex === index ? ' selected' : '') + ' indented'}
+                onClick={() => setTypeIndex(index)}>
+                <span className="type-tree-icon">▫</span>{item.label}
+              </button>)}
           </div>
         </div>
         <footer className="proto-modal-foot"><button className="proto-button" onClick={() => setTypeOpen(false)}>取消</button>
