@@ -61,41 +61,47 @@ function buildIdentityData(roles, staffRows, organization) {
   const staffById = {};
   (staffRows || []).forEach((staff) => { if (staff?.id) staffById[staff.id] = staff; });
 
-  const peopleByUserId = new Map();
+  const peopleByPersonKey = new Map();
   (roles || []).filter((role) => role.enabled !== false).forEach((role) => {
     (role.members || []).filter(isActiveRoleMember).forEach((member) => {
-      const userId = member.userId || member.memberId || member.staffId;
-      if (!userId) return;
+      // 同一人员拥有多个角色时，不同角色成员记录可能分别用 userId / memberId / staffId 标识；
+      // 以员工档案标识为人员主键合并全部角色，切换身份后后端按同一人员解析所有角色管理范围。
+      const personKey = member.staffId || member.userId || member.memberId;
+      if (!personKey) return;
       const staff = resolveMemberStaff(staffById, member);
       let orgId = staff?.orgId || '';
       if (!orgId && member.department && orgIdsByName[member.department]?.length === 1) {
         orgId = orgIdsByName[member.department][0];
       }
-      let person = peopleByUserId.get(userId);
+      let person = peopleByPersonKey.get(personKey);
       if (!person) {
         person = {
-          userId,
-          name: staff?.name || member.name || userId,
+          userId: personKey,
+          name: staff?.name || member.name || personKey,
           orgId,
           orgName: staff?.orgName || member.department || orgNameById[orgId] || '',
           roles: [],
+          aliases: [],
         };
-        peopleByUserId.set(userId, person);
+        peopleByPersonKey.set(personKey, person);
       }
       const roleName = role.name || role.code || role.id;
       if (roleName && !person.roles.includes(roleName)) person.roles.push(roleName);
+      [member.userId, member.memberId, member.staffId].forEach((alias) => {
+        if (alias && !person.aliases.includes(alias)) person.aliases.push(alias);
+      });
     });
   });
 
   const directByOrgId = {};
   const knownOrgIds = new Set(Object.keys(orgNameById));
-  peopleByUserId.forEach((person) => {
+  peopleByPersonKey.forEach((person) => {
     const orgId = knownOrgIds.has(person.orgId) ? person.orgId : root.id;
     person.orgId = orgId;
     if (!person.orgName) person.orgName = orgNameById[orgId] || '';
     (directByOrgId[orgId] = directByOrgId[orgId] || []).push(person);
   });
-  const people = [...peopleByUserId.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+  const people = [...peopleByPersonKey.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
   const subtreeByOrgId = {};
   (function collect(node) {
     const seen = new Set();
@@ -142,11 +148,18 @@ function MainLayout({ children, location, dispatch, todoCount }) {
       const data = buildIdentityData(roles, staffRows, organization);
       setIdentityData(data);
       const storedActor = sessionStorage.getItem('devActor') || DEFAULT_DEV_ACTOR;
-      const validActor = storedActor === DEFAULT_DEV_ACTOR || data.people.some((item) => item.userId === storedActor);
-      if (!validActor) {
+      const matchedPerson = storedActor === DEFAULT_DEV_ACTOR ? null
+        : data.people.find((item) => item.userId === storedActor || (item.aliases || []).includes(storedActor));
+      if (storedActor !== DEFAULT_DEV_ACTOR && !matchedPerson) {
         sessionStorage.setItem('devActor', DEFAULT_DEV_ACTOR);
         sessionStorage.removeItem('devActorName');
         sessionStorage.removeItem('devActorIdentity');
+        window.location.reload();
+      } else if (matchedPerson && matchedPerson.userId !== storedActor) {
+        // 旧版按角色成员 userId 保存的身份迁移为人员统一标识（员工标识），保证多角色全部生效。
+        sessionStorage.setItem('devActor', matchedPerson.userId);
+        sessionStorage.setItem('devActorName', matchedPerson.name);
+        sessionStorage.setItem('devActorIdentity', 'staff:' + matchedPerson.userId);
         window.location.reload();
       }
     }).catch(() => { /* 请求层已提示错误，身份选择器保留默认选项 */ });
@@ -160,7 +173,7 @@ function MainLayout({ children, location, dispatch, todoCount }) {
   const activePath = sourcePath === '/' ? sourcePath : location.pathname;
   const activeGroup = groups.find((group) => group.items.some((item) => item.url === activePath));
   const storedActor = sessionStorage.getItem('devActor') || DEFAULT_DEV_ACTOR;
-  const selectedPerson = identityData?.people.find((item) => item.userId === storedActor) || null;
+  const selectedPerson = identityData?.people.find((item) => item.userId === storedActor || (item.aliases || []).includes(storedActor)) || null;
   const currentIdentityLabel = storedActor === DEFAULT_DEV_ACTOR
     ? '开发申请人'
     : (selectedPerson
@@ -235,7 +248,7 @@ function MainLayout({ children, location, dispatch, todoCount }) {
   const searchResults = useMemo(() => {
     if (!identityData || !searching) return [];
     return identityData.people.filter((person) => {
-      const haystack = [person.name, person.userId, person.orgName, ...person.roles]
+      const haystack = [person.name, person.userId, person.orgName, ...(person.aliases || []), ...person.roles]
         .filter(Boolean).join(' ').toLowerCase();
       return searchTerms.every((term) => haystack.includes(term));
     });

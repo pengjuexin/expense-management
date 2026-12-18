@@ -24,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Component
 public class ApprovalRoleResolver {
@@ -214,18 +215,56 @@ public class ApprovalRoleResolver {
         return scopeOrgIds(context, member, null).contains(documentDepartmentId.trim());
     }
 
-    /** 当前操作者按自身各角色归属可审批的任务范围，供待办列表 SQL 动态过滤。 */
+    /**
+     * 当前操作者对应的全部身份标识：同一人员（相同员工档案 staffId）在多个角色成员记录中
+     * 可能使用不同的 userId / memberId / staffId，这里按员工标识闭包合并，保证多角色范围全部生效。
+     */
+    public Set<String> personIdentifiers(ScopeContext context, Actor actor) {
+        return personIdentifiers(context == null ? List.of() : context.getRoles(), actor == null ? null : actor.id());
+    }
+
+    /** 按角色成员记录计算某身份标识对应的同一人员全部标识（含传入标识本身）。 */
+    public Set<String> personIdentifiers(List<Role> roles, String actorId) {
+        Set<String> identifiers = new LinkedHashSet<>();
+        if (actorId == null || actorId.isBlank()) return identifiers;
+        identifiers.add(actorId.trim());
+        if (roles == null) return identifiers;
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            for (Role role : roles) {
+                if (role == null || role.getMembers() == null) continue;
+                for (RoleMember member : role.getMembers()) {
+                    String userId = trim(member.getUserId());
+                    String memberId = trim(member.getMemberId());
+                    String staffId = trim(member.getStaffId());
+                    boolean known = identifiers.contains(userId) || identifiers.contains(memberId) || identifiers.contains(staffId);
+                    if (!known) continue;
+                    if (addIdentifier(identifiers, userId)) changed = true;
+                    if (addIdentifier(identifiers, memberId)) changed = true;
+                    if (addIdentifier(identifiers, staffId)) changed = true;
+                }
+            }
+        }
+        return identifiers;
+    }
+
+    private boolean addIdentifier(Set<String> identifiers, String value) {
+        return value != null && !value.isBlank() && identifiers.add(value.trim());
+    }
+
+    /** 当前操作者按自身各角色归属可审批的任务范围，供待办列表 SQL 动态过滤；多角色范围合并生效。 */
     public List<RoleTaskScope> taskScopes(ScopeContext context, Actor actor) {
         List<RoleTaskScope> result = new ArrayList<>();
         if (context == null || actor == null || actor.id() == null || actor.id().isBlank()) return result;
-        String actorId = actor.id().trim();
+        Set<String> actorIds = personIdentifiers(context, actor);
         for (Role role : context.roles) {
             if (Boolean.FALSE.equals(role.getEnabled()) || role.getMembers() == null) continue;
             boolean matched = false;
             boolean all = false;
             LinkedHashSet<String> orgIds = new LinkedHashSet<>();
             for (RoleMember member : role.getMembers()) {
-                if (!isActiveMember(member) || !matchesActor(member, actorId)) continue;
+                if (!isActiveMember(member) || !matchesActor(member, actorIds)) continue;
                 matched = true;
                 boolean[] allHolder = new boolean[]{false};
                 List<String> memberOrgIds = scopeOrgIds(context, member, allHolder);
@@ -305,13 +344,13 @@ public class ApprovalRoleResolver {
         return names;
     }
 
-    /** 当前操作者是否属于配置角色且在管理范围内覆盖单据部门。 */
+    /** 当前操作者是否属于配置角色且在管理范围内覆盖单据部门；同一人员的多个角色标识统一匹配。 */
     public boolean hasScopedMember(ScopeContext context, Actor actor, String documentDepartmentId, String... keys) {
         if (context == null || actor == null || actor.id() == null || actor.id().isBlank()) return false;
-        String actorId = actor.id().trim();
+        Set<String> actorIds = personIdentifiers(context, actor);
         for (Role role : matchingRoles(context.roles, keys)) {
             for (RoleMember member : activeMembers(role)) {
-                if (matchesActor(member, actorId) && scopeCovers(context, member, documentDepartmentId)) return true;
+                if (matchesActor(member, actorIds) && scopeCovers(context, member, documentDepartmentId)) return true;
             }
         }
         return false;
@@ -371,9 +410,19 @@ public class ApprovalRoleResolver {
     /** 当前操作者是否为配置角色下的在职成员。 */
     public boolean isMemberOfRole(List<Role> roles, Actor actor, String... keys) {
         if (actor == null || actor.id() == null || actor.id().isBlank()) return false;
-        String actorId = actor.id().trim();
+        Set<String> actorIds = personIdentifiers(roles, actor.id());
         for (RoleMember member : activeMembersForRoles(roles, keys)) {
-            if (matchesActor(member, actorId)) return true;
+            if (matchesActor(member, actorIds)) return true;
+        }
+        return false;
+    }
+
+    /** 成员的用户/成员/员工任一标识落在同一人员标识集合内即视为同一人。 */
+    public boolean matchesActor(RoleMember member, Set<String> actorIds) {
+        if (member == null || actorIds == null || actorIds.isEmpty()) return false;
+        for (String value : new String[]{member.getUserId(), member.getMemberId(), member.getStaffId()}) {
+            String trimmed = trim(value);
+            if (trimmed != null && !trimmed.isEmpty() && actorIds.contains(trimmed)) return true;
         }
         return false;
     }

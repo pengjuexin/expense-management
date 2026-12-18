@@ -177,7 +177,9 @@
       SELECT * FROM (
         SELECT l0.*, ROW_NUMBER() OVER (PARTITION BY l0.organization_id,l0.document_type,l0.document_id ORDER BY l0.created_at DESC, l0.log_id DESC) AS rn
         FROM feikong_approval_log l0
-        WHERE l0.actor_id=#{userId} AND l0.organization_id=#{organizationId} AND l0.action_code IN ('APPROVE','RETURN')
+        WHERE l0.actor_id IN
+        <foreach collection="actorIds" item="actorId" open="(" separator="," close=")">#{actorId}</foreach>
+        AND l0.organization_id=#{organizationId} AND l0.action_code IN ('APPROVE','RETURN')
       ) ranked WHERE ranked.rn=1
     ) l
     LEFT JOIN feikong_approval_task t ON t.task_id=l.task_id AND t.organization_id=l.organization_id
@@ -190,7 +192,9 @@
       SELECT * FROM (
         SELECT l0.*, ROW_NUMBER() OVER (PARTITION BY l0.organization_id,l0.document_type,l0.document_id ORDER BY l0.created_at DESC, l0.log_id DESC) AS rn
         FROM feikong_approval_log l0
-        WHERE l0.actor_id=#{userId} AND l0.organization_id=#{organizationId} AND l0.action_code IN ('APPROVE','RETURN')
+        WHERE l0.actor_id IN
+        <foreach collection="actorIds" item="actorId" open="(" separator="," close=")">#{actorId}</foreach>
+        AND l0.organization_id=#{organizationId} AND l0.action_code IN ('APPROVE','RETURN')
       ) ranked WHERE ranked.rn=1
     ) l
     LEFT JOIN feikong_approval_task t ON t.task_id=l.task_id AND t.organization_id=l.organization_id

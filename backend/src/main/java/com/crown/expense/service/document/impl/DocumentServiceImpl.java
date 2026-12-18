@@ -92,7 +92,7 @@ public class DocumentServiceImpl implements DocumentService {
     public List<JsonNode> list(DocumentQuery query, Actor actor) {
         DocumentQuery normalized = query == null ? DocumentQuery.of(null) : query.normalizedType();
         if (normalized.type() != null) table(normalized.type());
-        return rows(mapper.listDocuments(actor.organizationId(), actor.id(), normalized.type(),
+        return rows(mapper.listDocuments(actor.organizationId(), applicantIds(actor), normalized.type(),
                 normalized.documentNo(), normalized.businessType(), normalized.summary(), normalized.status()),
                 null, false);
     }
@@ -105,7 +105,7 @@ public class DocumentServiceImpl implements DocumentService {
         DocumentQuery normalized = query == null ? DocumentQuery.of(null) : query.normalizedType();
         if (normalized.type() != null) table(normalized.type());
         long offset = (long) (safePageNum - 1) * safePageSize;
-        List<Map<String, Object>> records = mapper.pageDocuments(actor.organizationId(), actor.id(), normalized.type(),
+        List<Map<String, Object>> records = mapper.pageDocuments(actor.organizationId(), applicantIds(actor), normalized.type(),
                         normalized.documentNo(), normalized.businessType(), normalized.summary(), normalized.status(),
                         safePageSize, offset);
         long total = records.isEmpty() ? 0 : decimalValue(value(records.get(0), "totalCount", "total_count")).longValue();
@@ -121,7 +121,7 @@ public class DocumentServiceImpl implements DocumentService {
     public List<String> distinctBusinessTypes(DocumentQuery query, Actor actor) {
         DocumentQuery normalized = query == null ? DocumentQuery.of(null) : query.normalizedType();
         if (normalized.type() != null) table(normalized.type());
-        return mapper.distinctBusinessTypes(actor.organizationId(), actor.id(), normalized.type());
+        return mapper.distinctBusinessTypes(actor.organizationId(), applicantIds(actor), normalized.type());
     }
 
     /** 执行业务处理；关键参数：type、actor。 */
@@ -139,7 +139,7 @@ public class DocumentServiceImpl implements DocumentService {
         JsonNode doc = record == null ? null : row(record, type);
         if (doc == null) throw ApiException.notFound("单据不存在");
         if (!actor.organizationId().equals(doc.path("organizationId").asText()) ||
-                (!actor.id().equals(doc.path("applicantId").asText()) && !hasApprovalAccess(type, id, actor))) {
+                (!isApplicant(doc, actor) && !hasApprovalAccess(type, id, actor))) {
             throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "无权查看此单据");
         }
         List<JsonNode> logs = mapper.approvalHistory(actor.organizationId(), type, id).stream().map(this::historyRow).toList();
@@ -177,7 +177,7 @@ public class DocumentServiceImpl implements DocumentService {
         String organizationId = stringValue(value(record, "organizationId", "organization_id"));
         String applicantId = stringValue(value(record, "applicantId", "applicant_id"));
         if (!actor.organizationId().equals(organizationId) ||
-                (!actor.id().equals(applicantId) && !hasApprovalAccess(type, id, actor))) {
+                (!applicantIds(actor).contains(applicantId) && !hasApprovalAccess(type, id, actor))) {
             throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "无权查看此单据");
         }
         // 流程跟踪弹窗只用头信息、历史记录和审批步骤，不再组装 typed formData 和发票明细。
@@ -746,7 +746,7 @@ public class DocumentServiceImpl implements DocumentService {
         Map<String, Object> record = mapper.findById(type, id);
         if (record == null) throw ApiException.notFound("单据不存在");
         if (!actor.organizationId().equals(stringValue(value(record, "organizationId", "organization_id")))
-                || !actor.id().equals(stringValue(value(record, "applicantId", "applicant_id")))) {
+                || !applicantIds(actor).contains(stringValue(value(record, "applicantId", "applicant_id")))) {
             throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "仅申请人可以查验此单据的发票");
         }
         String status = stringValue(value(record, "status", "status"));
@@ -941,8 +941,23 @@ public class DocumentServiceImpl implements DocumentService {
 
     /** 执行业务处理；关键参数：document、actor。 */
     private void assertOwner(JsonNode document, Actor actor) {
-        if (!actor.organizationId().equals(document.path("organizationId").asText()) || !actor.id().equals(document.path("applicantId").asText()))
+        if (!actor.organizationId().equals(document.path("organizationId").asText()) || !isApplicant(document, actor))
             throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "仅申请人可以修改此单据");
+    }
+
+    /**
+     * 当前操作者在申请人维度对应的全部身份标识：同一人员拥有多个角色时，
+     * 各角色成员记录可能分别使用 userId / memberId / staffId，合并后「我的申请」才能完整展示该人员的全部单据。
+     */
+    private List<String> applicantIds(Actor actor) {
+        Set<String> ids = roleResolver.personIdentifiers(roleResolver.context(actor), actor);
+        if (ids.isEmpty() && actor != null && actor.id() != null && !actor.id().isBlank()) ids.add(actor.id().trim());
+        return new ArrayList<>(ids);
+    }
+
+    /** 单据申请人是否为当前操作者（含同一人员的多个身份标识）。 */
+    private boolean isApplicant(JsonNode document, Actor actor) {
+        return actor != null && actor.id() != null && applicantIds(actor).contains(document.path("applicantId").asText());
     }
 
     /** 执行业务处理；关键参数：type。 */

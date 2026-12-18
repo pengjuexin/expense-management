@@ -1553,18 +1553,36 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     });
     if (Object.keys(values).length) form.setFieldsValue(values);
 
-    const payeeUnit = [sourceData.lessor, sourceData.propertyLessor, sourceData.payeeName1]
-      .map((value) => String(value || '').trim()).find(Boolean);
-    const bankAccount = [sourceData.landlordBankAccount, sourceData.payeeBank1]
-      .map((value) => String(value || '').trim()).find(Boolean);
-    if (showPaymentSection && (payeeUnit || bankAccount)) {
+    // 房东立项的收款信息：房租专项（出租方 + 房东银行卡号，兼容房东收款信息字段）与
+    // 物业费专项（物业出租方 + 物业费卡号）分别生成收款行；只回显收款单位和银行账号，不回显付款金额。
+    const firstText = (...values) => values
+      .map((value) => String(value || '').trim()).find(Boolean) || '';
+    const payeeEntries = [];
+    const rentPayee = {
+      payeeUnit: firstText(sourceData.lessor, sourceData.payeeName1),
+      bankAccount: firstText(sourceData.landlordBankAccount, sourceData.payeeBank1),
+    };
+    if (rentPayee.payeeUnit || rentPayee.bankAccount) payeeEntries.push(rentPayee);
+    const propertyPayee = {
+      payeeUnit: firstText(sourceData.propertyLessor),
+      bankAccount: firstText(sourceData.field_mxr7k3po),
+    };
+    if (propertyPayee.payeeUnit || propertyPayee.bankAccount) payeeEntries.push(propertyPayee);
+    const distinctPayees = payeeEntries.filter((entry, index) => payeeEntries.findIndex((item) =>
+      item.payeeUnit === entry.payeeUnit && item.bankAccount === entry.bankAccount) === index);
+    if (showPaymentSection && distinctPayees.length) {
       setPaymentRows((rows) => {
         const current = rows.length ? rows : [emptyPaymentRow()];
-        return current.map((row, index) => index === 0 ? {
-          ...row,
-          ...(payeeUnit ? { payeeUnit } : {}),
-          ...(bankAccount ? { bankAccount } : {}),
-        } : row);
+        const next = distinctPayees.map((entry, index) => {
+          const base = current[index] || emptyPaymentRow();
+          return {
+            ...base,
+            ...(entry.payeeUnit ? { payeeUnit: entry.payeeUnit } : {}),
+            ...(entry.bankAccount ? { bankAccount: entry.bankAccount } : {}),
+          };
+        });
+        if (current.length > distinctPayees.length) next.push(...current.slice(distinctPayees.length));
+        return next;
       });
     }
   }, [activeFields, form, linkedPreapprovalInfo, selectedPreapprovalId, showPaymentSection]);

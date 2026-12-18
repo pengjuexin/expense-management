@@ -237,7 +237,7 @@ public class ApprovalServiceImpl implements ApprovalService {
     public List<JsonNode> list(String tab, Actor actor) {
         return switch (tab) {
             case "todo" -> taskRows(mapper.todoRows(actor.id(), actor.organizationId(), todoScopes(actor)));
-            case "done" -> taskRows(mapper.doneRows(actor.id(), actor.organizationId()));
+            case "done" -> taskRows(mapper.doneRows(actorIdentifiers(actor), actor.organizationId()));
             default -> throw ApiException.badRequest("未知审批列表类型");
         };
     }
@@ -245,6 +245,12 @@ public class ApprovalServiceImpl implements ApprovalService {
     /** 当前操作者按角色管理范围可审批的待办范围。 */
     private List<RoleTaskScope> todoScopes(Actor actor) {
         return roleResolver.taskScopes(roleResolver.context(actor), actor);
+    }
+
+    /** 当前操作者审批历史（已办）涉及的全部身份标识：多角色人员可能以不同标识处理过审批。 */
+    private List<String> actorIdentifiers(Actor actor) {
+        if (actor == null || actor.id() == null || actor.id().isBlank()) return List.of();
+        return new ArrayList<>(roleResolver.personIdentifiers(roleResolver.context(actor), actor));
     }
 
     /** 批量补齐任务的实例步骤快照，避免逐条查询。 */
@@ -272,7 +278,7 @@ public class ApprovalServiceImpl implements ApprovalService {
         if ("todo".equals(tab)) {
             rows = mapper.pageTodoRows(actor.id(), actor.organizationId(), todoScopes(actor), documentNo, businessType, summary, applicant, status, safeSize, offset);
         } else if ("done".equals(tab)) {
-            rows = mapper.pageDoneRows(actor.id(), actor.organizationId(), documentNo, businessType, summary, applicant, status, safeSize, offset);
+            rows = mapper.pageDoneRows(actorIdentifiers(actor), actor.organizationId(), documentNo, businessType, summary, applicant, status, safeSize, offset);
         } else {
             throw ApiException.badRequest("未知审批列表类型");
         }

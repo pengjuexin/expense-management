@@ -47,8 +47,8 @@ public interface ApprovalMapper {
                        @Param("scopes") List<RoleTaskScope> scopes, @Param("documentNo") String documentNo,
                        @Param("businessType") String businessType, @Param("summary") String summary, @Param("applicant") String applicant, @Param("status") String status,
                        @Param("limit") int limit, @Param("offset") long offset);
-    List<Map<String, Object>> doneRows(@Param("userId") String userId, @Param("organizationId") String organizationId);
-    List<Map<String, Object>> pageDoneRows(@Param("userId") String userId, @Param("organizationId") String organizationId, @Param("documentNo") String documentNo,
+    List<Map<String, Object>> doneRows(@Param("actorIds") List<String> actorIds, @Param("organizationId") String organizationId);
+    List<Map<String, Object>> pageDoneRows(@Param("actorIds") List<String> actorIds, @Param("organizationId") String organizationId, @Param("documentNo") String documentNo,
                        @Param("businessType") String businessType, @Param("summary") String summary, @Param("applicant") String applicant, @Param("status") String status,
                        @Param("limit") int limit, @Param("offset") long offset);
     Map<String, Object> findTask(@Param("taskId") String taskId, @Param("type") String type, @Param("documentId") String documentId, @Param("organizationId") String organizationId);
