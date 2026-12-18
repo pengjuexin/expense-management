@@ -74,8 +74,9 @@ public class LeaseServiceImpl implements LeaseService {
         Map<String, Object> lease = new LinkedHashMap<>();
         lease.put("leaseId", leaseId);
         lease.put("organizationId", actor.organizationId());
-        String store = formText(data, "storeName", "projectName");
-        lease.put("storeName", limit(store.isBlank() ? summary : store, 255));
+        String store = formText(data, "storeName", "projectName", "rentStore");
+        if (store.isBlank()) store = document.path("department").asText("").trim();
+        lease.put("storeName", limit(store, 255));
         lease.put("lessor", limit(formText(data, "lessor", "counterpartyName"), 255));
         lease.put("address", limit(formText(data, "rentAddress", "address"), 255));
         lease.put("contractNo", limit(formText(data, "contractNo"), 64));
@@ -96,7 +97,8 @@ public class LeaseServiceImpl implements LeaseService {
         lease.put("preapprovalNo", documentNo);
         lease.put("preapprovalSummary", limit(summary, 255));
         lease.put("accountSetCode", document.path("accountSetCode").asText());
-        lease.put("department", limit(formText(data, "rentDepartment", "department"), 160));
+        String department = formText(data, "rentDepartment", "department");
+        lease.put("department", limit(department.isBlank() ? document.path("department").asText("").trim() : department, 160));
         lease.put("negotiator", limit(formText(data, "negotiator"), 128));
         lease.put("departmentManager", limit(formText(data, "departmentManager"), 128));
         lease.put("signDate", date(formText(data, "contractSignDate", "signDate")));
@@ -160,9 +162,6 @@ public class LeaseServiceImpl implements LeaseService {
         item.remove("totalCount");
         item.set("prepayments", jsons.mapper().createArrayNode());
         item.set("historyContracts", jsons.mapper().createArrayNode());
-        item.set("files", jsons.mapper().createArrayNode());
-        item.set("renewals", jsons.mapper().createArrayNode());
-        item.set("invoiceProcesses", jsons.mapper().createArrayNode());
         Integer daysRemaining = daysRemaining(text(row.get("endDate")));
         item.put("daysRemaining", daysRemaining);
         item.put("status", leaseStatus(text(row.get("contractStatus")), daysRemaining));
@@ -222,28 +221,20 @@ public class LeaseServiceImpl implements LeaseService {
         List<String> leaseIds = rows.stream().map(row -> text(row.get("id"))).toList();
         Map<String, List<Map<String, Object>>> prepayments = groupByLease(mapper.selectPrepayments(organizationId, leaseIds));
         Map<String, List<Map<String, Object>>> historyContracts = groupByLease(mapper.selectHistoryContracts(organizationId, leaseIds));
-        Map<String, List<Map<String, Object>>> files = groupByLease(mapper.selectFiles(organizationId, leaseIds));
         List<JsonNode> result = new ArrayList<>();
         for (Map<String, Object> row : rows) {
             String leaseId = text(row.get("id"));
-            result.add(toJson(row, prepayments.get(leaseId), historyContracts.get(leaseId), files.get(leaseId)));
+            result.add(toJson(row, prepayments.get(leaseId), historyContracts.get(leaseId)));
         }
         return result;
     }
 
     /** 组装单条租赁记录，保持前端字段名不变。 */
     private JsonNode toJson(Map<String, Object> row, List<Map<String, Object>> prepayments,
-                            List<Map<String, Object>> historyContracts, List<Map<String, Object>> files) {
+                            List<Map<String, Object>> historyContracts) {
         ObjectNode item = jsons.fromMap(row);
         item.set("prepayments", childArray(prepayments));
         item.set("historyContracts", childArray(historyContracts));
-        ArrayNode fileArray = jsons.mapper().createArrayNode();
-        if (files != null) {
-            for (Map<String, Object> file : files) fileArray.add(text(file.get("fileName")));
-        }
-        item.set("files", fileArray);
-        item.set("renewals", jsons.mapper().createArrayNode());
-        item.set("invoiceProcesses", jsons.mapper().createArrayNode());
         Integer daysRemaining = daysRemaining(text(row.get("endDate")));
         item.put("daysRemaining", daysRemaining);
         item.put("status", leaseStatus(text(row.get("contractStatus")), daysRemaining));

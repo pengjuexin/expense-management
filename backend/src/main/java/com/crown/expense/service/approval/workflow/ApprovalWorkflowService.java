@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
 /** 审批工作流业务操作，由 ApprovalWorkflowServiceImpl 实现。 */
 public interface ApprovalWorkflowService {
- List<JsonNode> list(String tab, Actor actor);
  PageResult<JsonNode> page(String tab, int pageNum, int pageSize, String documentNo, String businessType,
                            String summary, String applicant, String status, Actor actor);
  void start(String type, String documentId, JsonNode document, Actor actor);

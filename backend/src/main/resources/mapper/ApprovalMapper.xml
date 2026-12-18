@@ -151,12 +151,7 @@
       t.assigned_role
     ) AS assigned_role_name
   </sql>
-  <select id="todoRows" resultType="map">
-    SELECT t.task_id,t.instance_id AS instanceId,t.step_index AS stepIndex,t.node_name AS current_node,t.assigned_role,<include refid="assignedRoleName"/>,t.assigned_user_name,t.arrived_at,d.*
-    FROM feikong_approval_task t
-    JOIN v_doc_index d ON d.organization_id=t.organization_id AND d.document_type=t.document_type AND d.document_id=t.document_id
-    WHERE t.task_status='PENDING' AND t.organization_id=#{organizationId} AND <include refid="roleTaskVisibility"/> ORDER BY t.arrived_at
-  </select>
+
   <sql id="approvalDocumentFilters">
     <if test="documentNo != null and documentNo != ''">AND d.document_no LIKE CONCAT('%',#{documentNo},'%')</if>
     <if test="businessType != null and businessType != ''">AND (d.document_type=#{businessType} OR d.business_type_id=#{businessType} OR d.document_type_name LIKE CONCAT('%',#{businessType},'%'))</if>
@@ -172,21 +167,7 @@
     <include refid="approvalDocumentFilters"/>
     ORDER BY t.arrived_at LIMIT #{limit} OFFSET #{offset}
   </select>
-  <select id="doneRows" resultType="map">
-    SELECT l.task_id,l.instance_id AS instanceId,l.node_name AS current_node,l.action_label,l.created_at AS handled_at,t.arrived_at,t.assigned_user_name,d.*
-    FROM (
-      SELECT * FROM (
-        SELECT l0.*, ROW_NUMBER() OVER (PARTITION BY l0.organization_id,l0.document_type,l0.document_id ORDER BY l0.created_at DESC, l0.log_id DESC) AS rn
-        FROM feikong_approval_log l0
-        WHERE l0.actor_id IN
-          <foreach collection="actorIds" item="actorId" open="(" separator="," close=")">#{actorId}</foreach>
-          AND l0.organization_id=#{organizationId} AND l0.action_code IN ('APPROVE','RETURN')
-      ) ranked WHERE ranked.rn=1
-    ) l
-    LEFT JOIN feikong_approval_task t ON t.task_id=l.task_id AND t.organization_id=l.organization_id
-    JOIN v_doc_index d ON d.organization_id=l.organization_id AND d.document_type=l.document_type AND d.document_id=l.document_id
-    ORDER BY l.created_at DESC, l.log_id DESC
-  </select>
+
   <select id="pageDoneRows" resultType="map">
     SELECT l.task_id,l.instance_id AS instanceId,l.node_name AS current_node,l.action_label,l.created_at AS handled_at,t.arrived_at,t.assigned_user_name,d.*,COUNT(*) OVER() AS totalCount
     FROM (
@@ -223,21 +204,26 @@
        ORDER BY CHAR_LENGTH(o.org_id) LIMIT 1)
     )
   </select>
-  <select id="selectTaskRolesByDocument" resultType="string">
-    SELECT DISTINCT assigned_role FROM feikong_approval_task
-    WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId}
-      AND assigned_role IS NOT NULL AND TRIM(assigned_role) &lt;&gt; ''
-  </select>
-  <select id="countActorApprovalLogs" resultType="int">
-    SELECT COUNT(*) FROM feikong_approval_log
-    WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId} AND actor_id IN
-    <foreach collection="actorIds" item="actorId" open="(" separator="," close=")">#{actorId}</foreach>
-  </select>
-  <select id="countLegacyDirectTasks" resultType="int">
-    SELECT COUNT(*) FROM feikong_approval_task
-    WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId}
-      AND assigned_user_id IN
-      <foreach collection="actorIds" item="actorId" open="(" separator="," close=")">#{actorId}</foreach>
-      AND (assigned_role IS NULL OR TRIM(assigned_role)='')
+  <select id="selectAccessContext" resultType="map">
+    SELECT access.directAccess, taskRoles.assignedRole
+    FROM (
+      SELECT (
+        EXISTS (
+          SELECT 1 FROM feikong_approval_log l
+          WHERE l.organization_id=#{organizationId} AND l.document_type=#{type} AND l.document_id=#{documentId}
+            AND l.actor_id IN <foreach collection="actorIds" item="actorId" open="(" separator="," close=")">#{actorId}</foreach>
+        ) OR EXISTS (
+          SELECT 1 FROM feikong_approval_task t
+          WHERE t.organization_id=#{organizationId} AND t.document_type=#{type} AND t.document_id=#{documentId}
+            AND t.assigned_user_id IN <foreach collection="actorIds" item="actorId" open="(" separator="," close=")">#{actorId}</foreach>
+            AND (t.assigned_role IS NULL OR TRIM(t.assigned_role)='')
+        )
+      ) AS directAccess
+    ) access
+    LEFT JOIN (
+      SELECT DISTINCT assigned_role AS assignedRole FROM feikong_approval_task
+      WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId}
+        AND assigned_role IS NOT NULL AND TRIM(assigned_role)&lt;&gt;''
+    ) taskRoles ON 1=1
   </select>
 </mapper>

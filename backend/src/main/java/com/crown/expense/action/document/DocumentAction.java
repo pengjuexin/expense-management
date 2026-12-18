@@ -52,8 +52,9 @@ public class DocumentAction {
 
     @GetMapping("/documents/preapproval-options")
     /** 执行业务处理；关键参数：request。 */
-    public ApiEnvelope<List<JsonNode>> preapprovalOptions(HttpServletRequest request) {
-        return ApiEnvelope.ok(documentService.preapprovalOptions(actors.current(request)));
+    public ApiEnvelope<List<JsonNode>> preapprovalOptions(@RequestParam(required = false) List<String> formIds,
+                                                          HttpServletRequest request) {
+        return ApiEnvelope.ok(documentService.preapprovalOptions(actors.current(request), formIds));
     }
 
     @PostMapping("/documents/{type}")

@@ -273,17 +273,7 @@ function LeaseDetail({ row }) {
       {prepayments.length ? <Table className="lease-detail-table" size="small" rowKey="documentNo" columns={prepaymentColumns} dataSource={prepayments} pagination={false} scroll={{ x: 855 }} />
         : <div className="lease-detail-empty">该项目暂无预付/待核销的预付款单。</div>}
     </section>
-    <section className="lease-detail-section">
-      <div className="lease-detail-section-title">关联单证（全量信息）</div>
-      {renderDescriptions([
-        ['关联事前审批单', leasePreapprovalDescription(row)],
-        ['关联预付款单', prepayments.map((item) => item.documentNo).join('、') || '—'],
-        ['关联结算报销单', row.settlementDocumentNo || '—'],
-        ['续租申请单', (row.renewals || []).map((item) => item.documentNo).join('、') || '—'],
-        ['回票申请单', (row.invoiceProcesses || []).map((item) => item.documentNo).join('、') || '—'],
-        ['发票附件', (row.files || []).length ? (row.files || []).map((file) => <Tag key={file}>{file}</Tag>) : '—'],
-      ])}
-    </section>
+
   </div>;
 }
 
@@ -509,6 +499,7 @@ export default function Leases() {
     { title: '所属门店', dataIndex: 'storeName', width: 234, render: (value, row) => <Button type="link" className="lease-store-link" onClick={() => openLeaseDetail(row)}>{value}</Button> },
     { title: '租赁日期', width: 225, render: (_, row) => <div className="lease-date-cell">{dateRange(row)}<small>{termText(termMonths(row.startDate, row.endDate))}</small></div> },
     { title: '月租金', dataIndex: 'monthlyRent', width: 126, render: (value) => <b>{formatCnyAmount(value)}</b> },
+    { title: '已付款金额', dataIndex: 'paidAmount', width: 135, render: (value) => <b>{formatCnyAmount(value)}</b> },
     { title: '本期租金', width: 135, render: (_, row) => <b>{formatCnyAmount(numberOf(row.monthlyRent) * 12)}</b> },
     { title: '本期物业费', dataIndex: 'propertyFee', width: 135, render: (value) => numberOf(value) ? <b>{formatCnyAmount(value)}</b> : '—' },
     { title: '开票方式', dataIndex: 'invoiceMethod', width: 207 },
@@ -594,7 +585,7 @@ export default function Leases() {
       <Card className="lease-table-card" bordered={false} bodyStyle={{ padding: 0 }}>
         <div className="lease-table-heading"><b>租房记录</b></div>
         <Table rowKey="id" className="lease-table" columns={columns} dataSource={filteredRows} loading={loading}
-          scroll={{ x: 1805 }} pagination={{ current: page.pageNum, pageSize: page.pageSize, total: page.total, showTotal: (count) => '共 ' + count + ' 条', onChange: (pageNum, pageSize) => load(pageNum, pageSize, filters) }} />
+          scroll={{ x: 2250 }} pagination={{ current: page.pageNum, pageSize: page.pageSize, total: page.total, showTotal: (count) => '共 ' + count + ' 条', onChange: (pageNum, pageSize) => load(pageNum, pageSize, filters) }} />
       </Card>
     </>}
 

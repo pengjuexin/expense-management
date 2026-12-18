@@ -12,6 +12,7 @@ import BudgetSupplementRecords from '../components/BudgetSupplementRecords';
 
 const TYPE_NAME = { PREAPPROVAL: '事前审批', ADVANCE: '预付款', LOAN: '借支', REIMBURSEMENT: '报销' };
 const HIDDEN_FORM_FIELDS = new Set(['summary', 'amount', 'totalAmount', 'department', 'accountSetCode', 'expenseItems', 'invoiceItems', 'businessTypeName', 'sourcePreapprovalId', 'sourceAdvanceDocumentNo', 'offsetAmount', 'prepaymentOffsetAmount', 'prepaidOffsetAmount']);
+const SPECIALTY_METADATA_FIELDS = new Set(['selectedFormGroupIds', 'selectedFormGroupNames', 'selectedFormGroups']);
 const TAB_PATHS = { todo: PAGE_URLS.approvalsTodo, done: PAGE_URLS.approvalsDone };
 const TAB_TITLES = { todo: '我的待办', done: '我的已办', preapproval: '全部事前审批' };
 const EMPTY_APPROVAL_FILTERS = { documentNo: '', businessType: '', summary: '', applicant: '', status: '' };
@@ -293,13 +294,16 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
   }, [modalOnly, initialTask]);
 
   /** 打开流程跟踪弹窗，读取当前单据的流程步骤、待审批人员、后续节点审批人和历史记录。 */
-  const openFlowTracking = async () => {
-    if (!activeTask) return;
+  const openFlowTracking = async (task = activeTask) => {
+    if (!task?.documentType || !task?.documentId) {
+      message.warning('缺少单据标识，无法查看审批流程');
+      return;
+    }
     setFlowTrackingVisible(true);
     setFlowTrackingLoading(true);
     setFlowTrackingData(null);
     try {
-      const data = await api.getDocumentFlowTracking(activeTask.documentType, activeTask.documentId);
+      const data = await api.getDocumentFlowTracking(task.documentType, task.documentId);
       setFlowTrackingData(data || null);
     } catch (error) {
       reportRequestError(error, '读取流程跟踪失败');
@@ -423,8 +427,9 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
     { title: '金额', dataIndex: 'totalAmount', width: 126, align: 'right', render: formatCnyAmount },
     { title: '当前节点', dataIndex: 'nodeCode', width: 131, render: (value) => <Tag color="blue">{value || '待审批'}</Tag> },
     { title: '提报时间', dataIndex: 'currentNodeAt', width: 198, render: (_, row) => <span>{formatSubmissionDate(currentNodeArrivalTime(row))}{isOverdue(row) && <Tag className="approval-overtime-tag" color="red">超时</Tag>}</span> },
-    { title: '操作', width: 131, render: (_, row) => <Space className="table-actions" size={10}>
+    { title: '操作', width: 175, render: (_, row) => <Space className="table-actions" size={10}>
       <Button type="link" disabled={busy} onClick={() => openApproval(row)}>审批</Button>
+      <Button type="link" disabled={busy} onClick={() => openFlowTracking(row)}>流程</Button>
       <Button type="link" disabled={busy || requiresPaymentMethod(row)}
         title={requiresPaymentMethod(row) ? '请打开审批详情配置支付方式' : undefined}
         onClick={() => processApproval(row, 'APPROVE', '一键通过')}>一键通过</Button>
@@ -437,20 +442,28 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
     { title: '金额', dataIndex: 'totalAmount', width: 131, align: 'right', render: formatCnyAmount },
     { title: '状态', dataIndex: 'status', width: 113, render: (_, row) => <Tag color={statusColor(approvalStatus(row))}>{approvalStatus(row)}</Tag> },
     { title: '提报时间', dataIndex: 'submittedAt', width: 162, render: (_, row) => formatSubmissionDate(row.submittedAt || row.createdAt || row.updatedAt) },
-    { title: '操作', width: 68, render: (_, row) => <Button type="link" className="approval-view-action" onClick={() => openApproval(row)}>查看</Button> },
+    { title: '操作', width: 116, render: (_, row) => <Space className="table-actions" size={8}>
+      <Button type="link" className="approval-view-action" onClick={() => openApproval(row)}>查看</Button>
+      <Button type="link" onClick={() => openFlowTracking(row)}>流程</Button>
+    </Space> },
   ];
 
   const detailDocument = approvalDetail?.document || {};
   const formData = approvalDetail?.formData || {};
   const configuredFields = formConfig?.schema?.fields || [];
-  const customFields = configuredFields.length
-    ? configuredFields.filter((field) => !HIDDEN_FORM_FIELDS.has(field.key) && formData[field.key] !== undefined).map((field) => ({ ...field, value: formData[field.key] }))
-    : Object.entries(formData).filter(([key]) => !HIDDEN_FORM_FIELDS.has(key)).map(([key, value]) => ({ key, label: key, value }));
   const customGroups = (Array.isArray(formData.selectedFormGroups) ? formData.selectedFormGroups : []).map((group) => ({
     ...group,
     fields: (group.fields || []).filter((field) => field?.key && !HIDDEN_FORM_FIELDS.has(field.key)
       && formData[field.key] !== undefined).map((field) => ({ ...field, value: formData[field.key] })),
   })).filter((group) => group.fields.length);
+  const specialtyFieldKeys = new Set(customGroups.flatMap((group) => group.fields.map((field) => field.key)));
+  const isApplicationContentField = (key) =>
+    !HIDDEN_FORM_FIELDS.has(key) && !SPECIALTY_METADATA_FIELDS.has(key) && !specialtyFieldKeys.has(key);
+  const customFields = configuredFields.length
+    ? configuredFields.filter((field) => isApplicationContentField(field.key) && formData[field.key] !== undefined)
+      .map((field) => ({ ...field, value: formData[field.key] }))
+    : Object.entries(formData).filter(([key]) => isApplicationContentField(key))
+      .map(([key, value]) => ({ key, label: key, value }));
   const invoiceRows = Array.isArray(formData.expenseItems) ? formData.expenseItems : Array.isArray(formData.invoiceItems) ? formData.invoiceItems : [];
   const invoiceDetails = Array.isArray(approvalDetail?.invoiceDetails) ? approvalDetail.invoiceDetails : [];
   const invoiceDetailMap = new Map(invoiceDetails.map((item) => [String(item.invoiceNo || '').toUpperCase(), item]));
@@ -545,7 +558,9 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
             {invoiceCheckEnabled && <Card title="费用明细" bordered={false}>
               <Table size="small" rowKey={(row, index) => row.id || index} pagination={false} dataSource={invoiceRows}
                 scroll={{ x: 990 }} locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无发票校验明细" /> }} columns={[
-                { title: '项目名称', dataIndex: 'projectName', width: 144, render: (value, row) => value || row.feeType || '—' },
+                { title: '费用项目', dataIndex: 'feeType', width: 144, render: (value) => value || '—' },
+                ...(detailDocument.documentType === 'REIMBURSEMENT' && formData.sourcePreapprovalId
+                  ? [{ title: '预算归属', dataIndex: 'projectName', width: 144, render: (value) => value || '—' }] : []),
                 { title: '发票号', dataIndex: 'invoiceNo', width: 135, render: (value) => value || '—' },
                 { title: '税率', dataIndex: 'taxRate', width: 81, render: (value, row) => value || row.rate || '—' },
                 { title: '金额(含税)', dataIndex: 'amount', width: 126, align: 'right', render: (value, row) => formatCnyAmount(value ?? row.grossAmount) },
@@ -632,8 +647,6 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
             onChange={(event) => setOpinion(event.target.value)} />
         </div>
       </Modal>
-      <ApprovalFlowTrackingModal visible={flowTrackingVisible} loading={flowTrackingLoading} data={flowTrackingData}
-        title="流程跟踪" onCancel={() => setFlowTrackingVisible(false)} />
     </section>}
   </Modal>;
 
@@ -695,6 +708,8 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
     </Card>
   </div>}
   {approvalDetailModal}
+  <ApprovalFlowTrackingModal visible={flowTrackingVisible} loading={flowTrackingLoading} data={flowTrackingData}
+    title="流程跟踪" onCancel={() => setFlowTrackingVisible(false)} />
   </>;
 }
 

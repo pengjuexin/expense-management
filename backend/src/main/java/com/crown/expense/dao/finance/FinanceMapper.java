@@ -21,6 +21,7 @@ public interface FinanceMapper {
                              @Param("entriesJson") String entriesJson, @Param("debitTotal") BigDecimal debitTotal,
                              @Param("creditTotal") BigDecimal creditTotal, @Param("wireFeeConfirmed") boolean wireFeeConfirmed);
     int markVoucherPushed(@Param("id") String id);
+    int markVoucherPaid(@Param("organizationId") String organizationId, @Param("id") String id);
     int invoiceClaimCount(@Param("organizationId") String organizationId, @Param("invoiceNo") String invoiceNo, @Param("documentId") String documentId);
     int deleteInvoiceClaims(@Param("organizationId") String organizationId, @Param("type") String type, @Param("documentId") String documentId);
     String findClaimedInvoice(@Param("organizationId") String organizationId, @Param("documentId") String documentId,

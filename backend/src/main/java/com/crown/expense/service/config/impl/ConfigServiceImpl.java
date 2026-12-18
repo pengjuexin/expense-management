@@ -7,6 +7,7 @@
 package com.crown.expense.service.config.impl;
 
 import com.crown.expense.common.ApiException;
+import com.crown.expense.common.EngineeringSpecialties;
 import com.crown.expense.common.Jsons;
 import com.crown.expense.dao.config.ConfigMapper;
 import com.crown.expense.security.Actor;
@@ -543,6 +544,9 @@ public class ConfigServiceImpl implements ConfigService {
             item.put("name", value(group, "groupName"));
             item.set("fields", groupFields.getOrDefault(longValue(group.get("formGroupId")), jsons.mapper().createArrayNode()));
         }
+        if (EngineeringSpecialties.FORM_ID.equals(value(header, "configKey"))) {
+            EngineeringSpecialties.orderGroups(groupArray);
+        }
         // 与原 normalizeForm 行为一致：未分组字段在前，分组字段按分组顺序追加。
         ArrayNode schemaFields = jsons.mapper().createArrayNode();
         ungrouped.forEach(schemaFields::add);
@@ -723,8 +727,9 @@ public class ConfigServiceImpl implements ConfigService {
             ObjectNode item = jsons.mapper().createObjectNode();
             String templateId = value(header, "templateId");
             item.put("id", templateId);
-            item.put("name", value(header, "templateName"));
             String formKey = value(header, "formKey");
+            String name = value(header, "templateName");
+            item.put("name", EngineeringSpecialties.FORM_ID.equals(formKey) ? EngineeringSpecialties.title(templateId, name) : name);
             if (formKey != null) item.put("formId", formKey);
             item.set("fields", fieldsByTemplate.getOrDefault(templateId, jsons.mapper().createArrayNode()));
             result.add(item);

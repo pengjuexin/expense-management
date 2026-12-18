@@ -232,17 +232,6 @@ public class ApprovalServiceImpl implements ApprovalService {
         mapper.insertLog(organizationId, instanceId, type, documentId, taskId, stepIndex, nodeName, actorId, actorName, actionCode, actionLabel, opinion);
     }
 
-    /** 查询数据；关键参数：tab、actor。 */
-    @Override
-    public List<JsonNode> list(String tab, Actor actor) {
-        return switch (tab) {
-            case "todo" -> taskRows(mapper.todoRows(actorIds(actor), actor.organizationId(), todoScopes(actor)));
-            case "done" -> taskRows(mapper.doneRows(actorIds(actor), actor.organizationId()));
-            default -> throw ApiException.badRequest("未知审批列表类型");
-        };
-    }
-
-    /** 当前操作者按角色管理范围可审批的待办范围。 */
     private List<RoleTaskScope> todoScopes(Actor actor) {
         return roleResolver.taskScopes(roleResolver.context(actor), actor);
     }
@@ -252,16 +241,21 @@ public class ApprovalServiceImpl implements ApprovalService {
     }
 
     /** 批量补齐任务的实例步骤快照，避免逐条查询。 */
-    private List<JsonNode> taskRows(List<Map<String, Object>> rows) {
+    private List<JsonNode> taskRows(List<Map<String, Object>> rows, boolean includeFlow) {
         if (rows.isEmpty()) return List.of();
+        if (!includeFlow) return rows.stream().map(row -> taskRow(row, null)).toList();
         List<String> instanceIds = rows.stream()
                 .map(row -> string(row, "instanceId", "instance_id"))
                 .filter(id -> id != null && !id.isBlank())
                 .distinct()
                 .toList();
-        Map<String, List<ApprovalStep>> steps = stepsByInstanceIds(instanceIds);
+        if (instanceIds.isEmpty()) return rows.stream().map(row -> taskRow(row, null)).toList();
+        Map<String, List<Map<String, Object>>> stepsByInstance = new LinkedHashMap<>();
+        for (Map<String, Object> step : mapper.selectStepsByInstanceIds(instanceIds)) {
+            stepsByInstance.computeIfAbsent(string(step, "instanceId", "instance_id"), ignored -> new ArrayList<>()).add(step);
+        }
         return rows.stream()
-                .map(row -> taskRow(row, steps.get(string(row, "instanceId", "instance_id"))))
+                .map(row -> taskRow(row, stepsByInstance.get(string(row, "instanceId", "instance_id"))))
                 .toList();
     }
 
@@ -282,12 +276,8 @@ public class ApprovalServiceImpl implements ApprovalService {
         }
         long total = rows.isEmpty() ? 0 : ((Number) rows.get(0).get("totalCount")).longValue();
         rows.forEach(row -> { row.remove("totalCount"); row.remove("total_count"); });
-        return new PageResult<>(safePage, safeSize, total, taskRows(rows));
+        return new PageResult<>(safePage, safeSize, total, taskRows(rows, "todo".equals(tab)));
     }
-
-    /** 执行业务处理；关键参数：actor。 */
-    @Override
-    public List<JsonNode> todos(Actor actor) { return list("todo", actor); }
 
     /** 查询单据当前审批实例的流程跟踪信息：步骤快照、待审批任务和按角色动态解析的候选人。 */
     @Override
@@ -365,9 +355,11 @@ public class ApprovalServiceImpl implements ApprovalService {
         String organizationId = actor.organizationId();
         ScopeContext context = roleResolver.context(actor);
         List<String> actorIds = roleResolver.actorIds(context, actor);
-        if (mapper.countActorApprovalLogs(organizationId, type, documentId, actorIds) > 0) return true;
-        if (mapper.countLegacyDirectTasks(organizationId, type, documentId, actorIds) > 0) return true;
-        List<String> taskRoles = mapper.selectTaskRolesByDocument(organizationId, type, documentId);
+        List<Map<String, Object>> accessRows = mapper.selectAccessContext(organizationId, type, documentId, actorIds);
+        if (accessRows.isEmpty()) return false;
+        if (booleanValue(value(accessRows.get(0), "directAccess", "direct_access"))) return true;
+        List<String> taskRoles = accessRows.stream().map(row -> string(row, "assignedRole", "assigned_role"))
+                .filter(role -> role != null && !role.isBlank()).distinct().toList();
         if (taskRoles == null || taskRoles.isEmpty()) return false;
         String documentDepartmentId = roleResolver.documentDepartmentId(organizationId, type, documentId);
         for (String role : taskRoles) {
@@ -378,7 +370,7 @@ public class ApprovalServiceImpl implements ApprovalService {
     }
 
     /** 执行业务处理；关键参数：record、实例步骤。 */
-    private JsonNode taskRow(Map<String, Object> record, List<ApprovalStep> steps) {
+    private JsonNode taskRow(Map<String, Object> record, List<Map<String, Object>> steps) {
         ObjectNode row = documentRow(record);
         put(row, "taskId", value(record, "taskId", "task_id"));
         putIfPresent(row, "stepIndex", record, "stepIndex", "step_index");
@@ -392,7 +384,16 @@ public class ApprovalServiceImpl implements ApprovalService {
         putIfPresent(row, "currentNodeAt", record, "arrivedAt", "arrived_at");
         Object assignedName = value(record, "assignedUserName", "assigned_user_name");
         if (assignedName != null) { row.put("assigneeName", assignedName.toString()); row.set("assigneeNames", jsons.mapper().createArrayNode().add(assignedName.toString())); }
-        if (steps != null && !steps.isEmpty()) row.set("approvalFlow", approvalFlow(steps));
+        if (steps != null && !steps.isEmpty()) {
+            ArrayNode flow = row.putArray("approvalFlow");
+            for (Map<String, Object> step : steps) {
+                ObjectNode item = flow.addObject();
+                Number stepIndex = number(step, "stepIndex", "step_index");
+                if (stepIndex != null) item.put("stepIndex", stepIndex.intValue());
+                item.put("id", string(step, "nodeKey", "node_key"));
+                item.put("name", string(step, "nodeName", "node_name"));
+            }
+        }
         return row;
     }
 

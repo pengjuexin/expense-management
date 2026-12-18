@@ -26,6 +26,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,6 +45,8 @@ import java.util.UUID;
 @Service
 public class FinanceServiceImpl implements FinanceService {
     private static final Logger log = LoggerFactory.getLogger(FinanceServiceImpl.class);
+    @Value("${app.finance.payment.mock:false}")
+    private boolean mockPaymentEnabled;
     /** 发票类型编码，与前端下拉框及税局查验口径保持一致。 */
     private static final Set<String> INVOICE_TYPES = Set.of(
             "01", "02", "03", "04", "11", "14", "15", "61", "72", "83");
@@ -102,7 +105,14 @@ public class FinanceServiceImpl implements FinanceService {
         long offset = (long) (safePage - 1) * safeSize;
         List<Map<String, Object>> records = mapper.pageVouchers(actor.organizationId(), type, summary, department, status, safeSize, offset);
         long total = records.isEmpty() ? 0 : ((Number) records.get(0).get("totalCount")).longValue();
-        List<JsonNode> rows = records.stream().map(this::voucherFromRecord).map(row -> (JsonNode) row).toList();
+        boolean cashierCanSimulatePayment = mockPaymentEnabled && roleResolver.isMemberOfRole(
+                roleResolver.roles(actor), actor, "role-cashier", "CASHIER", "出纳");
+        List<JsonNode> rows = records.stream().map(record -> {
+            ObjectNode row = voucherFromRecord(record);
+            row.put("canSimulatePayment", cashierCanSimulatePayment
+                    && "UNPAID".equalsIgnoreCase(text(record.get("paymentStatus"))));
+            return (JsonNode) row;
+        }).toList();
         return new PageResult<>(safePage, safeSize, total, rows);
     }
 
@@ -183,6 +193,37 @@ public class FinanceServiceImpl implements FinanceService {
         mapper.markVoucherPushed((String) row.get("voucherId"));
         log.info("凭证推送完成 voucherId={}", row.get("voucherId"));
         ObjectNode result = jsons.object(response); result.put("voucherId", row.get("voucherId").toString()); result.put("pushStatus", "PUSHED");
+        return result;
+    }
+
+    @Override
+    @Transactional
+    public JsonNode simulatePaymentSuccess(String id, Actor actor) {
+        if (!mockPaymentEnabled) throw ApiException.notFound("模拟付款功能未启用");
+        if (!roleResolver.isMemberOfRole(roleResolver.roles(actor), actor, "role-cashier", "CASHIER", "出纳")) {
+            throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "仅出纳角色可以模拟付款结果");
+        }
+        List<Map<String, Object>> rows = mapper.voucherByIdOrNumber(actor.organizationId(), id);
+        if (rows.isEmpty()) throw ApiException.notFound("凭证不存在");
+        Map<String, Object> record = rows.get(0);
+        String voucherId = text(record.get("voucherId"));
+        if (!"PAID".equalsIgnoreCase(text(record.get("paymentStatus")))) {
+            if (mapper.markVoucherPaid(actor.organizationId(), voucherId) != 1) {
+                rows = mapper.voucherByIdOrNumber(actor.organizationId(), voucherId);
+                if (rows.isEmpty()) throw ApiException.notFound("凭证不存在");
+                record = rows.get(0);
+                if (!"PAID".equalsIgnoreCase(text(record.get("paymentStatus")))) {
+                    throw ApiException.conflict("付款状态已变化，请刷新后重试");
+                }
+            } else {
+                log.info("本地模拟外部付款成功 voucherId={} actor={}", voucherId, actor.id());
+                rows = mapper.voucherByIdOrNumber(actor.organizationId(), voucherId);
+                if (rows.isEmpty()) throw ApiException.notFound("凭证不存在");
+                record = rows.get(0);
+            }
+        }
+        ObjectNode result = voucherFromRecord(record);
+        result.put("paymentCallback", "MOCK_SUCCESS");
         return result;
     }
 
@@ -1056,7 +1097,7 @@ public class FinanceServiceImpl implements FinanceService {
         return switch (status) {
             case "PUSHED", "SUCCESS", "COMPLETED" -> "已推送";
             case "FAILED", "PUSH_FAILED", "ERROR" -> "推送失败";
-            case "GENERATED", "PENDING" -> "已生成";
+            case "GENERATED", "PENDING" -> "PAID".equalsIgnoreCase(paymentStatus) ? "已付款" : "已生成";
             default -> status;
         };
     }

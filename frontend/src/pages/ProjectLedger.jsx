@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { Button, Card, Input, Modal, Select, Space, Table, Tag, Typography } from 'antd';
 import { DownloadOutlined, DownOutlined, UpOutlined } from '@ant-design/icons';
 import { api, reportRequestError } from '../services/api';
+import { compareEngineeringSpecialties } from '../services/engineeringSpecialties';
 import BudgetSupplementRecords from '../components/BudgetSupplementRecords';
 import { formatCnyAmount } from '../formatters';
 import { downloadExcel } from '../services/spreadsheets';
@@ -63,6 +64,8 @@ function ledgerFieldWidth(field) {
 
 function detailValue(field, value) {
   if (value === null || value === undefined || value === '') return '—';
+  // Keep attachment IDs intact so ledger detail can download the original file.
+  if (field?.type === 'file') return value;
   if (field?.type === 'amount') return formatCnyAmount(value);
   if (typeof value === 'boolean') return value ? '是' : '否';
   if (Array.isArray(value)) return value.map((item) => detailValue(field, item)).join('、');
@@ -73,6 +76,22 @@ function detailValue(field, value) {
     if (option) return typeof option === 'object' ? option.label || option.value : option;
   }
   return String(value);
+}
+
+function renderLedgerFieldValue(field) {
+  const value = field?.value;
+  const isAttachment = field?.type === 'file' || value?.attachmentId
+    || (Array.isArray(value) && value.some((file) => file?.attachmentId));
+  if (!isAttachment) return value;
+  const files = (Array.isArray(value) ? value : [value]).map((file) => ({
+    id: file?.attachmentId || (field?.type === 'file' ? file?.id : null),
+    name: file?.name || file?.fileName || (typeof file === 'string' ? file : '附件'),
+  }));
+  return <Space direction="vertical" size={2}>{files.map((file, index) => file.id
+    ? <Button key={file.id + '-' + index} type="link" size="small" style={{ padding: 0 }}
+      onClick={() => api.downloadAttachment(file.id, file.name)
+        .catch((error) => reportRequestError(error, '下载附件失败'))}>{file.name}</Button>
+    : <span key={'file-' + index}>{file.name}</span>)}</Space>;
 }
 
 /** 表单字段取值；摘要、金额等基础字段缺失时从单据头回填，保证台账查看内容完整。 */
@@ -92,6 +111,7 @@ function ledgerFormGroups(formConfig, formData, document) {
   for (const snapshot of (formData?.selectedFormGroups || [])) {
     if (!formGroups.some((group) => group.name === snapshot.name)) formGroups.push(snapshot);
   }
+  if (document?.formId === 'engineering-preapproval') formGroups.sort(compareEngineeringSpecialties);
   const groupedKeys = new Set(formGroups.flatMap((group) => (group.fields || []).map((field) => field?.key)));
   const shownKeys = new Set();
   const selection = Array.isArray(formData?.selectedFormGroupIds)
@@ -282,7 +302,7 @@ export default function ProjectLedger() {
                     style={{ gridColumn: 'span ' + ledgerFieldWidth(field) }}>
                     <label>{field.label || field.key}{field.required && <em>*</em>}</label>
                     <div className={'project-ledger-field-value' + (field.type === 'textarea' ? ' is-textarea' : '')
-                      + (field.value === '—' ? ' is-empty' : '')}>{field.value}</div>
+                      + (field.value === '—' ? ' is-empty' : '')}>{renderLedgerFieldValue(field)}</div>
                   </div>)}
                 </div>
               </div>)}

@@ -597,8 +597,8 @@ INSERT IGNORE INTO feikong_form_version_setting(form_version_id,amount_min,amoun
 
 -- form / engineering-preapproval / version_id=145
 INSERT IGNORE INTO feikong_config_version(version_id,config_kind,config_key,version_no,version_status,is_system,published_at,published_by,created_by,created_at) VALUES(145,'form','engineering-preapproval',1,'PUBLISHED',1,'2026-12-08 19:01:42.678','system','system','2026-12-08 19:01:42.678');
-INSERT IGNORE INTO feikong_form_group(form_group_id,form_version_id,group_key,group_name,sort_order) VALUES(60,145,'renovation-project','装修专项',0);
-INSERT IGNORE INTO feikong_form_group(form_group_id,form_version_id,group_key,group_name,sort_order) VALUES(61,145,'air-conditioning-project','空调安装专项',1);
+INSERT IGNORE INTO feikong_form_group(form_group_id,form_version_id,group_key,group_name,sort_order) VALUES(60,145,'renovation-project','硬修专项',0);
+INSERT IGNORE INTO feikong_form_group(form_group_id,form_version_id,group_key,group_name,sort_order) VALUES(61,145,'air-conditioning-project','空调安装专项',3);
 INSERT IGNORE INTO feikong_form_field(form_field_id,form_version_id,form_group_id,field_key,field_label,component_type,value_type,is_required,grid_width,placeholder,data_source,dictionary_key,show_when_linked,sort_order,max_length,min_value,max_value,default_value) VALUES(436,145,60,'projectCode','项目名称','text',NULL,1,8,NULL,NULL,NULL,1,0,NULL,NULL,NULL,NULL);
 INSERT IGNORE INTO feikong_form_field(form_field_id,form_version_id,form_group_id,field_key,field_label,component_type,value_type,is_required,grid_width,placeholder,data_source,dictionary_key,show_when_linked,sort_order,max_length,min_value,max_value,default_value) VALUES(446,145,61,'airconModel','设备型号','text',NULL,0,8,NULL,NULL,NULL,0,0,NULL,NULL,NULL,NULL);
 INSERT IGNORE INTO feikong_form_field(form_field_id,form_version_id,form_group_id,field_key,field_label,component_type,value_type,is_required,grid_width,placeholder,data_source,dictionary_key,show_when_linked,sort_order,max_length,min_value,max_value,default_value) VALUES(452,145,NULL,'summary','立项名称','text',NULL,1,12,NULL,NULL,NULL,0,0,NULL,NULL,NULL,NULL);
@@ -1146,20 +1146,20 @@ INSERT IGNORE INTO feikong_form_version_setting(form_version_id,amount_min,amoun
 
 -- 鍒嗙粍妯℃澘
 INSERT IGNORE INTO feikong_form_template(template_id,template_name,form_key,sort_order,updated_by,updated_at) VALUES('tpl-advertising','广告制作专项','advertising-preapproval',0,'demo.applicant','2026-12-09 11:04:44.317');
-INSERT IGNORE INTO feikong_form_template(template_id,template_name,form_key,sort_order,updated_by,updated_at) VALUES('tpl-aircon','空调安装专项','engineering-preapproval',0,'demo.applicant','2026-12-09 11:04:44.321');
+INSERT IGNORE INTO feikong_form_template(template_id,template_name,form_key,sort_order,updated_by,updated_at) VALUES('tpl-aircon','空调安装专项','engineering-preapproval',3,'demo.applicant','2026-12-09 11:04:44.321');
 INSERT IGNORE INTO feikong_form_template(template_id,template_name,form_key,sort_order,updated_by,updated_at) VALUES('tpl-audit','咨询服务专项','audit-preapproval',0,'demo.applicant','2026-12-09 11:04:44.325');
 INSERT IGNORE INTO feikong_form_template(template_id,template_name,form_key,sort_order,updated_by,updated_at) VALUES('tpl-dormitory','宿舍租赁专项','dorm-preapproval',0,'demo.applicant','2026-12-09 11:04:44.329');
 INSERT IGNORE INTO feikong_form_template(template_id,template_name,form_key,sort_order,updated_by,updated_at) VALUES('tpl-insurance','商业险专项','insurance-preapproval',0,'demo.applicant','2026-12-09 11:04:44.335');
 INSERT IGNORE INTO feikong_form_template(template_id,template_name,form_key,sort_order,updated_by,updated_at) VALUES('tpl-labour','劳务用工专项','labour-preapproval',0,'demo.applicant','2026-12-09 11:04:44.338');
-INSERT IGNORE INTO feikong_form_template(template_id,template_name,form_key,sort_order,updated_by,updated_at) VALUES('tpl-renovation','装修专项','engineering-preapproval',0,'demo.applicant','2026-12-09 11:04:44.342');
+INSERT IGNORE INTO feikong_form_template(template_id,template_name,form_key,sort_order,updated_by,updated_at) VALUES('tpl-renovation','硬修专项','engineering-preapproval',0,'demo.applicant','2026-12-09 11:04:44.342');
 INSERT IGNORE INTO feikong_form_template(template_id,template_name,form_key,sort_order,updated_by,updated_at) VALUES('tpl-rent-house','房租专项','rent-preapproval',0,'demo.applicant','2026-12-09 11:04:44.346');
 INSERT IGNORE INTO feikong_form_template(template_id,template_name,form_key,sort_order,updated_by,updated_at) VALUES('tpl-rent-landlord','房东收款信息','rent-preapproval',0,'demo.applicant','2026-12-09 11:04:44.349');
 INSERT IGNORE INTO feikong_form_template(template_id,template_name,form_key,sort_order,updated_by,updated_at) VALUES('tpl-rent-property','物业费专项','rent-preapproval',0,'demo.applicant','2026-12-09 11:04:44.350');
-INSERT IGNORE INTO feikong_form_template(template_id,template_name,form_key,sort_order,updated_by,updated_at) VALUES('tpl-soft-decoration','软装专项','engineering-preapproval',0,'demo.applicant','2026-12-09 11:04:44.352');
+INSERT IGNORE INTO feikong_form_template(template_id,template_name,form_key,sort_order,updated_by,updated_at) VALUES('tpl-soft-decoration','软装专项','engineering-preapproval',1,'demo.applicant','2026-12-09 11:04:44.352');
 INSERT IGNORE INTO feikong_form_template(template_id,template_name,form_key,sort_order,updated_by,updated_at) VALUES('tpl-software','软件服务专项','software-preapproval',0,'demo.applicant','2026-12-09 11:04:44.354');
 INSERT IGNORE INTO feikong_form_template(template_id,template_name,form_key,sort_order,updated_by,updated_at) VALUES('tpl-training','培训专项','training-preapproval',0,'demo.applicant','2026-12-09 11:04:44.357');
 INSERT IGNORE INTO feikong_form_template(template_id,template_name,form_key,sort_order,updated_by,updated_at) VALUES('tpl-travel','差旅专项','travel-preapproval',0,'demo.applicant','2026-12-09 11:04:44.361');
-INSERT IGNORE INTO feikong_form_template(template_id,template_name,form_key,sort_order,updated_by,updated_at) VALUES('tpl-water-electric','水电专项','engineering-preapproval',0,'demo.applicant','2026-12-09 11:04:44.364');
+INSERT IGNORE INTO feikong_form_template(template_id,template_name,form_key,sort_order,updated_by,updated_at) VALUES('tpl-water-electric','水电专项','engineering-preapproval',2,'demo.applicant','2026-12-09 11:04:44.364');
 INSERT IGNORE INTO feikong_form_template_field(template_field_id,template_id,field_key,field_label,component_type,is_required,grid_width,show_when_linked,sort_order) VALUES(256,'tpl-advertising','projectName','项目名称','text',0,8,1,0);
 INSERT IGNORE INTO feikong_form_template_field(template_field_id,template_id,field_key,field_label,component_type,is_required,grid_width,show_when_linked,sort_order) VALUES(257,'tpl-advertising','estimate','预估含税金额','amount',0,8,1,1);
 INSERT IGNORE INTO feikong_form_template_field(template_field_id,template_id,field_key,field_label,component_type,is_required,grid_width,show_when_linked,sort_order) VALUES(258,'tpl-advertising','taxRate','约定税率','text',0,8,1,2);

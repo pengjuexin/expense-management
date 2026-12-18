@@ -110,18 +110,17 @@
     WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{id} ORDER BY created_at,log_id
   </select>
   <select id="preapprovalOptions" resultType="map">
-    SELECT * FROM feikong_document WHERE organization_id=#{organizationId} AND deleted=0
+    SELECT document_id,organization_id,document_type,document_no,form_id,business_type_id,form_version_id,
+      document_type_name,summary,status,applicant_id,applicant_name,department,account_set_code,total_amount,created_at,submitted_at
+    FROM feikong_document WHERE organization_id=#{organizationId} AND deleted=0
       AND document_type='PREAPPROVAL'
-      AND status IN ('APPROVED','EFFECTIVE','CHANGED','CHANGE_PENDING') ORDER BY submitted_at DESC
+      AND status IN ('APPROVED','EFFECTIVE','CHANGED','CHANGE_PENDING')
+      <if test="formIds != null and formIds.size() > 0">
+        AND form_id IN <foreach collection="formIds" item="formId" open="(" separator="," close=")">#{formId}</foreach>
+      </if>
+    ORDER BY submitted_at DESC
   </select>
-  <select id="projectReimbursements" resultType="map">
-    SELECT d.total_amount, b.source_preapproval_no
-    FROM feikong_document d
-    LEFT JOIN feikong_document_business b
-      ON b.organization_id=d.organization_id AND b.document_type=d.document_type AND b.document_id=d.document_id
-    WHERE d.organization_id=#{organizationId} AND d.deleted=0 AND d.document_type='REIMBURSEMENT'
-      AND d.status IN ('APPROVED','PAID','COMPLETED')
-  </select>
+
   <select id="projectAdvances" resultType="map">
     SELECT d.document_no AS documentNo,d.document_id AS documentId,d.summary,d.status,d.total_amount AS totalAmount,
            b.source_preapproval_no AS sourcePreapprovalNo
@@ -132,6 +131,9 @@
       AND d.status IN ('PENDING_APPROVAL','APPROVED','EFFECTIVE','CHANGED','PAID','COMPLETED','ACCOUNTED')
       AND b.source_preapproval_no IS NOT NULL AND b.source_preapproval_no&lt;&gt;''
       <if test="preapprovalNo != null and preapprovalNo != ''">AND b.source_preapproval_no=#{preapprovalNo}</if>
+      <if test="preapprovalNos != null and preapprovalNos.size() > 0">
+        AND b.source_preapproval_no IN <foreach collection="preapprovalNos" item="sourceNo" open="(" separator="," close=")">#{sourceNo}</foreach>
+      </if>
     ORDER BY d.created_at,d.document_no
   </select>
   <select id="lockPreapprovalByNo" resultType="map">
@@ -208,13 +210,16 @@
     WHERE d.organization_id=#{organizationId} AND d.deleted=0 AND d.document_type='REIMBURSEMENT'
       AND d.status IN ('PENDING_APPROVAL','APPROVED','PAID','COMPLETED','ACCOUNTED')
       AND b.source_preapproval_no IS NOT NULL AND b.source_preapproval_no&lt;&gt;''
+      <if test="preapprovalNos != null and preapprovalNos.size() > 0">
+        AND b.source_preapproval_no IN <foreach collection="preapprovalNos" item="sourceNo" open="(" separator="," close=")">#{sourceNo}</foreach>
+      </if>
     ORDER BY d.created_at, d.document_no
   </select>
   <!-- 历史单据若已完成专用出纳付款节点并生成凭证，也计入付款。 -->
   <select id="projectPaymentAmounts" resultType="map">
     SELECT b.source_preapproval_no AS sourcePreapprovalNo,
            d.document_type AS documentType,
-           COALESCE(NULLIF(TRIM(i.fee_type),''), NULLIF(TRIM(i.project_name),'')) AS specialtyName,
+           COALESCE(NULLIF(TRIM(i.project_name),''), NULLIF(TRIM(i.fee_type),'')) AS specialtyName,
            SUM(COALESCE(i.amount, d.total_amount)) AS committedAmount,
            SUM(CASE WHEN d.status='PAID' OR (
              d.status IN ('APPROVED','COMPLETED','ACCOUNTED') AND v.voucher_id IS NOT NULL
@@ -238,7 +243,10 @@
     WHERE d.organization_id=#{organizationId} AND d.deleted=0 AND d.document_type IN ('REIMBURSEMENT','ADVANCE')
       AND d.status IN ('PENDING_APPROVAL','APPROVED','PAID','COMPLETED','ACCOUNTED')
       AND b.source_preapproval_no IS NOT NULL AND b.source_preapproval_no&lt;&gt;''
-    GROUP BY b.source_preapproval_no, d.document_type, COALESCE(NULLIF(TRIM(i.fee_type),''), NULLIF(TRIM(i.project_name),''))
+      <if test="preapprovalNos != null and preapprovalNos.size() > 0">
+        AND b.source_preapproval_no IN <foreach collection="preapprovalNos" item="sourceNo" open="(" separator="," close=")">#{sourceNo}</foreach>
+      </if>
+    GROUP BY b.source_preapproval_no, d.document_type, COALESCE(NULLIF(TRIM(i.project_name),''), NULLIF(TRIM(i.fee_type),''))
   </select>
   <!-- 提交校验时锁定指定事前审批单下的已占用报销单，读取最新已提交数据，防止并发重复占用额度。 -->
   <select id="lockCommittedReimbursements" resultType="map">

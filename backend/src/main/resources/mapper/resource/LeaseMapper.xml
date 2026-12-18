@@ -3,43 +3,71 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.crown.expense.dao.resource.LeaseMapper">
   <sql id="leaseColumns">
-    lease_id AS id,
-    store_name AS storeName,
-    lessor,
-    address,
-    contract_no AS contractNo,
-    DATE_FORMAT(start_date, '%Y-%m-%d') AS startDate,
-    DATE_FORMAT(end_date, '%Y-%m-%d') AS endDate,
-    monthly_rent AS monthlyRent,
-    property_fee AS propertyFee,
-    area,
-    deposit,
-    unit_rent AS unitRent,
-    rent_increase AS rentIncrease,
-    payment_method AS paymentMethod,
-    meter_power AS meterPower,
-    rent_nature AS rentNature,
-    rent_invoice AS rentInvoice,
-    invoice_method AS invoiceMethod,
-    tax_rate AS taxRate,
-    invoice_unit AS invoiceUnit,
-    expected_invoice_count AS expectedInvoiceCount,
-    invoice_return_status AS invoiceReturnStatus,
-    invoice_period AS invoicePeriod,
-    invoice_issuer AS invoiceIssuer,
-    preapproval_no AS preapprovalNo,
-    registration_no AS registrationNo,
-    preapproval_summary AS preapprovalSummary,
-    account_set_code AS accountSetCode,
-    prepayment_document_no AS prepaymentDocumentNo,
-    paid_amount AS paidAmount,
-    contract_status AS contractStatus,
-    department,
-    negotiator,
-    department_manager AS departmentManager,
-    DATE_FORMAT(sign_date, '%Y-%m-%d') AS signDate,
-    remark,
-    settlement_document_no AS settlementDocumentNo
+    l.lease_id AS id,
+    CASE WHEN NULLIF(TRIM(l.store_name),'') IS NULL OR TRIM(l.store_name)=TRIM(l.preapproval_summary)
+      THEN COALESCE(NULLIF(TRIM(p.department),''),NULLIF(TRIM(l.department),''),l.store_name)
+      ELSE l.store_name END AS storeName,
+    l.lessor,
+    l.address,
+    l.contract_no AS contractNo,
+    DATE_FORMAT(l.start_date, '%Y-%m-%d') AS startDate,
+    DATE_FORMAT(l.end_date, '%Y-%m-%d') AS endDate,
+    l.monthly_rent AS monthlyRent,
+    l.property_fee AS propertyFee,
+    l.area,
+    l.deposit,
+    l.unit_rent AS unitRent,
+    l.rent_increase AS rentIncrease,
+    l.payment_method AS paymentMethod,
+    l.meter_power AS meterPower,
+    l.rent_nature AS rentNature,
+    l.rent_invoice AS rentInvoice,
+    l.invoice_method AS invoiceMethod,
+    l.tax_rate AS taxRate,
+    l.invoice_unit AS invoiceUnit,
+    l.expected_invoice_count AS expectedInvoiceCount,
+    l.invoice_return_status AS invoiceReturnStatus,
+    l.invoice_period AS invoicePeriod,
+    l.invoice_issuer AS invoiceIssuer,
+    l.preapproval_no AS preapprovalNo,
+    l.registration_no AS registrationNo,
+    l.preapproval_summary AS preapprovalSummary,
+    l.account_set_code AS accountSetCode,
+    l.prepayment_document_no AS prepaymentDocumentNo,
+    COALESCE((
+      SELECT SUM(d.total_amount)
+      FROM feikong_document d
+      JOIN feikong_document_business b
+        ON b.organization_id=d.organization_id AND b.document_type=d.document_type AND b.document_id=d.document_id
+      LEFT JOIN feikong_voucher v
+        ON v.organization_id=d.organization_id AND v.document_type=d.document_type AND v.document_id=d.document_id
+      WHERE d.organization_id=l.organization_id AND d.deleted=0 AND d.document_type='ADVANCE'
+        AND d.status IN ('PENDING_APPROVAL','APPROVED','PAID','COMPLETED','ACCOUNTED')
+        AND b.source_preapproval_no=l.preapproval_no
+        AND (d.status='PAID' OR (
+          d.status IN ('APPROVED','COMPLETED','ACCOUNTED') AND v.voucher_id IS NOT NULL
+          AND (v.payment_status='PAID' OR EXISTS (
+            SELECT 1 FROM feikong_approval_instance a
+            JOIN feikong_approval_instance_step s ON s.instance_id=a.instance_id AND s.node_key='__cashier_payment__'
+            JOIN feikong_approval_log al ON al.instance_id=a.instance_id
+              AND al.step_index=s.step_index AND al.action_code='APPROVE'
+            WHERE a.organization_id=d.organization_id AND a.document_type=d.document_type
+              AND a.document_id=d.document_id AND a.status='COMPLETED'
+          ))
+        ))
+    ),0) AS paidAmount,
+    l.contract_status AS contractStatus,
+    l.department,
+    l.negotiator,
+    l.department_manager AS departmentManager,
+    DATE_FORMAT(l.sign_date, '%Y-%m-%d') AS signDate,
+    l.remark
+  </sql>
+
+  <sql id="leaseSource">
+    FROM feikong_resource_lease l
+    LEFT JOIN feikong_document p ON p.organization_id=l.organization_id
+      AND p.document_type='PREAPPROVAL' AND p.document_no=l.preapproval_no AND p.deleted=0
   </sql>
 
   <select id="selectIdByPreapproval" resultType="string">
@@ -80,72 +108,103 @@
 
   <select id="selectAll" resultType="map">
     SELECT <include refid="leaseColumns"/>
-    FROM feikong_resource_lease
-    WHERE organization_id = #{organizationId}
-    ORDER BY sort_order, lease_id
+    <include refid="leaseSource"/>
+    WHERE l.organization_id = #{organizationId}
+    ORDER BY l.sort_order, l.lease_id
   </select>
 
   <select id="page" resultType="map">
     SELECT <include refid="leaseColumns"/>, COUNT(*) OVER() AS totalCount
-    FROM feikong_resource_lease
-    WHERE organization_id = #{organizationId}
+    <include refid="leaseSource"/>
+    WHERE l.organization_id = #{organizationId}
     <include refid="leaseFilters"/>
     <choose>
-      <when test="range != null and range != ''">ORDER BY end_date, lease_id</when>
-      <otherwise>ORDER BY sort_order, lease_id</otherwise>
+      <when test="range != null and range != ''">ORDER BY l.end_date, l.lease_id</when>
+      <otherwise>ORDER BY l.sort_order, l.lease_id</otherwise>
     </choose>
     LIMIT #{limit} OFFSET #{offset}
   </select>
 
   <sql id="leaseFilters">
-    <if test="store != null and store != ''">AND store_name LIKE CONCAT('%',#{store},'%')</if>
-    <if test="lessor != null and lessor != ''">AND lessor LIKE CONCAT('%',#{lessor},'%')</if>
-    <if test="invoice != null and invoice != ''">AND invoice_method LIKE CONCAT('%',#{invoice},'%')</if>
-    <if test="contractNo != null and contractNo != ''">AND contract_no LIKE CONCAT('%',#{contractNo},'%')</if>
-    <if test="status == '已结清'">AND contract_status='已结清'</if>
-    <if test="status == '已到期'">AND COALESCE(contract_status,'')&lt;&gt;'已结清' AND end_date &lt; CURRENT_DATE()</if>
-    <if test="status == '执行中'">AND COALESCE(contract_status,'')&lt;&gt;'已结清' AND end_date &gt; DATE_ADD(CURRENT_DATE(), INTERVAL 30 DAY)</if>
+    <if test="store != null and store != ''">
+      AND (CASE WHEN NULLIF(TRIM(l.store_name),'') IS NULL OR TRIM(l.store_name)=TRIM(l.preapproval_summary)
+        THEN COALESCE(NULLIF(TRIM(p.department),''),NULLIF(TRIM(l.department),''),l.store_name)
+        ELSE l.store_name END) LIKE CONCAT('%',#{store},'%')
+    </if>
+    <if test="lessor != null and lessor != ''">AND l.lessor LIKE CONCAT('%',#{lessor},'%')</if>
+    <if test="invoice != null and invoice != ''">AND l.invoice_method LIKE CONCAT('%',#{invoice},'%')</if>
+    <if test="contractNo != null and contractNo != ''">AND l.contract_no LIKE CONCAT('%',#{contractNo},'%')</if>
+    <if test="status == '已结清'">AND l.contract_status='已结清'</if>
+    <if test="status == '已到期'">AND COALESCE(l.contract_status,'')&lt;&gt;'已结清' AND l.end_date &lt; CURRENT_DATE()</if>
+    <if test="status == '执行中'">AND COALESCE(l.contract_status,'')&lt;&gt;'已结清' AND l.end_date &gt; DATE_ADD(CURRENT_DATE(), INTERVAL 30 DAY)</if>
     <if test="range != null and range != ''">
-      AND COALESCE(contract_status,'')&lt;&gt;'已结清'
-      AND end_date BETWEEN CURRENT_DATE() AND DATE_ADD(CURRENT_DATE(), INTERVAL #{range} DAY)
+      AND COALESCE(l.contract_status,'')&lt;&gt;'已结清'
+      AND l.end_date BETWEEN CURRENT_DATE() AND DATE_ADD(CURRENT_DATE(), INTERVAL #{range} DAY)
     </if>
   </sql>
 
   <select id="selectOne" resultType="map">
     SELECT <include refid="leaseColumns"/>
-    FROM feikong_resource_lease
-    WHERE organization_id = #{organizationId} AND lease_id = #{id}
+    <include refid="leaseSource"/>
+    WHERE l.organization_id = #{organizationId} AND l.lease_id = #{id}
   </select>
 
   <select id="selectPrepayments" resultType="map">
-    SELECT lease_id AS leaseId,
-           document_no AS documentNo,
-           summary,
-           amount,
-           DATE_FORMAT(payment_date, '%Y-%m-%d') AS date,
-           invoice_method AS invoiceMethod,
-           tax_rate AS taxRate,
-           payee_name AS payeeName,
-           bank_account AS bankAccount,
-           status
-    FROM feikong_resource_lease_prepayment
-    WHERE organization_id = #{organizationId}
-      AND lease_id IN
-      <foreach collection="leaseIds" item="leaseId" open="(" separator="," close=")">#{leaseId}</foreach>
-    ORDER BY lease_id, line_no
+    SELECT linked.leaseId,linked.documentNo,linked.summary,linked.amount,linked.date,
+           linked.invoiceMethod,linked.taxRate,linked.payeeName,linked.bankAccount,linked.status
+    FROM (
+      SELECT l.lease_id AS leaseId,d.document_no AS documentNo,d.summary,
+             COALESCE(NULLIF(b.prepayment_amount,0),d.total_amount) AS amount,
+             DATE_FORMAT(COALESCE(v.paid_at,d.submitted_at,d.created_at),'%Y-%m-%d') AS date,
+             COALESCE(b.invoice_type,'') AS invoiceMethod,COALESCE(b.tax_rate_text,'') AS taxRate,
+             pd.payee_name AS payeeName,pd.bank_account AS bankAccount,
+             CASE WHEN v.payment_status='PAID' OR d.status='PAID' THEN '已付款'
+               WHEN d.status='PENDING_APPROVAL' THEN '审批中' ELSE d.status END AS status,
+             d.created_at AS sortAt
+      FROM feikong_resource_lease l
+      JOIN feikong_document_business b ON b.organization_id=l.organization_id
+        AND b.document_type='ADVANCE' AND b.source_preapproval_no=l.preapproval_no
+      JOIN feikong_document d ON d.organization_id=b.organization_id
+        AND d.document_type=b.document_type AND d.document_id=b.document_id AND d.deleted=0
+      LEFT JOIN feikong_voucher v ON v.organization_id=d.organization_id
+        AND v.document_type=d.document_type AND v.document_id=d.document_id
+      LEFT JOIN feikong_payment_detail pd ON pd.organization_id=d.organization_id
+        AND pd.document_type=d.document_type AND pd.document_id=d.document_id AND pd.line_no=0
+      WHERE l.organization_id=#{organizationId}
+        AND l.lease_id IN <foreach collection="leaseIds" item="leaseId" open="(" separator="," close=")">#{leaseId}</foreach>
+        AND d.status IN ('PENDING_APPROVAL','APPROVED','EFFECTIVE','CHANGED','PAID','COMPLETED','ACCOUNTED')
+      UNION ALL
+      SELECT lp.lease_id AS leaseId,lp.document_no AS documentNo,lp.summary,lp.amount,
+             DATE_FORMAT(lp.payment_date,'%Y-%m-%d') AS date,lp.invoice_method AS invoiceMethod,
+             lp.tax_rate AS taxRate,lp.payee_name AS payeeName,lp.bank_account AS bankAccount,
+             lp.status,lp.payment_date AS sortAt
+      FROM feikong_resource_lease_prepayment lp
+      WHERE lp.organization_id=#{organizationId}
+        AND lp.lease_id IN <foreach collection="leaseIds" item="leaseId" open="(" separator="," close=")">#{leaseId}</foreach>
+        AND NOT EXISTS (
+          SELECT 1 FROM feikong_resource_lease l
+          JOIN feikong_document_business b ON b.organization_id=l.organization_id
+            AND b.document_type='ADVANCE' AND b.source_preapproval_no=l.preapproval_no
+          JOIN feikong_document d ON d.organization_id=b.organization_id
+            AND d.document_type=b.document_type AND d.document_id=b.document_id AND d.deleted=0
+          WHERE l.organization_id=lp.organization_id AND l.lease_id=lp.lease_id
+            AND d.document_no=lp.document_no
+        )
+    ) linked
+    ORDER BY linked.leaseId,linked.date,linked.documentNo
   </select>
 
   <select id="selectHistoryContracts" resultType="map">
     SELECT lease_id AS leaseId,
-           contract_no AS contractNo,
-           DATE_FORMAT(start_date, '%Y-%m-%d') AS startDate,
-           DATE_FORMAT(end_date, '%Y-%m-%d') AS endDate,
-           area,
-           monthly_rent AS monthlyRent,
-           deposit,
-           unit_rent AS unitRent,
-           property_fee AS propertyFee,
-           payment_method AS paymentMethod,
+           l.contract_no AS contractNo,
+           DATE_FORMAT(l.start_date, '%Y-%m-%d') AS startDate,
+           DATE_FORMAT(l.end_date, '%Y-%m-%d') AS endDate,
+           l.area,
+           l.monthly_rent AS monthlyRent,
+           l.deposit,
+           l.unit_rent AS unitRent,
+           l.property_fee AS propertyFee,
+           l.payment_method AS paymentMethod,
            status
     FROM feikong_resource_lease_history
     WHERE organization_id = #{organizationId}
@@ -154,13 +213,4 @@
     ORDER BY lease_id, line_no
   </select>
 
-  <select id="selectFiles" resultType="map">
-    SELECT lease_id AS leaseId,
-           file_name AS fileName
-    FROM feikong_resource_lease_file
-    WHERE organization_id = #{organizationId}
-      AND lease_id IN
-      <foreach collection="leaseIds" item="leaseId" open="(" separator="," close=")">#{leaseId}</foreach>
-    ORDER BY lease_id, line_no
-  </select>
 </mapper>

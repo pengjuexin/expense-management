@@ -68,6 +68,11 @@ public class FinanceAction {
         return ApiEnvelope.ok(finance.push(id, body.path("allowWithoutWireFee").asBoolean(false), actor));
     }
 
+    @PostMapping("/finance/vouchers/{id}/simulate-payment-success")
+    public ApiEnvelope<JsonNode> simulatePaymentSuccess(@PathVariable String id, HttpServletRequest request) {
+        return ApiEnvelope.ok(finance.simulatePaymentSuccess(id, actors.current(request)));
+    }
+
     @PostMapping(value = "/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     /** 执行业务处理；关键参数：file、request。 */
     public ApiEnvelope<Map<String, Object>> upload(@RequestPart("file") MultipartFile file, HttpServletRequest request) throws IOException {

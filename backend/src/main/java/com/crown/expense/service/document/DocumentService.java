@@ -53,11 +53,10 @@ public interface DocumentService {
     void resolvePendingChange(String type, String id, boolean approved);
 
     /** 执行业务处理；关键参数：actor。 */
-    List<JsonNode> preapprovalOptions(Actor actor);
+    List<JsonNode> preapprovalOptions(Actor actor, List<String> formIds);
     boolean canReadAllPreapprovals(Actor actor);
 
     /** 执行业务处理；关键参数：actor。 */
-    List<JsonNode> projectLedger(Actor actor);
     PageResult<JsonNode> pageProjectLedger(int pageNum, int pageSize, String preapprovalNo, String projectName, String department, String applicant, String status, Actor actor);
     JsonNode projectLedgerDetail(String documentId, Actor actor);
 

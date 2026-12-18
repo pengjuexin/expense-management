@@ -31,6 +31,7 @@ function statusOf(row) {
   const value = row.pushStatus || row.state || row.status || '';
   if (['PUSHED', 'SUCCESS', 'COMPLETED'].includes(value)) return '已推送';
   if (['FAILED', 'PUSH_FAILED', 'ERROR'].includes(value)) return '推送失败';
+  if (paymentStatus === 'PAID') return '已付款';
   if (['GENERATED', 'PENDING', '待推送', '待推送 U9'].includes(value)) return '已生成';
   return value || '已生成';
 }
@@ -280,6 +281,20 @@ export default function Vouchers() {
     });
   };
 
+  const simulatePaymentSuccess = async (row) => {
+    const id = row.id ?? row.documentNo;
+    setBusyId(String(id));
+    try {
+      await api.simulateFinancePaymentSuccess(id);
+      message.success('已模拟收到对方系统的付款成功结果');
+      await load();
+    } catch (failure) {
+      reportRequestError(failure, '模拟付款失败');
+    } finally {
+      setBusyId('');
+    }
+  };
+
   const addWireFee = () => {
     if (!detailData) return;
     const existingLines = linesOf(detailData);
@@ -360,8 +375,9 @@ export default function Vouchers() {
     { title: '借方合计', align: 'right', width: 126, render: (_, row) => <b>{formatCnyAmount(totalsOf(row).debit)}</b> },
     { title: '贷方合计', align: 'right', width: 126, render: (_, row) => <b>{formatCnyAmount(totalsOf(row).credit)}</b> },
     { title: '状态', width: 99, render: (_, row) => <StatusTag value={statusOf(row)} /> },
-    { title: '操作', key: 'action', width: 135, render: (_, row) => <Space className="table-actions voucher-row-actions" size={10}>
+    { title: '操作', key: 'action', width: 270, render: (_, row) => <Space className="table-actions voucher-row-actions" size={10}>
       <Button type="link" onClick={() => openVoucher(row)}>查看凭证</Button>
+      {row.canSimulatePayment && <Button type="link" loading={busyId === String(row.id ?? row.documentNo)} onClick={() => simulatePaymentSuccess(row)}>模拟付款成功</Button>}
       {!['未付款', '已推送'].includes(statusOf(row)) && <Button type="link" loading={busyId === String(row.id ?? row.documentNo)} onClick={() => pushVoucher(row)}>推送U9</Button>}
     </Space> },
   ];
@@ -381,7 +397,7 @@ export default function Vouchers() {
           <Button onClick={() => { setDraftFilters(EMPTY_FILTERS); setFilters(EMPTY_FILTERS); load(1, page.pageSize, EMPTY_FILTERS); }}>重置</Button>
         </Space>
         {showMoreFilters && <label>状态<Select value={draftFilters.status || undefined} placeholder="请选择状态" allowClear onChange={(value) => setDraftFilters((current) => ({ ...current, status: value || '' }))}>
-          {['未付款', '已生成', '已推送', '推送失败'].map((value) => <Option key={value} value={value}>{value}</Option>)}
+          {['未付款', '已付款', '已生成', '已推送', '推送失败'].map((value) => <Option key={value} value={value}>{value}</Option>)}
         </Select></label>}
       </div>
     </Card>

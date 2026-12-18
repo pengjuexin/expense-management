@@ -283,8 +283,8 @@
            form_key AS formKey, sort_order AS sortOrder
     FROM feikong_form_template
     ORDER BY CASE template_id
-      WHEN 'tpl-aircon' THEN 0 WHEN 'tpl-renovation' THEN 1
-      WHEN 'tpl-soft-decoration' THEN 2 WHEN 'tpl-water-electric' THEN 3
+      WHEN 'tpl-renovation' THEN 0 WHEN 'tpl-soft-decoration' THEN 1
+      WHEN 'tpl-water-electric' THEN 2 WHEN 'tpl-aircon' THEN 3
       ELSE 100 END, sort_order, template_id
   </select>
   <select id="selectFormTemplateFields" resultType="map">

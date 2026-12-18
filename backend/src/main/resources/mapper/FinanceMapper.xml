@@ -27,6 +27,7 @@
     <if test="summary != null and summary != ''">AND v.summary LIKE CONCAT('%',#{summary},'%')</if>
     <if test="department != null and department != ''">AND v.department LIKE CONCAT('%',#{department},'%')</if>
     <if test="status == '未付款'">AND v.payment_status='UNPAID'</if>
+    <if test="status == '已付款'">AND v.payment_status='PAID' AND v.push_status IN ('GENERATED','PENDING')</if>
     <if test="status == '已推送'">AND v.payment_status='PAID' AND v.push_status IN ('PUSHED','SUCCESS','COMPLETED')</if>
     <if test="status == '推送失败'">AND v.payment_status='PAID' AND v.push_status IN ('FAILED','PUSH_FAILED','ERROR')</if>
     <if test="status == '已生成'">AND v.payment_status='PAID' AND v.push_status IN ('GENERATED','PENDING')</if>
@@ -36,6 +37,7 @@
   <select id="voucherByIdOrNumber" resultType="map">SELECT <include refid="voucherColumns"/> <include refid="approvedVoucherSource"/> AND (v.voucher_id=#{id} OR v.document_no=#{id}) LIMIT 1</select>
   <update id="updateVoucherEntries">UPDATE feikong_voucher SET entries_json=CAST(#{entriesJson} AS JSON),debit_total=#{debitTotal},credit_total=#{creditTotal},wire_fee_confirmed=#{wireFeeConfirmed} WHERE organization_id=#{organizationId} AND voucher_id=#{id} AND push_status&lt;&gt;'PUSHED'</update>
   <update id="markVoucherPushed">UPDATE feikong_voucher SET push_status='PUSHED',pushed_at=CURRENT_TIMESTAMP(3) WHERE voucher_id=#{id}</update>
+  <update id="markVoucherPaid">UPDATE feikong_voucher SET payment_status='PAID',paid_at=CURRENT_TIMESTAMP(3) WHERE organization_id=#{organizationId} AND voucher_id=#{id} AND payment_status='UNPAID'</update>
   <select id="invoiceClaimCount" resultType="int">SELECT COUNT(*) FROM feikong_invoice_claim WHERE organization_id=#{organizationId} AND UPPER(invoice_no)=#{invoiceNo} AND document_id&lt;&gt;#{documentId}</select>
   <delete id="deleteInvoiceClaims">DELETE FROM feikong_invoice_claim WHERE organization_id=#{organizationId} AND document_type=#{type} AND document_id=#{documentId}</delete>
   <select id="findClaimedInvoice" resultType="string">

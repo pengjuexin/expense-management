@@ -73,6 +73,9 @@ export const api = {
   pushFinanceVoucher: (id, allowWithoutWireFee = false) => request('/finance/vouchers/' + encodeURIComponent(id) + '/actions', {
     method: 'POST', body: JSON.stringify({ action: 'push', allowWithoutWireFee }),
   }),
+  simulateFinancePaymentSuccess: (id) => request('/finance/vouchers/' + encodeURIComponent(id) + '/simulate-payment-success', {
+    method: 'POST',
+  }),
   getConfigCatalog: () => request('/config/catalog/tree'),
   getLedgerSubjects: () => request('/config/ledger-subjects'),
   getPublishedConfigCatalog: () => request('/config/catalog/tree/active'),
@@ -152,7 +155,12 @@ export const api = {
   deleteManagedProject: (id) => request('/settings/projects/' + encodeURIComponent(id), { method: 'DELETE' }),
   listDepartments: () => request('/directory/departments'),
   getFlow: (type) => request('/config/flows/' + encodeURIComponent(type) + '/active'),
-  listEffectivePreapprovals: () => request('/documents/preapproval-options'),
+  listEffectivePreapprovals: (formIds = []) => {
+    const query = new URLSearchParams();
+    (formIds || []).filter(Boolean).forEach((formId) => query.append('formIds', formId));
+    const queryString = query.toString();
+    return request('/documents/preapproval-options' + (queryString ? '?' + queryString : ''));
+  },
   canReadAllPreapprovals: () => request('/documents/preapproval-access', { silent: true }),
   getForm: (type) => request('/config/forms/' + encodeURIComponent(type) + '/active'),
   getFormVersion: (type, versionId) => request('/config/forms/' + type + '/versions/' + versionId),

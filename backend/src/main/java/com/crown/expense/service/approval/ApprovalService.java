@@ -78,12 +78,10 @@ public interface ApprovalService {
                    String actionLabel, String opinion);
 
     /** 查询数据；关键参数：tab、actor。 */
-    List<JsonNode> list(String tab, Actor actor);
     PageResult<JsonNode> page(String tab, int pageNum, int pageSize, String documentNo, String businessType,
                               String summary, String applicant, String status, Actor actor);
 
     /** 执行业务处理；关键参数：actor。 */
-    List<JsonNode> todos(Actor actor);
 
     /** 查询单据当前审批实例的流程跟踪信息：步骤快照、待审批任务和具体审批人。 */
     Map<String, Object> tracking(String organizationId, String type, String documentId, Actor actor);

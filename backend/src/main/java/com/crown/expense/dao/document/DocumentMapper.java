@@ -38,17 +38,17 @@ public interface DocumentMapper {
     Map<String, Object> findByDocumentNo(@Param("type") String type, @Param("documentNo") String documentNo, @Param("organizationId") String organizationId);
     Map<String, Object> lockById(@Param("type") String type, @Param("id") String id, @Param("organizationId") String organizationId);
     List<Map<String, Object>> approvalHistory(@Param("organizationId") String organizationId, @Param("type") String type, @Param("id") String id);
-    List<Map<String, Object>> preapprovalOptions(@Param("organizationId") String organizationId);
-    List<Map<String, Object>> projectReimbursements(@Param("organizationId") String organizationId);
-    List<Map<String, Object>> projectAdvances(@Param("organizationId") String organizationId, @Param("preapprovalNo") String preapprovalNo);
+    List<Map<String, Object>> preapprovalOptions(@Param("organizationId") String organizationId, @Param("formIds") List<String> formIds);
+    List<Map<String, Object>> projectAdvances(@Param("organizationId") String organizationId, @Param("preapprovalNo") String preapprovalNo,
+                                               @Param("preapprovalNos") List<String> preapprovalNos);
     Map<String, Object> lockPreapprovalByNo(@Param("organizationId") String organizationId, @Param("documentNo") String documentNo);
     List<Map<String, Object>> pageProjectLedger(@Param("organizationId") String organizationId, @Param("preapprovalNo") String preapprovalNo, @Param("projectName") String projectName,
                             @Param("department") String department, @Param("applicant") String applicant, @Param("status") String status,
                             @Param("limit") int limit, @Param("offset") long offset);
     Map<String, Object> projectLedgerDetail(@Param("organizationId") String organizationId, @Param("documentId") String documentId);
     Map<String, Object> latestPendingChange(@Param("type") String type, @Param("id") String id);
-    List<Map<String, Object>> budgetCommittedReimbursements(@Param("organizationId") String organizationId);
-    List<Map<String, Object>> projectPaymentAmounts(@Param("organizationId") String organizationId);
+    List<Map<String, Object>> budgetCommittedReimbursements(@Param("organizationId") String organizationId, @Param("preapprovalNos") List<String> preapprovalNos);
+    List<Map<String, Object>> projectPaymentAmounts(@Param("organizationId") String organizationId, @Param("preapprovalNos") List<String> preapprovalNos);
     List<Map<String, Object>> lockCommittedReimbursements(@Param("organizationId") String organizationId, @Param("preapprovalNo") String preapprovalNo);
     int updateApprovalStatus(@Param("type") String type, @Param("status") String status, @Param("organizationId") String organizationId, @Param("documentId") String documentId);
 }

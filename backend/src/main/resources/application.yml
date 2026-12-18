@@ -65,6 +65,9 @@ app:
     verify:
       # 本地未配置税局查验凭证时使用模拟结果，避免无法提交报销单。
       mock: ${INVOICE_VERIFY_MOCK:true}
+  finance:
+    payment:
+      mock: ${FINANCE_PAYMENT_MOCK:true}
 logging:
   level:
     "[com.crown.expense]": INFO

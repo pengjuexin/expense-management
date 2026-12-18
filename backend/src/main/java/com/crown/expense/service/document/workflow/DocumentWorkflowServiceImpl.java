@@ -38,7 +38,7 @@ public class DocumentWorkflowServiceImpl implements DocumentWorkflowService {
     }
 
     /** 执行业务处理；关键参数：actor。 */
-    public java.util.List<JsonNode> preapprovalOptions(Actor actor) { return documents.preapprovalOptions(actor); }
+    public java.util.List<JsonNode> preapprovalOptions(Actor actor, java.util.List<String> formIds) { return documents.preapprovalOptions(actor, formIds); }
 
     @Override
     public boolean canReadAllPreapprovals(Actor actor) { return documents.canReadAllPreapprovals(actor); }
@@ -59,7 +59,6 @@ public class DocumentWorkflowServiceImpl implements DocumentWorkflowService {
     public void delete(String type, String id, Actor actor) { documents.delete(type, id, actor); }
 
     /** 执行业务处理；关键参数：actor。 */
-    public java.util.List<JsonNode> projectLedger(Actor actor) { return documents.projectLedger(actor); }
 
     public PageResult<JsonNode> pageProjectLedger(int pageNum, int pageSize, String preapprovalNo, String projectName, String department, String applicant, String status, Actor actor) {
         return documents.pageProjectLedger(pageNum, pageSize, preapprovalNo, projectName, department, applicant, status, actor);

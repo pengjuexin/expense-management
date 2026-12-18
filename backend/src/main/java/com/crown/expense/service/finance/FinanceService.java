@@ -22,6 +22,7 @@ public interface FinanceService {
 
     /** 执行业务处理；关键参数：id、allowWithoutWireFee、actor。 */
     JsonNode push(String id, boolean allowWithoutWireFee, Actor actor);
+    JsonNode simulatePaymentSuccess(String id, Actor actor);
 
     /** 单张发票查验；批量场景由调用方并发发起多次单张查验。 */
     JsonNode verifyInvoice(JsonNode body, Actor actor);
