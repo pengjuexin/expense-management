@@ -127,6 +127,7 @@ export default function Staff() {
   const [paymentMethodModalVisible, setPaymentMethodModalVisible] = useState(false);
   const [editingPaymentMethod, setEditingPaymentMethod] = useState(null);
   const [paymentMethodSubjectCode, setPaymentMethodSubjectCode] = useState('');
+  const [paymentMethodChannelName, setPaymentMethodChannelName] = useState('');
   const [paymentMethodAccount, setPaymentMethodAccount] = useState('');
   const [savingPaymentMethod, setSavingPaymentMethod] = useState(false);
 
@@ -204,18 +205,23 @@ export default function Staff() {
   const openPaymentMethodEditor = (method = null) => {
     setEditingPaymentMethod(method);
     setPaymentMethodSubjectCode(method?.subjectCode || '');
+    setPaymentMethodChannelName(method?.paymentChannelName || '');
     setPaymentMethodAccount(method?.auxiliaryAccount || '');
     setPaymentMethodModalVisible(true);
   };
 
   const savePaymentMethod = async () => {
-    if (!selected?.code || !paymentMethodSubjectCode || !paymentMethodAccount.trim()) {
-      message.warning('请选择账户类型并填写支付账号');
+    if (!selected?.code || !paymentMethodSubjectCode || !paymentMethodChannelName.trim() || !paymentMethodAccount.trim()) {
+      message.warning('请选择账户类型，并填写银行名称/支付途径和支付账号');
       return;
     }
     setSavingPaymentMethod(true);
     try {
-      const payload = { subjectCode: paymentMethodSubjectCode, auxiliaryAccount: paymentMethodAccount.trim() };
+      const payload = {
+        subjectCode: paymentMethodSubjectCode,
+        paymentChannelName: paymentMethodChannelName.trim(),
+        auxiliaryAccount: paymentMethodAccount.trim(),
+      };
       if (editingPaymentMethod) {
         await api.updateAccountPaymentMethod(selected.code, editingPaymentMethod.paymentMethodId, payload);
         message.success('支付方式已更新');
@@ -388,6 +394,7 @@ export default function Staff() {
   const paymentMethodColumns = [
     { title: '序号', key: 'index', width: 72, render: (_, __, index) => index + 1 },
     { title: '账户类型', dataIndex: 'subjectName', width: 150, render: (value) => value || '—' },
+    { title: '银行名称/支付途径', dataIndex: 'paymentChannelName', width: 190, render: (value) => value || '—' },
     { title: '支付账号', dataIndex: 'auxiliaryAccount', render: (value) => value || '—' },
     { title: '操作', key: 'actions', width: 142, render: (_, method) => <div className="staff-payment-method-actions">
       <Button type="link" size="small" icon={<EditOutlined />} onClick={() => openPaymentMethodEditor(method)}>编辑</Button>
@@ -476,7 +483,7 @@ export default function Staff() {
           extra={<Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => openPaymentMethodEditor()}>添加支付方式</Button>}
           bodyStyle={{ padding: 0 }}>
           <Table className="staff-payment-method-table" rowKey="paymentMethodId" size="small" columns={paymentMethodColumns}
-            dataSource={accountPaymentMethods} loading={paymentMethodsLoading} pagination={false}
+            dataSource={accountPaymentMethods} loading={paymentMethodsLoading} pagination={false} scroll={{ x: 760 }}
             locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="该账套暂未配置支付方式" /> }} />
         </Card>}
         <Card className="organization-children-card staff-employee-card"
@@ -517,12 +524,19 @@ export default function Staff() {
     </div>
     <Modal visible={paymentMethodModalVisible} title={editingPaymentMethod ? '编辑支付方式' : '添加支付方式'}
       okText="保存" cancelText="取消" confirmLoading={savingPaymentMethod}
-      okButtonProps={{ disabled: !paymentMethodSubjectCode || !paymentMethodAccount.trim() }}
+      okButtonProps={{ disabled: !paymentMethodSubjectCode || !paymentMethodChannelName.trim() || !paymentMethodAccount.trim() }}
       onCancel={() => !savingPaymentMethod && setPaymentMethodModalVisible(false)} onOk={savePaymentMethod}>
       <div className="staff-payment-method-form">
         <label><Typography.Text>账户类型</Typography.Text>
           <Select value={paymentMethodSubjectCode || undefined} placeholder="请选择账户类型"
             options={PAYMENT_ACCOUNT_TYPES} onChange={setPaymentMethodSubjectCode} />
+        </label>
+        <label><Typography.Text>银行名称/支付途径</Typography.Text>
+          <Input maxLength={128} value={paymentMethodChannelName}
+            placeholder={paymentMethodSubjectCode === '100203'
+              ? '请输入支付途径，如微信、天猫'
+              : '请输入银行名称，如工商银行、兴业银行'}
+            onChange={(event) => setPaymentMethodChannelName(event.target.value)} />
         </label>
         <label><Typography.Text>支付账号</Typography.Text>
           <Input maxLength={128} value={paymentMethodAccount} placeholder="请输入支付账号"

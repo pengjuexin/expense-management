@@ -86,22 +86,22 @@ public class RoleAction {
         return ApiEnvelope.ok(roleService.assignMembers(id, body, actors.current(request)));
     }
 
-    @PutMapping("/settings/roles/{roleId}/members/{memberId}")
+    @PutMapping("/settings/roles/{roleId}/members/{roleMemberId}")
     /** 更新成员管理范围；body 携带 scope。 */
-    public ApiEnvelope<RoleMember> updateMember(@PathVariable String roleId, @PathVariable String memberId,
+    public ApiEnvelope<RoleMember> updateMember(@PathVariable String roleId, @PathVariable String roleMemberId,
                                                 @RequestBody JsonNode body, HttpServletRequest request) {
-        return ApiEnvelope.ok(roleService.updateMember(roleId, memberId, body, actors.current(request)));
+        return ApiEnvelope.ok(roleService.updateMember(roleId, roleMemberId, body, actors.current(request)));
     }
 
-    @DeleteMapping("/settings/roles/{roleId}/members/{memberId}")
-    /** 移除单个成员；关键参数：roleId、memberId、request。 */
-    public ApiEnvelope<Void> removeMember(@PathVariable String roleId, @PathVariable String memberId, HttpServletRequest request) {
-        roleService.removeMember(roleId, memberId, actors.current(request));
+    @DeleteMapping("/settings/roles/{roleId}/members/{roleMemberId}")
+    /** 移除单个成员；关键参数：roleId、roleMemberId、request。 */
+    public ApiEnvelope<Void> removeMember(@PathVariable String roleId, @PathVariable String roleMemberId, HttpServletRequest request) {
+        roleService.removeMember(roleId, roleMemberId, actors.current(request));
         return ApiEnvelope.ok(null);
     }
 
     @PostMapping("/settings/roles/{id}/members/bulk-delete")
-    /** 批量移除成员；body 携带 memberIds。 */
+    /** 批量移除成员；body 携带 roleMemberIds。 */
     public ApiEnvelope<Void> removeMembers(@PathVariable String id, @RequestBody JsonNode body, HttpServletRequest request) {
         roleService.removeMembers(id, body, actors.current(request));
         return ApiEnvelope.ok(null);

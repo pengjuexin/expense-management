@@ -54,6 +54,7 @@ public interface DocumentService {
 
     /** 执行业务处理；关键参数：actor。 */
     List<JsonNode> preapprovalOptions(Actor actor);
+    boolean canReadAllPreapprovals(Actor actor);
 
     /** 执行业务处理；关键参数：actor。 */
     List<JsonNode> projectLedger(Actor actor);

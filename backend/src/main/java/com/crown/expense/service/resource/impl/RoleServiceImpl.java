@@ -124,38 +124,34 @@ public class RoleServiceImpl implements RoleService {
                 if (userId == null || userId.isBlank()) continue;
                 RoleMember member = buildMember(roleId, userId, scope, actor);
                 mapper.upsertMember(member, actor.organizationId(), actor.id());
-                saved.add(mapper.selectMember(actor.organizationId(), member.getId()));
+                saved.add(mapper.selectMember(actor.organizationId(), roleId, member.getId()));
             }
         }
         return saved;
     }
 
     @Override
-    public RoleMember updateMember(String roleId, String memberId, JsonNode body, Actor actor) {
-        String id = roleId + ":" + memberId;
-        RoleMember current = mapper.selectMember(actor.organizationId(), id);
+    public RoleMember updateMember(String roleId, String roleMemberId, JsonNode body, Actor actor) {
+        RoleMember current = mapper.selectMember(actor.organizationId(), roleId, roleMemberId);
         if (current == null) throw ApiException.notFound("角色成员不存在");
         current.setScope(readScope(body));
         mapper.upsertMember(current, actor.organizationId(), actor.id());
-        return mapper.selectMember(actor.organizationId(), id);
+        return mapper.selectMember(actor.organizationId(), roleId, roleMemberId);
     }
 
     @Override
-    public void removeMember(String roleId, String memberId, Actor actor) {
-        mapper.deleteMember(actor.organizationId(), roleId + ":" + memberId);
+    public void removeMember(String roleId, String roleMemberId, Actor actor) {
+        mapper.deleteMember(actor.organizationId(), roleId, roleMemberId);
     }
 
     @Override
     public void removeMembers(String roleId, JsonNode body, Actor actor) {
-        JsonNode ids = body == null ? null : body.get("memberIds");
+        JsonNode ids = body == null ? null : body.get("roleMemberIds");
         if (ids == null || !ids.isArray()) return;
         for (JsonNode item : ids) {
-            String value = item.isObject()
-                    ? jsons.text(item, "memberId", jsons.text(item, "id", ""))
-                    : item.asText();
+            String value = item.isObject() ? jsons.text(item, "id", "") : item.asText();
             if (value == null || value.isBlank()) continue;
-            String key = value.startsWith(roleId + ":") ? value : roleId + ":" + value;
-            mapper.deleteMember(actor.organizationId(), key);
+            mapper.deleteMember(actor.organizationId(), roleId, value);
         }
     }
 
@@ -165,7 +161,6 @@ public class RoleServiceImpl implements RoleService {
         RoleMember member = new RoleMember();
         member.setId(roleId + ":" + userId);
         member.setRoleId(roleId);
-        member.setMemberId(userId);
         member.setUserId(userId);
         member.setStaffId(userId);
         if (staff != null) {
@@ -199,7 +194,6 @@ public class RoleServiceImpl implements RoleService {
 
     /** 保证字符串字段非空，满足数据库 NOT NULL 约束。 */
     private static void normalizeMember(RoleMember member) {
-        member.setMemberId(emptyIfNull(member.getMemberId()));
         member.setUserId(emptyIfNull(member.getUserId()));
         member.setStaffId(emptyIfNull(member.getStaffId()));
         member.setName(emptyIfNull(member.getName()));

@@ -28,9 +28,9 @@ function normalizeDeptNode(dept) {
   };
 }
 
-/** 角色成员关联的员工档案：优先 staffId，其次兼容 userId / memberId。 */
+/** 角色成员关联的员工档案：优先 staffId，其次兼容 userId。 */
 function resolveMemberStaff(staffById, member) {
-  for (const key of [member?.staffId, member?.userId, member?.memberId]) {
+  for (const key of [member?.staffId, member?.userId]) {
     if (key && staffById[key]) return staffById[key];
   }
   return null;
@@ -61,47 +61,50 @@ function buildIdentityData(roles, staffRows, organization) {
   const staffById = {};
   (staffRows || []).forEach((staff) => { if (staff?.id) staffById[staff.id] = staff; });
 
-  const peopleByPersonKey = new Map();
+  const peopleByUserId = new Map();
+  const actorIdByAlias = {};
   (roles || []).filter((role) => role.enabled !== false).forEach((role) => {
     (role.members || []).filter(isActiveRoleMember).forEach((member) => {
-      // 同一人员拥有多个角色时，不同角色成员记录可能分别用 userId / memberId / staffId 标识；
-      // 以员工档案标识为人员主键合并全部角色，切换身份后后端按同一人员解析所有角色管理范围。
-      const personKey = member.staffId || member.userId || member.memberId;
-      if (!personKey) return;
       const staff = resolveMemberStaff(staffById, member);
+      // 同一人员拥有多个角色时，不同角色成员记录可能分别用 userId / staffId 标识；
+      // 本地身份统一用员工档案 ID 合并全部角色，避免同一员工出现两次、待办按错误 ID 过滤。
+      const userId = staff?.id || member.staffId || member.userId;
+      if (!userId) return;
+      [member.userId, member.staffId, userId].filter(Boolean)
+        .forEach((alias) => { actorIdByAlias[alias] = userId; });
       let orgId = staff?.orgId || '';
       if (!orgId && member.department && orgIdsByName[member.department]?.length === 1) {
         orgId = orgIdsByName[member.department][0];
       }
-      let person = peopleByPersonKey.get(personKey);
+      let person = peopleByUserId.get(userId);
       if (!person) {
         person = {
-          userId: personKey,
-          name: staff?.name || member.name || personKey,
+          userId,
+          name: staff?.name || member.name || userId,
           orgId,
           orgName: staff?.orgName || member.department || orgNameById[orgId] || '',
           roles: [],
           aliases: [],
         };
-        peopleByPersonKey.set(personKey, person);
+        peopleByUserId.set(userId, person);
       }
       const roleName = role.name || role.code || role.id;
       if (roleName && !person.roles.includes(roleName)) person.roles.push(roleName);
-      [member.userId, member.memberId, member.staffId].forEach((alias) => {
-        if (alias && !person.aliases.includes(alias)) person.aliases.push(alias);
+      [member.userId, member.staffId, userId].filter(Boolean).forEach((alias) => {
+        if (!person.aliases.includes(alias)) person.aliases.push(alias);
       });
     });
   });
 
   const directByOrgId = {};
   const knownOrgIds = new Set(Object.keys(orgNameById));
-  peopleByPersonKey.forEach((person) => {
+  peopleByUserId.forEach((person) => {
     const orgId = knownOrgIds.has(person.orgId) ? person.orgId : root.id;
     person.orgId = orgId;
     if (!person.orgName) person.orgName = orgNameById[orgId] || '';
     (directByOrgId[orgId] = directByOrgId[orgId] || []).push(person);
   });
-  const people = [...peopleByPersonKey.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+  const people = [...peopleByUserId.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
   const subtreeByOrgId = {};
   (function collect(node) {
     const seen = new Set();
@@ -117,7 +120,7 @@ function buildIdentityData(roles, staffRows, organization) {
     subtreeByOrgId[node.id] = list;
     return list;
   })(root);
-  return { root, people, subtreeByOrgId, orgNameById, parentById };
+  return { root, people, subtreeByOrgId, orgNameById, parentById, actorIdByAlias };
 }
 
 const ICONS = [
@@ -148,18 +151,21 @@ function MainLayout({ children, location, dispatch, todoCount }) {
       const data = buildIdentityData(roles, staffRows, organization);
       setIdentityData(data);
       const storedActor = sessionStorage.getItem('devActor') || DEFAULT_DEV_ACTOR;
-      const matchedPerson = storedActor === DEFAULT_DEV_ACTOR ? null
-        : data.people.find((item) => item.userId === storedActor || (item.aliases || []).includes(storedActor));
-      if (storedActor !== DEFAULT_DEV_ACTOR && !matchedPerson) {
+      const canonicalActor = storedActor === DEFAULT_DEV_ACTOR ? null : data.actorIdByAlias?.[storedActor];
+      if (canonicalActor && canonicalActor !== storedActor) {
+        // 旧版按历史 userId 保存的身份迁移为人员统一标识（员工档案 ID），保证多角色全部生效。
+        const person = data.people.find((item) => item.userId === canonicalActor);
+        sessionStorage.setItem('devActor', canonicalActor);
+        if (person) sessionStorage.setItem('devActorName', person.name);
+        sessionStorage.setItem('devActorIdentity', 'staff:' + canonicalActor);
+        window.location.reload();
+        return;
+      }
+      const validActor = storedActor === DEFAULT_DEV_ACTOR || data.people.some((item) => item.userId === storedActor);
+      if (!validActor) {
         sessionStorage.setItem('devActor', DEFAULT_DEV_ACTOR);
         sessionStorage.removeItem('devActorName');
         sessionStorage.removeItem('devActorIdentity');
-        window.location.reload();
-      } else if (matchedPerson && matchedPerson.userId !== storedActor) {
-        // 旧版按角色成员 userId 保存的身份迁移为人员统一标识（员工标识），保证多角色全部生效。
-        sessionStorage.setItem('devActor', matchedPerson.userId);
-        sessionStorage.setItem('devActorName', matchedPerson.name);
-        sessionStorage.setItem('devActorIdentity', 'staff:' + matchedPerson.userId);
         window.location.reload();
       }
     }).catch(() => { /* 请求层已提示错误，身份选择器保留默认选项 */ });

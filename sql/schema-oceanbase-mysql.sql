@@ -709,6 +709,7 @@ CREATE TABLE IF NOT EXISTS feikong_resource_account_payment_method (
   account_set_code VARCHAR(64) NOT NULL COMMENT '所属账套编码',
   subject_code VARCHAR(16) NOT NULL COMMENT '银行存款科目编码',
   subject_name VARCHAR(64) NOT NULL COMMENT '银行存款科目名称',
+  payment_channel_name VARCHAR(128) NOT NULL DEFAULT '' COMMENT '银行名称或支付途径',
   auxiliary_account VARCHAR(128) NOT NULL COMMENT '支付账号辅助核算值',
   created_by VARCHAR(128) NOT NULL DEFAULT '' COMMENT '创建人标识',
   updated_by VARCHAR(128) NOT NULL DEFAULT '' COMMENT '最后修改人标识',
@@ -799,10 +800,9 @@ CREATE TABLE IF NOT EXISTS feikong_resource_role (
 ) COMMENT='角色基本信息';
 
 CREATE TABLE IF NOT EXISTS feikong_resource_role_member (
-  role_member_id VARCHAR(255) NOT NULL COMMENT '角色成员唯一标识（roleId:memberId）',
+  role_member_id VARCHAR(255) NOT NULL COMMENT '角色成员记录唯一标识（roleId:userId）',
   organization_id VARCHAR(64) NOT NULL DEFAULT '1' COMMENT '组织/租户隔离标识',
   role_id VARCHAR(128) NOT NULL COMMENT '所属角色标识',
-  member_id VARCHAR(128) NOT NULL DEFAULT '' COMMENT '成员标识',
   user_id VARCHAR(128) NOT NULL DEFAULT '' COMMENT '用户标识',
   staff_id VARCHAR(128) NOT NULL DEFAULT '' COMMENT '关联员工标识',
   member_name VARCHAR(128) NOT NULL DEFAULT '' COMMENT '成员姓名',

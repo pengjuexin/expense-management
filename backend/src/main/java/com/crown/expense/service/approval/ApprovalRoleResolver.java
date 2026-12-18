@@ -141,10 +141,15 @@ public class ApprovalRoleResolver {
         return new ArrayList<>(byIdentity.values());
     }
 
+    /** 当前操作者关联的全部身份标识（登录 ID、成员 ID、员工 ID），兼容历史 userId 与 staffId 不一致的多角色数据。 */
+    public List<String> actorIds(ScopeContext context, Actor actor) {
+        return new ArrayList<>(personIdentifiers(context, actor));
+    }
+
     /** 成员对应的员工所在机构（部门或门店）；优先按员工档案关联。 */
     public String staffOrgId(ScopeContext context, RoleMember member) {
         if (context == null || member == null) return null;
-        for (String candidate : new String[]{member.getStaffId(), member.getUserId(), member.getMemberId()}) {
+        for (String candidate : new String[]{member.getStaffId(), member.getUserId()}) {
             if (candidate == null || candidate.isBlank()) continue;
             Staff staff = context.staffById.get(candidate.trim());
             if (staff != null && staff.getOrgId() != null && !staff.getOrgId().isBlank()) {
@@ -215,9 +220,8 @@ public class ApprovalRoleResolver {
         return scopeOrgIds(context, member, null).contains(documentDepartmentId.trim());
     }
 
-    /**
-     * 当前操作者对应的全部身份标识：同一人员（相同员工档案 staffId）在多个角色成员记录中
-     * 可能使用不同的 userId / memberId / staffId，这里按员工标识闭包合并，保证多角色范围全部生效。
+    /** 当前操作者对应的全部身份标识：同一人员（相同员工档案 staffId）在多个角色成员记录中
+     * 可能使用不同的 userId / staffId，这里按员工标识闭包合并，保证多角色范围全部生效。
      */
     public Set<String> personIdentifiers(ScopeContext context, Actor actor) {
         return personIdentifiers(context == null ? List.of() : context.getRoles(), actor == null ? null : actor.id());
@@ -236,12 +240,10 @@ public class ApprovalRoleResolver {
                 if (role == null || role.getMembers() == null) continue;
                 for (RoleMember member : role.getMembers()) {
                     String userId = trim(member.getUserId());
-                    String memberId = trim(member.getMemberId());
                     String staffId = trim(member.getStaffId());
-                    boolean known = identifiers.contains(userId) || identifiers.contains(memberId) || identifiers.contains(staffId);
+                    boolean known = identifiers.contains(userId) || identifiers.contains(staffId);
                     if (!known) continue;
                     if (addIdentifier(identifiers, userId)) changed = true;
-                    if (addIdentifier(identifiers, memberId)) changed = true;
                     if (addIdentifier(identifiers, staffId)) changed = true;
                 }
             }
@@ -364,7 +366,7 @@ public class ApprovalRoleResolver {
     /** 成员可用于匹配操作者的身份标识。 */
     public String memberIdentity(RoleMember member) {
         if (member == null) return null;
-        for (String value : new String[]{member.getUserId(), member.getMemberId(), member.getStaffId()}) {
+        for (String value : new String[]{member.getStaffId(), member.getUserId()}) {
             if (value != null && !value.isBlank()) return value.trim();
         }
         return null;
@@ -417,10 +419,10 @@ public class ApprovalRoleResolver {
         return false;
     }
 
-    /** 成员的用户/成员/员工任一标识落在同一人员标识集合内即视为同一人。 */
+    /** 成员的用户或员工任一标识落在同一人员标识集合内即视为同一人。 */
     public boolean matchesActor(RoleMember member, Set<String> actorIds) {
         if (member == null || actorIds == null || actorIds.isEmpty()) return false;
-        for (String value : new String[]{member.getUserId(), member.getMemberId(), member.getStaffId()}) {
+        for (String value : new String[]{member.getUserId(), member.getStaffId()}) {
             String trimmed = trim(value);
             if (trimmed != null && !trimmed.isEmpty() && actorIds.contains(trimmed)) return true;
         }
@@ -431,7 +433,7 @@ public class ApprovalRoleResolver {
     public boolean matchesActor(RoleMember member, String actorId) {
         if (member == null || actorId == null || actorId.isBlank()) return false;
         String id = actorId.trim();
-        return id.equals(trim(member.getUserId())) || id.equals(trim(member.getMemberId())) || id.equals(trim(member.getStaffId()));
+        return id.equals(trim(member.getUserId())) || id.equals(trim(member.getStaffId()));
     }
 
     /** 任务角色列可能保存角色标识或历史角色名称，统一解析为角色展示名。 */

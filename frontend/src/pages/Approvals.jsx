@@ -5,7 +5,7 @@ import { Button, Card, Descriptions, Empty, Input, message, Modal, Select, Space
 import { CheckOutlined, DownOutlined, UpOutlined } from '@ant-design/icons';
 import { api, reportRequestError } from '../services/api';
 import { findConfigNode } from '../services/configSeed';
-import { formatCnyAmount, formatPreapprovalDescription } from '../formatters';
+import { formatCnyAmount } from '../formatters';
 import { PAGE_URLS } from '../pageRoutes';
 import ApprovalFlowTrackingModal from '../components/ApprovalFlowTrackingModal';
 import BudgetSupplementRecords from '../components/BudgetSupplementRecords';
@@ -13,7 +13,7 @@ import BudgetSupplementRecords from '../components/BudgetSupplementRecords';
 const TYPE_NAME = { PREAPPROVAL: '事前审批', ADVANCE: '预付款', LOAN: '借支', REIMBURSEMENT: '报销' };
 const HIDDEN_FORM_FIELDS = new Set(['summary', 'amount', 'totalAmount', 'department', 'accountSetCode', 'expenseItems', 'invoiceItems', 'businessTypeName', 'sourcePreapprovalId', 'sourceAdvanceDocumentNo', 'offsetAmount', 'prepaymentOffsetAmount', 'prepaidOffsetAmount']);
 const TAB_PATHS = { todo: PAGE_URLS.approvalsTodo, done: PAGE_URLS.approvalsDone };
-const TAB_TITLES = { todo: '我的待办', done: '我的已办' };
+const TAB_TITLES = { todo: '我的待办', done: '我的已办', preapproval: '全部事前审批' };
 const EMPTY_APPROVAL_FILTERS = { documentNo: '', businessType: '', summary: '', applicant: '', status: '' };
 /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function currentNodeArrivalTime(row) {
@@ -46,13 +46,8 @@ function requiresPaymentMethod(row) {
   if (!row || String(row.documentType || '').toUpperCase() === 'PREAPPROVAL') return false;
   const flow = Array.isArray(row.approvalFlow) ? row.approvalFlow : [];
   if (!flow.length) return false;
-  const rowStepIndex = row.stepIndex === null || row.stepIndex === undefined ? NaN : Number(row.stepIndex);
-  if (Number.isInteger(rowStepIndex)) {
-    const flowStepIndexes = flow.map((step) => Number(step?.stepIndex)).filter(Number.isInteger);
-    if (flowStepIndexes.length) return rowStepIndex === Math.max(...flowStepIndexes);
-  }
-  const currentStep = flow.findIndex((step) => approvalStepLabel(step) === row.nodeCode);
-  return currentStep >= 0 && currentStep === flow.length - 1;
+  const paymentStep = flow.find((step) => step?.id === '__cashier_payment__');
+  return !!paymentStep && row.stepIndex != null && Number(row.stepIndex) === Number(paymentStep.stepIndex);
 }
 
 /** 转换或呈现数据；关键参数：value、field。 */
@@ -62,7 +57,18 @@ function formatDetailValue(value, field) {
     return formatCnyAmount(value);
   }
   if (field?.type === 'number') return String(value);
-  if (field?.type === 'file' && typeof value === 'object') return value.name || value.fileName || '附件';
+  if (field?.type === 'file' || value?.attachmentId
+      || (Array.isArray(value) && value.some((file) => file?.attachmentId))) {
+    const files = Array.isArray(value) ? value : [value];
+    return files.length ? <Space direction="vertical" size={2}>{files.map((file, index) => {
+      const id = file?.attachmentId || (field?.type === 'file' ? file?.id : null);
+      const name = file?.name || file?.fileName || (typeof file === 'string' ? file : '附件');
+      return id ? <Button key={index} type="link" size="small" style={{ padding: 0 }}
+        onClick={() => api.downloadAttachment(id, name).catch((error) => reportRequestError(error, '下载附件失败'))}>
+        {name}
+      </Button> : <span key={index}>{name}</span>;
+    })}</Space> : '—';
+  }
   if (Array.isArray(value)) return value.map((item) => typeof item === 'object' ? JSON.stringify(item) : String(item)).join('、');
   if (typeof value === 'object') return JSON.stringify(value);
   return String(value);
@@ -89,7 +95,11 @@ function statusColor(status) {
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：{ dispatch、location、history }。 */
 function Approvals({ dispatch, location, history, modalOnly = false, initialTask = null, onClose }) {
-  const activeTab = Object.keys(TAB_PATHS).find((key) => TAB_PATHS[key] === location?.pathname) || 'todo';
+  const routeTab = Object.keys(TAB_PATHS).find((key) => TAB_PATHS[key] === location?.pathname) || 'todo';
+  const [canReadAllPreapprovals, setCanReadAllPreapprovals] = useState(false);
+  const [preapprovalViewPath, setPreapprovalViewPath] = useState(null);
+  const showPreapprovals = !modalOnly && canReadAllPreapprovals && preapprovalViewPath === location?.pathname;
+  const activeTab = showPreapprovals ? 'preapproval' : routeTab;
   const [records, setRecords] = useState([]);
   const [pageNum, setPageNum] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -106,7 +116,6 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
   const [approvalDetail, setApprovalDetail] = useState(null);
   const [formConfig, setFormConfig] = useState(null);
   const [documentConfig, setDocumentConfig] = useState(null);
-  const [linkedProject, setLinkedProject] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [opinion, setOpinion] = useState('');
   const [approvalAction, setApprovalAction] = useState(null);
@@ -133,6 +142,17 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
   }
 
   useEffect(() => {
+    if (modalOnly) return undefined;
+    let current = true;
+    api.canReadAllPreapprovals().then((allowed) => {
+      if (current) setCanReadAllPreapprovals(allowed === true);
+    }).catch(() => {
+      if (current) setCanReadAllPreapprovals(false);
+    });
+    return () => { current = false; };
+  }, [modalOnly]);
+
+  useEffect(() => {
     if (modalOnly) {
       setListLoading(false);
       return undefined;
@@ -140,7 +160,10 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
     let current = true;
     setListLoading(true);
     setSelectedTaskIds([]);
-    api.listApprovalRecords(activeTab, { pageNum, pageSize, ...filters }).then((result) => {
+    const request = showPreapprovals
+      ? api.listDocuments({ pageNum, pageSize, ...filters, type: 'PREAPPROVAL' })
+      : api.listApprovalRecords(activeTab, { pageNum, pageSize, ...filters });
+    request.then((result) => {
       if (current) {
         const rows = Array.isArray(result) ? result : result?.records || [];
         setRecords(rows); setTotalRecords(Array.isArray(result) ? rows.length : result?.total || 0);
@@ -154,7 +177,7 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
       if (current) setListLoading(false);
     });
     return () => { current = false; };
-  }, [modalOnly, activeTab, refreshToken, pageNum, pageSize, filters]);
+  }, [modalOnly, activeTab, showPreapprovals, refreshToken, pageNum, pageSize, filters]);
 
   /** 配置目录在当前页面会话内复用，避免每次打开审批详情都重新请求。 */
   const loadConfigCatalog = () => {
@@ -184,7 +207,6 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
     setApprovalDetail(null);
     setFormConfig(null);
     setDocumentConfig(null);
-    setLinkedProject(null);
     setOpinion('');
     setApprovalAction(null);
     setFlowTrackingVisible(false);
@@ -219,7 +241,7 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
       const configNode = findConfigNode(catalog, document.businessTypeId || document.formId || row.businessTypeId || row.documentType)?.node || null;
       setDocumentConfig(configNode);
 
-      // 表单版本与关联立项信息互不依赖，拿到详情后并行加载。
+      // 表单版本单独加载，审批详情不重复查询关联立项与台账。
       const formPromise = detail?.document?.formVersionId
         ? api.getFormVersion(detail.document.formId || detail.document.businessTypeId || row.documentType, detail.document.formVersionId)
           .then((loadedForm) => { if (requestId === detailRequestId.current) setFormConfig(loadedForm); })
@@ -227,29 +249,7 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
             // If a historical form version is unavailable, show the saved form data as-is.
           })
         : Promise.resolve();
-      const sourceNo = configNode?.other?.requirePreapproval === true
-        ? (document.sourcePreapprovalNo || detail?.formData?.sourcePreapprovalId || document.formData?.sourcePreapprovalId)
-        : null;
-      const linkedPromise = sourceNo
-        ? Promise.all([
-          api.listDocuments({ type: 'PREAPPROVAL', documentNo: sourceNo, pageNum: 1, pageSize: 1 }).catch(() => null),
-          api.listProjectLedger({ preapprovalNo: sourceNo, pageNum: 1, pageSize: 1 }).catch(() => null),
-        ]).then(([preapprovalResult, projectResult]) => {
-          if (requestId !== detailRequestId.current) return;
-          const preapprovals = preapprovalResult?.records || [];
-          const projectRows = projectResult?.records || [];
-          let sourceDocument = (preapprovals || []).find((item) => String(item.documentNo) === String(sourceNo) || String(item.documentId) === String(sourceNo));
-          let projectRow = (projectRows || []).find((item) => [item.documentNo, item.preapprovalNo, item.registrationNo].some((value) => String(value || '') === String(sourceNo)));
-          if (!sourceDocument && projectRow?.documentNo) {
-            sourceDocument = (preapprovals || []).find((item) => String(item.documentNo) === String(projectRow.documentNo));
-          }
-          if (!projectRow && sourceDocument) {
-            projectRow = (projectRows || []).find((item) => String(item.documentNo) === String(sourceDocument.documentNo) || String(item.preapprovalNo) === String(sourceDocument.documentNo));
-          }
-          setLinkedProject({ document: sourceDocument || null, ledger: projectRow || null });
-        })
-        : Promise.resolve();
-      await Promise.all([formPromise, linkedPromise]);
+      await formPromise;
     } catch (error) {
       if (requestId === detailRequestId.current) {
         reportRequestError(error, '单据详情加载失败');
@@ -357,7 +357,7 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
     const selected = records.filter((row) => selectedTaskIds.includes(row.taskId));
     if (!selected.length || busy) return;
     if (selected.some(requiresPaymentMethod)) {
-      message.warning('所选单据包含流程最后审批节点，请逐张打开审批详情配置支付方式后通过');
+      message.warning('所选单据包含出纳付款任务，请逐张打开审批详情选择支付方式');
       return;
     }
     setBusy(true);
@@ -392,7 +392,7 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
       return;
     }
     if (selected.some(requiresPaymentMethod)) {
-      message.warning('所选单据包含流程最后审批节点，请逐张打开审批详情配置支付方式后通过');
+      message.warning('所选单据包含出纳付款任务，请逐张打开审批详情选择支付方式');
       return;
     }
     const hasLargeAmount = selected.some((row) => Number(row.totalAmount || 0) > 50000);
@@ -446,25 +446,20 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
   const customFields = configuredFields.length
     ? configuredFields.filter((field) => !HIDDEN_FORM_FIELDS.has(field.key) && formData[field.key] !== undefined).map((field) => ({ ...field, value: formData[field.key] }))
     : Object.entries(formData).filter(([key]) => !HIDDEN_FORM_FIELDS.has(key)).map(([key, value]) => ({ key, label: key, value }));
+  const customGroups = (Array.isArray(formData.selectedFormGroups) ? formData.selectedFormGroups : []).map((group) => ({
+    ...group,
+    fields: (group.fields || []).filter((field) => field?.key && !HIDDEN_FORM_FIELDS.has(field.key)
+      && formData[field.key] !== undefined).map((field) => ({ ...field, value: formData[field.key] })),
+  })).filter((group) => group.fields.length);
   const invoiceRows = Array.isArray(formData.expenseItems) ? formData.expenseItems : Array.isArray(formData.invoiceItems) ? formData.invoiceItems : [];
   const invoiceDetails = Array.isArray(approvalDetail?.invoiceDetails) ? approvalDetail.invoiceDetails : [];
   const invoiceDetailMap = new Map(invoiceDetails.map((item) => [String(item.invoiceNo || '').toUpperCase(), item]));
   const invoiceCheckEnabled = documentConfig?.other?.needInvoice === true;
-  const linkedProjectEnabled = documentConfig?.other?.requirePreapproval === true;
-  const sourceDocument = linkedProject?.document;
-  const projectLedger = linkedProject?.ledger;
-  const linkedProjectName = sourceDocument || projectLedger
-    ? formatPreapprovalDescription({ ...projectLedger, ...sourceDocument })
-    : '事前审批描述暂不可用';
-  const projectBudget = projectLedger?.projectAmount || projectLedger?.estimatedTaxInclusiveAmount || sourceDocument?.totalAmount || sourceDocument?.formData?.amount || sourceDocument?.formData?.totalAmount;
-  const projectUsed = projectLedger?.reimbursedAmount ?? projectLedger?.committed;
   // 已生效的补充记录 + 当前待审批的补充申请（补充审批中），按顺序展示。
   const supplementRecords = [
     ...(Array.isArray(formData.budgetSupplements) ? formData.budgetSupplements : []),
     ...(approvalDetail?.pendingBudgetSupplement ? [approvalDetail.pendingBudgetSupplement] : []),
   ];
-  const offsetAmount = formData.offsetAmount ?? formData.prepaymentOffsetAmount ?? formData.prepaidOffsetAmount ?? formData.offset ?? 0;
-  const advanceDocumentNo = formData.sourceAdvanceDocumentNo || formData.prepaymentDocumentNo || formData.prepayDocumentNo || formData.relatedAdvanceDocumentNo;
   const approvalFlow = Array.isArray(activeTask?.approvalFlow) && activeTask.approvalFlow.length
     ? activeTask.approvalFlow : [activeTask?.nodeCode || '当前审批人'];
   const currentStep = approvalFlow.findIndex((step) => approvalStepLabel(step) === activeTask?.nodeCode);
@@ -535,6 +530,14 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
               </Descriptions>
             </Card>}
 
+            {customGroups.map((group) => <Card key={group.id || group.name} title={group.name || '专项内容'} bordered={false}>
+              <Descriptions bordered size="small" column={2}>
+                {group.fields.map((field) => <Descriptions.Item key={field.key} label={field.label || field.key}>
+                  {formatDetailValue(field.value, field)}
+                </Descriptions.Item>)}
+              </Descriptions>
+            </Card>)}
+
             {supplementRecords.length > 0 && <Card title="补充申请信息" bordered={false}>
               <BudgetSupplementRecords records={supplementRecords} />
             </Card>}
@@ -559,25 +562,6 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
               ]} />
             </Card>}
 
-            {linkedProjectEnabled && <Card title="关联立项与冲抵" bordered={false}>
-              {formData.sourcePreapprovalId ? <div className="approval-offset-grid">
-                <div className="approval-offset-box">
-                  <Typography.Text type="secondary">关联立项</Typography.Text>
-                  <Typography.Text strong>{linkedProjectName || '—'}</Typography.Text>
-                  <Typography.Text type="secondary">立项参考额度 {formatCnyAmount(projectBudget)}　累计发生 {formatCnyAmount(projectUsed)}</Typography.Text>
-                </div>
-                <div className="approval-offset-box">
-                  <Typography.Text type="secondary">关联预付款</Typography.Text>
-                  <Typography.Text strong>{advanceDocumentNo || '—'}</Typography.Text>
-                  <Typography.Text type="secondary">{advanceDocumentNo ? '可冲抵余额按预付款单校验（硬拦截）' : '未关联预付款'}</Typography.Text>
-                </div>
-                <div className="approval-offset-box">
-                  <Typography.Text type="secondary">本次冲抵</Typography.Text>
-                  <Typography.Text strong className="approval-offset-amount">{formatCnyAmount(offsetAmount)}</Typography.Text>
-                  <Typography.Text type="secondary">冲抵跟立项单走：立项、预付款与报销关联</Typography.Text>
-                </div>
-              </div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="未关联立项" />}
-            </Card>}
           </div>
 
         </div>
@@ -593,8 +577,8 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
               onChange={(value) => setSelectedPaymentMethodId(value || '')}>
               {configuredPaymentMethods.map((method) => <Select.Option key={method.paymentMethodId}
                 value={method.paymentMethodId}
-                label={[method.subjectName, method.auxiliaryAccount].filter(Boolean).join(' ')}>
-                {[method.subjectName, method.auxiliaryAccount].filter(Boolean).join(' · ')}
+                label={[method.subjectName, method.paymentChannelName, method.auxiliaryAccount].filter(Boolean).join(' ')}>
+                {[method.subjectName, method.paymentChannelName, method.auxiliaryAccount].filter(Boolean).join(' · ')}
               </Select.Option>)}
             </Select>
           </label>
@@ -665,6 +649,10 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
     <div className="page-heading approval-list-page-heading">
       <div className="approval-list-page-title">
         <Typography.Title level={3}>{TAB_TITLES[activeTab]}</Typography.Title>
+        {canReadAllPreapprovals && <Button type="link"
+          onClick={() => setPreapprovalViewPath(showPreapprovals ? null : location?.pathname)}>
+          {showPreapprovals ? `返回${TAB_TITLES[routeTab]}` : '全部事前审批'}
+        </Button>}
       </div>
     </div>
 
@@ -683,8 +671,8 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
           <Button onClick={() => { setDraftFilters(EMPTY_APPROVAL_FILTERS); setFilters(EMPTY_APPROVAL_FILTERS); setPageNum(1); setSelectedTaskIds([]); setShowMoreFilters(false); }}>重置</Button>
         </Space>
         {showMoreFilters && <>
-          <label className="approval-extra-filter">提单人<Input value={draftFilters.applicant} placeholder="请输入提单人" allowClear
-            onChange={(event) => setDraftFilters((current) => ({ ...current, applicant: event.target.value }))} /></label>
+          {!showPreapprovals && <label className="approval-extra-filter">提单人<Input value={draftFilters.applicant} placeholder="请输入提单人" allowClear
+            onChange={(event) => setDraftFilters((current) => ({ ...current, applicant: event.target.value }))} /></label>}
           {!isTodo && <label className="approval-extra-filter">状态<Select value={draftFilters.status || undefined} placeholder="请选择状态" allowClear
             onChange={(value) => setDraftFilters((current) => ({ ...current, status: value || '' }))}>
             {statusOptions.map(([value, label]) => <Select.Option key={value} value={value}>{label}</Select.Option>)}

@@ -491,7 +491,7 @@ export default function Rules() {
     </Modal>
     {designer?.type === 'form' && <FormDesigner key={designer.nodeId} visible value={designerData} family={designer.family} isFolder={designer.isFolder} formId={designer.nodeId} templates={templates} saving={savingConfig}
       onSave={saveDesigner} onCancel={() => setDesigner(null)} onSaveTemplate={(group, formId) => { setTemplateName(''); setDialog({ mode: 'save-template', group, formId }); }} onDeleteTemplate={deleteTemplate} />}
-    {designer?.type === 'flow' && <FlowDesigner key={designer.nodeId} visible value={designerData} documentName={findNodeById(catalog, designer.nodeId)?.node?.name} roles={roles} saving={savingConfig} onSave={saveDesigner} onCancel={() => setDesigner(null)} />}
+    {designer?.type === 'flow' && <FlowDesigner key={designer.nodeId} visible value={designerData} documentName={findNodeById(catalog, designer.nodeId)?.node?.name} roles={roles} requiresCashier={findNodeById(catalog, designer.nodeId)?.node?.other?.needDetail === true} saving={savingConfig} onSave={saveDesigner} onCancel={() => setDesigner(null)} />}
     <Modal width={480} visible={dialog?.mode === 'save-template'} title="分组另存为模板" onCancel={() => setDialog(null)} onOk={() => saveAsTemplate(dialog.group, dialog.formId)} confirmLoading={savingTemplate} cancelText="取消">
       <Input value={templateName} placeholder="请输入模板名称" maxLength={40} onChange={(event) => setTemplateName(event.target.value)} />
     </Modal>
@@ -816,7 +816,7 @@ function FormDesigner({ visible, value, family, isFolder = false, formId, templa
 }
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：{ visible、value、documentName、roles、saving、onSave、onCancel }。 */
-function FlowDesigner({ visible, value, documentName, roles, saving, onSave, onCancel }) {
+function FlowDesigner({ visible, value, documentName, roles, requiresCashier, saving, onSave, onCancel }) {
   const initialFlow = normalizeFlow(value);
   const [flow, setFlow] = useState(initialFlow);
   const [selectedId, setSelectedId] = useState(initialFlow.nodes.find((item) => item.type === 'approver')?.id || initialFlow.nodes[0]?.id);
@@ -899,6 +899,14 @@ function FlowDesigner({ visible, value, documentName, roles, saving, onSave, onC
     if (nodes.filter((item) => item.type === 'approver').some((item) => !item.role)) { message.error('请为审批节点设置审批角色'); return; }
     const invalidCondition = nodes.find((item) => item.type === 'condition' && (!item.conditions?.length || !item.yesRole || !item.noRole || item.conditions.some((condition) => condition.value === '' || condition.value === undefined)));
     if (invalidCondition) { message.error('请完善条件分支的判断条件和满足/不满足时的审批角色'); return; }
+    if (requiresCashier) {
+      const approvalNodes = nodes.filter((item) => !['start', 'end'].includes(item.type));
+      const lastNode = approvalNodes.at(-1);
+      const cashier = (roles || []).some((role) =>
+        (role.id === 'role-cashier' || String(role.code || '').toUpperCase() === 'CASHIER' || role.name === '出纳')
+        && lastNode?.type === 'approver' && lastNode.role === role.name);
+      if (!cashier) { message.error('已开启关联付款，审批流最后一个节点必须是“出纳”审批人节点'); return; }
+    }
     onSave(flow);
   };
   /** 实现此模块的界面或数据处理逻辑；关键参数：node。 */

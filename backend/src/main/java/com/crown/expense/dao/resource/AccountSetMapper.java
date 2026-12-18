@@ -28,6 +28,7 @@ public interface AccountSetMapper {
     int countPaymentMethod(@Param("organizationId") String organizationId,
                            @Param("accountSetCode") String accountSetCode,
                            @Param("subjectCode") String subjectCode,
+                           @Param("paymentChannelName") String paymentChannelName,
                            @Param("auxiliaryAccount") String auxiliaryAccount,
                            @Param("excludePaymentMethodId") String excludePaymentMethodId);
     int insertPaymentMethod(@Param("paymentMethodId") String paymentMethodId,
@@ -35,6 +36,7 @@ public interface AccountSetMapper {
                             @Param("accountSetCode") String accountSetCode,
                             @Param("subjectCode") String subjectCode,
                             @Param("subjectName") String subjectName,
+                            @Param("paymentChannelName") String paymentChannelName,
                             @Param("auxiliaryAccount") String auxiliaryAccount,
                             @Param("actorId") String actorId);
     int updatePaymentMethod(@Param("organizationId") String organizationId,
@@ -42,6 +44,7 @@ public interface AccountSetMapper {
                             @Param("paymentMethodId") String paymentMethodId,
                             @Param("subjectCode") String subjectCode,
                             @Param("subjectName") String subjectName,
+                            @Param("paymentChannelName") String paymentChannelName,
                             @Param("auxiliaryAccount") String auxiliaryAccount,
                             @Param("actorId") String actorId);
     int deletePaymentMethod(@Param("organizationId") String organizationId,

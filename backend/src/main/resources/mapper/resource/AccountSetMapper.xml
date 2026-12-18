@@ -35,6 +35,7 @@
   <select id="selectPaymentMethods" resultType="map">
     SELECT payment_method_id AS paymentMethodId, account_set_code AS accountSetCode,
            subject_code AS subjectCode, subject_name AS subjectName,
+           payment_channel_name AS paymentChannelName,
            auxiliary_account AS auxiliaryAccount,
            DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS createdAt,
            DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updatedAt
@@ -45,6 +46,7 @@
   <select id="selectPaymentMethod" resultType="map">
     SELECT payment_method_id AS paymentMethodId, account_set_code AS accountSetCode,
            subject_code AS subjectCode, subject_name AS subjectName,
+           payment_channel_name AS paymentChannelName,
            auxiliary_account AS auxiliaryAccount
     FROM feikong_resource_account_payment_method
     WHERE organization_id = #{organizationId} AND account_set_code = #{accountSetCode}
@@ -55,23 +57,25 @@
     SELECT COUNT(*)
     FROM feikong_resource_account_payment_method
     WHERE organization_id = #{organizationId} AND account_set_code = #{accountSetCode}
-      AND subject_code = #{subjectCode} AND auxiliary_account = #{auxiliaryAccount}
+      AND subject_code = #{subjectCode} AND payment_channel_name = #{paymentChannelName}
+      AND auxiliary_account = #{auxiliaryAccount}
       <if test="excludePaymentMethodId != null and excludePaymentMethodId != ''">
         AND payment_method_id &lt;&gt; #{excludePaymentMethodId}
       </if>
   </select>
   <insert id="insertPaymentMethod">
     INSERT INTO feikong_resource_account_payment_method(
-      payment_method_id, organization_id, account_set_code, subject_code, subject_name,
+      payment_method_id, organization_id, account_set_code, subject_code, subject_name, payment_channel_name,
       auxiliary_account, created_by, updated_by
     ) VALUES (
-      #{paymentMethodId}, #{organizationId}, #{accountSetCode}, #{subjectCode}, #{subjectName},
+      #{paymentMethodId}, #{organizationId}, #{accountSetCode}, #{subjectCode}, #{subjectName}, #{paymentChannelName},
       #{auxiliaryAccount}, #{actorId}, #{actorId}
     )
   </insert>
   <update id="updatePaymentMethod">
     UPDATE feikong_resource_account_payment_method
     SET subject_code = #{subjectCode}, subject_name = #{subjectName},
+        payment_channel_name = #{paymentChannelName},
         auxiliary_account = #{auxiliaryAccount}, updated_by = #{actorId},
         updated_at = CURRENT_TIMESTAMP(3)
     WHERE organization_id = #{organizationId} AND account_set_code = #{accountSetCode}

@@ -74,24 +74,25 @@
     <if test="summary != null and summary != ''">AND d.summary LIKE CONCAT('%',#{summary},'%')</if>
     <if test="status != null and status != ''">AND d.status=#{status}</if>
   </sql>
+  <sql id="documentReadScope">
+    d.organization_id=#{organizationId} AND d.deleted=0
+    AND (d.applicant_id IN
+      <foreach collection="applicantIds" item="applicantId" open="(" separator="," close=")">#{applicantId}</foreach>
+      <if test="allPreapprovals">OR (d.document_type='PREAPPROVAL' AND d.status&lt;&gt;'DRAFT')</if>
+    )
+  </sql>
   <select id="listDocuments" resultType="map">
-    SELECT d.* FROM feikong_document d WHERE d.organization_id=#{organizationId} AND d.applicant_id IN
-    <foreach collection="applicantIds" item="applicantId" open="(" separator="," close=")">#{applicantId}</foreach>
-    AND d.deleted=0
+    SELECT d.* FROM feikong_document d WHERE <include refid="documentReadScope"/>
     <include refid="documentFilters"/> ORDER BY d.created_at DESC
   </select>
   <select id="pageDocuments" resultType="map">
-    SELECT d.*,COUNT(*) OVER() AS total_count FROM feikong_document d WHERE d.organization_id=#{organizationId} AND d.applicant_id IN
-    <foreach collection="applicantIds" item="applicantId" open="(" separator="," close=")">#{applicantId}</foreach>
-    AND d.deleted=0
+    SELECT d.*,COUNT(*) OVER() AS total_count FROM feikong_document d WHERE <include refid="documentReadScope"/>
     <include refid="documentFilters"/>
     ORDER BY d.created_at DESC LIMIT #{limit} OFFSET #{offset}
   </select>
   <select id="distinctBusinessTypes" resultType="string">
     SELECT DISTINCT d.document_type_name FROM feikong_document d
-    WHERE d.organization_id=#{organizationId} AND d.applicant_id IN
-    <foreach collection="applicantIds" item="applicantId" open="(" separator="," close=")">#{applicantId}</foreach>
-    AND d.deleted=0
+    WHERE <include refid="documentReadScope"/>
       AND d.document_type_name IS NOT NULL AND d.document_type_name &lt;&gt; ''
     <if test="type != null and type != ''">AND d.document_type=#{type}</if>
     ORDER BY d.document_type_name
@@ -128,7 +129,7 @@
     JOIN feikong_document_business b
       ON b.organization_id=d.organization_id AND b.document_type=d.document_type AND b.document_id=d.document_id
     WHERE d.organization_id=#{organizationId} AND d.deleted=0 AND d.document_type='ADVANCE'
-      AND d.status IN ('PENDING_APPROVAL','APPROVED','EFFECTIVE','CHANGED','PAID','COMPLETED')
+      AND d.status IN ('PENDING_APPROVAL','APPROVED','EFFECTIVE','CHANGED','PAID','COMPLETED','ACCOUNTED')
       AND b.source_preapproval_no IS NOT NULL AND b.source_preapproval_no&lt;&gt;''
       <if test="preapprovalNo != null and preapprovalNo != ''">AND b.source_preapproval_no=#{preapprovalNo}</if>
     ORDER BY d.created_at,d.document_no
@@ -208,6 +209,36 @@
       AND d.status IN ('PENDING_APPROVAL','APPROVED','PAID','COMPLETED','ACCOUNTED')
       AND b.source_preapproval_no IS NOT NULL AND b.source_preapproval_no&lt;&gt;''
     ORDER BY d.created_at, d.document_no
+  </select>
+  <!-- 历史单据若已完成专用出纳付款节点并生成凭证，也计入付款。 -->
+  <select id="projectPaymentAmounts" resultType="map">
+    SELECT b.source_preapproval_no AS sourcePreapprovalNo,
+           d.document_type AS documentType,
+           COALESCE(NULLIF(TRIM(i.fee_type),''), NULLIF(TRIM(i.project_name),'')) AS specialtyName,
+           SUM(COALESCE(i.amount, d.total_amount)) AS committedAmount,
+           SUM(CASE WHEN d.status='PAID' OR (
+             d.status IN ('APPROVED','COMPLETED','ACCOUNTED') AND v.voucher_id IS NOT NULL
+             AND (v.payment_status='PAID' OR EXISTS (
+               SELECT 1 FROM feikong_approval_instance a
+               JOIN feikong_approval_instance_step s ON s.instance_id=a.instance_id AND s.node_key='__cashier_payment__'
+               JOIN feikong_approval_log l ON l.instance_id=a.instance_id
+                 AND l.step_index=s.step_index AND l.action_code='APPROVE'
+               WHERE a.organization_id=d.organization_id AND a.document_type=d.document_type
+                 AND a.document_id=d.document_id AND a.status='COMPLETED'
+             ))
+           ) THEN COALESCE(i.amount, d.total_amount) ELSE 0 END) AS paidAmount
+    FROM feikong_document d
+    JOIN feikong_document_business b ON b.organization_id=d.organization_id
+      AND b.document_type=d.document_type AND b.document_id=d.document_id
+    LEFT JOIN feikong_document_item i ON i.organization_id=d.organization_id
+      AND i.document_type=d.document_type AND i.document_id=d.document_id
+      AND d.document_type='REIMBURSEMENT'
+    LEFT JOIN feikong_voucher v ON v.organization_id=d.organization_id
+      AND v.document_type=d.document_type AND v.document_id=d.document_id
+    WHERE d.organization_id=#{organizationId} AND d.deleted=0 AND d.document_type IN ('REIMBURSEMENT','ADVANCE')
+      AND d.status IN ('PENDING_APPROVAL','APPROVED','PAID','COMPLETED','ACCOUNTED')
+      AND b.source_preapproval_no IS NOT NULL AND b.source_preapproval_no&lt;&gt;''
+    GROUP BY b.source_preapproval_no, d.document_type, COALESCE(NULLIF(TRIM(i.fee_type),''), NULLIF(TRIM(i.project_name),''))
   </select>
   <!-- 提交校验时锁定指定事前审批单下的已占用报销单，读取最新已提交数据，防止并发重复占用额度。 -->
   <select id="lockCommittedReimbursements" resultType="map">

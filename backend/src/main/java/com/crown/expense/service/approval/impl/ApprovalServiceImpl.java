@@ -236,8 +236,8 @@ public class ApprovalServiceImpl implements ApprovalService {
     @Override
     public List<JsonNode> list(String tab, Actor actor) {
         return switch (tab) {
-            case "todo" -> taskRows(mapper.todoRows(actor.id(), actor.organizationId(), todoScopes(actor)));
-            case "done" -> taskRows(mapper.doneRows(actorIdentifiers(actor), actor.organizationId()));
+            case "todo" -> taskRows(mapper.todoRows(actorIds(actor), actor.organizationId(), todoScopes(actor)));
+            case "done" -> taskRows(mapper.doneRows(actorIds(actor), actor.organizationId()));
             default -> throw ApiException.badRequest("未知审批列表类型");
         };
     }
@@ -247,10 +247,8 @@ public class ApprovalServiceImpl implements ApprovalService {
         return roleResolver.taskScopes(roleResolver.context(actor), actor);
     }
 
-    /** 当前操作者审批历史（已办）涉及的全部身份标识：多角色人员可能以不同标识处理过审批。 */
-    private List<String> actorIdentifiers(Actor actor) {
-        if (actor == null || actor.id() == null || actor.id().isBlank()) return List.of();
-        return new ArrayList<>(roleResolver.personIdentifiers(roleResolver.context(actor), actor));
+    private List<String> actorIds(Actor actor) {
+        return roleResolver.actorIds(roleResolver.context(actor), actor);
     }
 
     /** 批量补齐任务的实例步骤快照，避免逐条查询。 */
@@ -276,9 +274,9 @@ public class ApprovalServiceImpl implements ApprovalService {
         long offset = (long) (safePage - 1) * safeSize;
         List<Map<String, Object>> rows;
         if ("todo".equals(tab)) {
-            rows = mapper.pageTodoRows(actor.id(), actor.organizationId(), todoScopes(actor), documentNo, businessType, summary, applicant, status, safeSize, offset);
+            rows = mapper.pageTodoRows(actorIds(actor), actor.organizationId(), todoScopes(actor), documentNo, businessType, summary, applicant, status, safeSize, offset);
         } else if ("done".equals(tab)) {
-            rows = mapper.pageDoneRows(actorIdentifiers(actor), actor.organizationId(), documentNo, businessType, summary, applicant, status, safeSize, offset);
+            rows = mapper.pageDoneRows(actorIds(actor), actor.organizationId(), documentNo, businessType, summary, applicant, status, safeSize, offset);
         } else {
             throw ApiException.badRequest("未知审批列表类型");
         }
@@ -365,11 +363,12 @@ public class ApprovalServiceImpl implements ApprovalService {
     public boolean hasApprovalAccess(String type, String documentId, Actor actor) {
         if (actor == null || actor.id() == null || actor.id().isBlank()) return false;
         String organizationId = actor.organizationId();
-        if (mapper.countActorApprovalLogs(organizationId, type, documentId, actor.id()) > 0) return true;
-        if (mapper.countLegacyDirectTasks(organizationId, type, documentId, actor.id()) > 0) return true;
+        ScopeContext context = roleResolver.context(actor);
+        List<String> actorIds = roleResolver.actorIds(context, actor);
+        if (mapper.countActorApprovalLogs(organizationId, type, documentId, actorIds) > 0) return true;
+        if (mapper.countLegacyDirectTasks(organizationId, type, documentId, actorIds) > 0) return true;
         List<String> taskRoles = mapper.selectTaskRolesByDocument(organizationId, type, documentId);
         if (taskRoles == null || taskRoles.isEmpty()) return false;
-        ScopeContext context = roleResolver.context(actor);
         String documentDepartmentId = roleResolver.documentDepartmentId(organizationId, type, documentId);
         for (String role : taskRoles) {
             if (role == null || role.isBlank()) continue;

@@ -52,6 +52,7 @@ function ScopeEditor({ value, onChange, treeData }) {
 }
 
 const EMPTY_MEMBER_QUERY = { name: '', department: '' };
+const personOrgLabel = (person) => person.orgName || person.orgId || '';
 
 export default function Roles() {
   const [roles, setRoles] = useState([]);
@@ -64,6 +65,9 @@ export default function Roles() {
   const [members, setMembers] = useState([]);
   const [selected, setSelected] = useState([]);
   const [query, setQuery] = useState(EMPTY_MEMBER_QUERY);
+  const [assignName, setAssignName] = useState('');
+  const [assignDept, setAssignDept] = useState('');
+  const [assignSelected, setAssignSelected] = useState([]);
   const [dialog, setDialog] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -116,37 +120,49 @@ export default function Roles() {
       message.success(dialog.role ? '角色信息已更新' : '角色已创建'); setDialog(null); await load(result.id);
     } catch (failure) { reportRequestError(failure); } finally { setBusy(false); }
   };
+  const loadOrgOptions = async () => {
+    if (departmentsLoaded) return;
+    const [departmentRows, organization] = await Promise.all([
+      api.listDepartments(), api.listOrganizationTree().catch(() => null),
+    ]);
+    setDepartments(departmentRows || []);
+    setOrganizationRoot(organization?.root || null);
+    setDepartmentsLoaded(true);
+  };
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const openAssign = async () => {
     let staffRows = staff;
-    if (!staffLoaded) {
-      try { staffRows = await api.listStaffOptions() || []; setStaff(staffRows); setStaffLoaded(true); }
-      catch (failure) { reportRequestError(failure); return; }
-    }
+    try {
+      const [rows] = await Promise.all([staffLoaded ? null : api.listStaffOptions(), loadOrgOptions()]);
+      if (!staffLoaded) { staffRows = rows || []; setStaff(staffRows); setStaffLoaded(true); }
+    } catch (failure) { reportRequestError(failure); return; }
     const current = new Set(members.map((member) => member.staffId));
     const available = staffRows.filter((person) => !['5', '6'].includes(String(person.empSts)) && !current.has(person.id));
     assignForm.resetFields();
     assignForm.setFieldsValue({ scope: { type: 'department', departments: [] } });
+    setAssignName('');
+    setAssignDept('');
+    setAssignSelected([]);
     setDialog({ mode: 'assign', available });
+  };
+  /** 勾选/取消分配人员（独立于搜索与筛选状态，多次搜索不丢失已选项）。 */
+  const toggleAssignPerson = (id, checked) => {
+    setAssignSelected((current) => checked
+      ? (current.includes(id) ? current : [...current, id])
+      : current.filter((item) => item !== id));
   };
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const commitAssign = async () => {
     let values; try { values = await assignForm.validateFields(); } catch { return; }
-    if (!values.userIds?.length) { message.warning('请选择至少一位人员'); return; }
+    if (!assignSelected.length) { message.warning('请选择至少一位人员'); return; }
     setBusy(true);
-    try { await api.assignRoleMembers(activeId, { userIds: values.userIds, scope: values.scope }); message.success('已分配 ' + values.userIds.length + ' 位成员'); setDialog(null); await load(activeId); }
+    try { await api.assignRoleMembers(activeId, { userIds: assignSelected, scope: values.scope }); message.success('已分配 ' + assignSelected.length + ' 位成员'); setDialog(null); await load(activeId); }
     catch (failure) { reportRequestError(failure); } finally { setBusy(false); }
   };
   /** 实现此模块的界面或数据处理逻辑；关键参数：member。 */
   const editScope = async (member) => {
-    if (!departmentsLoaded) {
-      try {
-        const [departmentRows, organization] = await Promise.all([
-          api.listDepartments(), api.listOrganizationTree().catch(() => null),
-        ]);
-        setDepartments(departmentRows || []); setDepartmentsLoaded(true); setOrganizationRoot(organization?.root || null);
-      } catch (failure) { reportRequestError(failure); return; }
-    }
+    try { await loadOrgOptions(); }
+    catch (failure) { reportRequestError(failure); return; }
     assignForm.resetFields(); assignForm.setFieldsValue({ scope: member.scope || { type: 'department', departments: [] } });
     setDialog({ mode: 'scope', member });
   };
@@ -154,7 +170,7 @@ export default function Roles() {
   const saveScope = async () => {
     let values; try { values = await assignForm.validateFields(); } catch { return; }
     setBusy(true);
-    try { await api.updateRoleMember(activeId, dialog.member.memberId || dialog.member.id, { scope: values.scope }); message.success('数据范围已更新'); setDialog(null); await load(activeId); }
+    try { await api.updateRoleMember(activeId, dialog.member.id, { scope: values.scope }); message.success('数据范围已更新'); setDialog(null); await load(activeId); }
     catch (failure) { reportRequestError(failure); } finally { setBusy(false); }
   };
   /** 实现此模块的界面或数据处理逻辑；关键参数：ids。 */
@@ -168,6 +184,18 @@ export default function Roles() {
     } });
   };
 
+  const assignAvailablePeople = useMemo(() => {
+    const name = assignName.trim().toLowerCase();
+    const dept = assignDept.trim().toLowerCase();
+    return (dialog?.available || []).filter((person) =>
+      String(person.name || '').toLowerCase().includes(name)
+      && String(personOrgLabel(person)).toLowerCase().includes(dept));
+  }, [dialog?.available, assignName, assignDept]);
+  const assignSelectedPeople = useMemo(() => {
+    const byId = new Map((dialog?.available || []).map((person) => [person.id, person]));
+    return assignSelected.map((id) => byId.get(id)).filter(Boolean);
+  }, [assignSelected, dialog?.available]);
+
   const visibleMembers = members.filter((member) => {
     const nameKeyword = query.name.trim().toLowerCase();
     const departmentKeyword = query.department.trim().toLowerCase();
@@ -177,12 +205,12 @@ export default function Roles() {
   /** 实现此模块的界面或数据处理逻辑；关键参数：member。 */
   const scopeName = (member) => ({ department: '本部门 + 本门店', children: '所在组织及下级组织', selected: '指定组织', organization: '全部组织' }[member.scope?.type] || '本部门 + 本门店');
   const columns = [
-    { title: '姓名', dataIndex: 'name', render: (value) => <span className="role-member-name">{value}</span> },
+    { title: '姓名', dataIndex: 'name', width: 140, render: (value) => <span className="role-member-name">{value}</span> },
     { title: '所属部门', dataIndex: 'department', render: (value) => value || '—' },
-    { title: '管理范围', key: 'scope', render: (_, member) => scopeName(member) },
+    { title: '管理范围', key: 'scope', width: 170, render: (_, member) => scopeName(member) },
     { title: '操作', key: 'action', width: 135, render: (_, member) => <Space className="table-actions" size={12}>
       <Button type="link" onClick={() => editScope(member)}>权限范围</Button>
-      <Button type="link" danger onClick={() => removeMembers([member.memberId || member.id])}>删除</Button>
+      <Button type="link" danger onClick={() => removeMembers([member.id])}>删除</Button>
     </Space> },
   ];
 
@@ -216,7 +244,7 @@ export default function Roles() {
               <Button disabled={!selected.length || busy} onClick={() => removeMembers(selected)}>批量删除</Button>
               <Button type="primary" disabled={!active || busy} onClick={openAssign}>分配用户</Button>
             </div>
-            <Table className="role-member-table" loading={loading || busy} size="middle" rowKey={(row) => row.memberId || row.id} columns={columns} dataSource={visibleMembers}
+            <Table className="role-member-table" tableLayout="fixed" loading={loading || busy} size="middle" rowKey="id" columns={columns} dataSource={visibleMembers}
               rowSelection={{ selectedRowKeys: selected, onChange: setSelected }} pagination={{ pageSize: 8, showTotal: (total) => '共 ' + total + ' 条记录' }} locale={{ emptyText: '该角色暂未分配用户' }} />
           </> : <Empty description="请选择角色" />}
         </section>
@@ -236,11 +264,31 @@ export default function Roles() {
     <Modal className="role-assign-modal" width={700} visible={dialog?.mode === 'assign'} title={'分配用户　·　' + (active?.name || '')}
       onCancel={() => !busy && setDialog(null)} onOk={commitAssign} confirmLoading={busy} okText="确定" cancelText="取消">
       <Form form={assignForm} layout="vertical">
-        <Form.Item name="userIds" label="选择人员（可多选）" rules={[{ required: true, message: '请选择人员' }]}>
-          <Checkbox.Group className="role-user-grid">{(dialog?.available || []).map((person) => <Checkbox value={person.id} key={person.id}>
-            <b>{person.name}</b><span className="muted"> {person.orgName || person.orgId || ''}</span>
-          </Checkbox>)}</Checkbox.Group>
-        </Form.Item>
+        {!!dialog?.available?.length && <div className="role-assign-filters">
+          <Input allowClear value={assignName} placeholder="姓名" onChange={(event) => setAssignName(event.target.value)} />
+          <Input allowClear value={assignDept} placeholder="所属部门" onChange={(event) => setAssignDept(event.target.value)} />
+        </div>}
+        <div className="role-assign-block">
+          <div className="role-assign-label">选择人员（可多选）</div>
+          {assignAvailablePeople.length
+            ? <div className="role-user-grid">{assignAvailablePeople.map((person) => <Checkbox key={person.id}
+              checked={assignSelected.includes(person.id)}
+              onChange={(event) => toggleAssignPerson(person.id, event.target.checked)}>
+              <b>{person.name}</b><span className="muted"> {personOrgLabel(person)}</span>
+            </Checkbox>)}</div>
+            : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={dialog?.available?.length ? '没有匹配的人员' : '暂无可分配人员'} />}
+        </div>
+        {!!dialog?.available?.length && <div className="role-assign-block">
+          <div className="role-assign-label">已选人员 <b>{assignSelectedPeople.length}</b> 人</div>
+          <div className="role-assign-selected-box">
+            {assignSelectedPeople.length
+              ? <div className="role-assign-selected-list">{assignSelectedPeople.map((person) => <Tag key={person.id}
+                closable onClose={() => toggleAssignPerson(person.id, false)}>
+                <b>{person.name}</b>{personOrgLabel(person) && <span className="muted"> {personOrgLabel(person)}</span>}
+              </Tag>)}</div>
+              : <span className="role-assign-selected-empty">暂未选择人员</span>}
+          </div>
+        </div>}
         {!!dialog?.available?.length && <Form.Item name="scope" label="权限范围"><ScopeEditor treeData={treeData} /></Form.Item>}
       </Form>
       {!dialog?.available?.length && <Empty description="所有在职人员都已分配到此角色" />}

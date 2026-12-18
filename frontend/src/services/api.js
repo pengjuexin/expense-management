@@ -11,7 +11,8 @@ export function reportRequestError(error, fallback = '请求失败') {
 }
 
 /** 读取或请求数据；关键参数：path、options。 */
-export async function request(path, options = {}) {
+export async function request(path, options = {}, responseType = 'json') {
+  const { silent = false, ...fetchOptions } = options;
   try {
     const headers = new Headers(options.headers);
     if (typeof options.body === 'string') headers.set('Content-Type', 'application/json');
@@ -21,7 +22,9 @@ export async function request(path, options = {}) {
       const devActorName = sessionStorage.getItem('devActorName');
       if (devActorName) headers.set('X-User-Name', encodeURIComponent(devActorName));
     }
-    const response = await fetch(API_BASE + path, { ...options, headers, credentials: 'same-origin' });
+    const response = await fetch(API_BASE + path, { ...fetchOptions, headers, credentials: 'same-origin' });
+    if (response.ok && responseType === 'blob'
+        && response.headers.get('content-disposition')?.startsWith('attachment')) return await response.blob();
     const body = response.status === 204 ? null : response.headers.get('content-type')?.includes('application/json')
       ? await response.json() : null;
     if (!response.ok || body?.success === false || (!body && response.status !== 204)) {
@@ -33,7 +36,7 @@ export async function request(path, options = {}) {
     }
     return body?.data;
   } catch (error) {
-    if (error?.name !== 'AbortError') reportRequestError(error);
+    if (!silent && error?.name !== 'AbortError') reportRequestError(error);
     throw error;
   }
 }
@@ -85,6 +88,15 @@ export const api = {
     const data = new FormData(); data.append('file', file);
     return request('/attachments', { method: 'POST', body: data });
   },
+  downloadAttachment: async (id, name) => {
+    const blob = await request('/attachments/' + encodeURIComponent(id), {}, 'blob');
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name || '附件';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
   recognizeInvoice: (attachmentId) => request('/finance/invoices/recognize', {
     method: 'POST', body: JSON.stringify({ attachmentId }),
   }),
@@ -123,9 +135,9 @@ export const api = {
   deleteRole: (id) => request('/settings/roles/' + encodeURIComponent(id), { method: 'DELETE' }),
   pageRoleMembers: (id, params = {}) => request('/settings/roles/' + encodeURIComponent(id) + '/members?' + new URLSearchParams(params).toString()),
   assignRoleMembers: (id, data) => request('/settings/roles/' + encodeURIComponent(id) + '/members', { method: 'POST', body: JSON.stringify(data) }),
-  updateRoleMember: (roleId, memberId, data) => request('/settings/roles/' + encodeURIComponent(roleId) + '/members/' + encodeURIComponent(memberId), { method: 'PUT', body: JSON.stringify(data) }),
-  removeRoleMember: (roleId, memberId) => request('/settings/roles/' + encodeURIComponent(roleId) + '/members/' + encodeURIComponent(memberId), { method: 'DELETE' }),
-  removeRoleMembers: (roleId, memberIds) => request('/settings/roles/' + encodeURIComponent(roleId) + '/members/bulk-delete', { method: 'POST', body: JSON.stringify({ memberIds }) }),
+  updateRoleMember: (roleId, roleMemberId, data) => request('/settings/roles/' + encodeURIComponent(roleId) + '/members/' + encodeURIComponent(roleMemberId), { method: 'PUT', body: JSON.stringify(data) }),
+  removeRoleMember: (roleId, roleMemberId) => request('/settings/roles/' + encodeURIComponent(roleId) + '/members/' + encodeURIComponent(roleMemberId), { method: 'DELETE' }),
+  removeRoleMembers: (roleId, roleMemberIds) => request('/settings/roles/' + encodeURIComponent(roleId) + '/members/bulk-delete', { method: 'POST', body: JSON.stringify({ roleMemberIds }) }),
   listAccountSets: () => request('/settings/accounts'),
   listOrganizationTree: () => request('/settings/organization-tree'),
   syncOrganizationTree: () => request('/settings/organization-tree/sync', { method: 'POST' }),
@@ -141,6 +153,7 @@ export const api = {
   listDepartments: () => request('/directory/departments'),
   getFlow: (type) => request('/config/flows/' + encodeURIComponent(type) + '/active'),
   listEffectivePreapprovals: () => request('/documents/preapproval-options'),
+  canReadAllPreapprovals: () => request('/documents/preapproval-access', { silent: true }),
   getForm: (type) => request('/config/forms/' + encodeURIComponent(type) + '/active'),
   getFormVersion: (type, versionId) => request('/config/forms/' + type + '/versions/' + versionId),
   createDocument: (type, payload) =>

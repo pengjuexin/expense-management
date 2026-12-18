@@ -11,7 +11,7 @@
     <if test="status != null and status != ''">AND enabled = #{status}</if>
   </sql>
   <sql id="memberColumns">
-    role_member_id AS id, role_id AS roleId, member_id AS memberId, user_id AS userId, staff_id AS staffId,
+    role_member_id AS id, role_id AS roleId, user_id AS userId, staff_id AS staffId,
     member_name AS name, department, position, mobile, card_no AS cardNo, certificate_type AS certificateType,
     certificate_no AS certificateNo, status, scope_type AS scopeType,
     scope_departments AS scopeDepartments
@@ -63,17 +63,17 @@
   </select>
   <select id="selectMember" resultType="com.crown.expense.pojo.resource.RoleMember">
     SELECT <include refid="memberColumns"/> FROM feikong_resource_role_member
-    WHERE organization_id = #{organizationId} AND role_member_id = #{id}
+    WHERE organization_id = #{organizationId} AND role_id = #{roleId} AND role_member_id = #{id}
   </select>
   <insert id="upsertMember">
-    INSERT INTO feikong_resource_role_member(role_member_id, organization_id, role_id, member_id, user_id, staff_id,
+    INSERT INTO feikong_resource_role_member(role_member_id, organization_id, role_id, user_id, staff_id,
       member_name, department, position, mobile, card_no, certificate_type, certificate_no, status,
       scope_type, scope_departments, created_by, updated_by)
-    VALUES(#{member.id}, #{organizationId}, #{member.roleId}, #{member.memberId}, #{member.userId}, #{member.staffId},
+    VALUES(#{member.id}, #{organizationId}, #{member.roleId}, #{member.userId}, #{member.staffId},
       #{member.name}, #{member.department}, #{member.position}, #{member.mobile}, #{member.cardNo},
       #{member.certificateType}, #{member.certificateNo}, #{member.status}, #{member.scopeType},
       #{member.scopeDepartments}, #{actorId}, #{actorId})
-    ON DUPLICATE KEY UPDATE role_id=VALUES(role_id), member_id=VALUES(member_id), user_id=VALUES(user_id),
+    ON DUPLICATE KEY UPDATE role_id=VALUES(role_id), user_id=VALUES(user_id),
       staff_id=VALUES(staff_id), member_name=VALUES(member_name), department=VALUES(department),
       position=VALUES(position), mobile=VALUES(mobile), card_no=VALUES(card_no),
       certificate_type=VALUES(certificate_type), certificate_no=VALUES(certificate_no), status=VALUES(status),
@@ -82,7 +82,7 @@
   </insert>
   <delete id="deleteMember">
     DELETE FROM feikong_resource_role_member
-    WHERE organization_id = #{organizationId} AND role_member_id = #{id}
+    WHERE organization_id = #{organizationId} AND role_id = #{roleId} AND role_member_id = #{id}
   </delete>
   <delete id="deleteMembersByRole">
     DELETE FROM feikong_resource_role_member

@@ -47,6 +47,7 @@ function Home({ dispatch, list, todos, loading, total, todoTotal }) {
     setPendingFlowAction(null);
     if (action.type === 'open') flowRef.current.open();
     if (action.type === 'openDocument') flowRef.current.openDocument(action.row, action.readOnly);
+    if (action.type === 'tracking') flowRef.current.openFlowTracking(action.row);
   }, [flowMounted, pendingFlowAction]);
 
   const runFlowAction = (action) => {
@@ -89,6 +90,7 @@ function Home({ dispatch, list, todos, loading, total, todoTotal }) {
       {['DRAFT', 'RETURNED'].includes(row.status)
         ? <button className="table-link" onClick={() => runFlowAction({ type: 'openDocument', row, readOnly: false })}>编辑</button>
         : <button className="table-link" onClick={() => runFlowAction({ type: 'openDocument', row, readOnly: true })}>查看</button>}
+      {row.status !== 'DRAFT' && <button className="table-link" onClick={() => runFlowAction({ type: 'tracking', row })}>流程</button>}
       {row.status === 'DRAFT' && <button className="table-link danger" disabled={deletingId === row.documentType + '-' + row.documentId}
         onClick={() => deleteDraft(row)}>删除</button>}
     </span> },

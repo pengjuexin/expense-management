@@ -444,12 +444,31 @@ public class ConfigServiceImpl implements ConfigService {
     public long publish(String kind, String key, JsonNode value, Actor actor) {
         String normalizedKind = "flow".equals(kind) ? "flow" : "form";
         JsonNode config = jsons.object(value);
+        if ("flow".equals(normalizedKind)) validateCashierLastNode(key, config);
         Long versionId = insertVersion(normalizedKind, key, false, actor.id());
         if ("flow".equals(normalizedKind)) versionWriter.writeFlow(versionId, config, actor.organizationId());
         else versionWriter.writeForm(versionId, config);
         if ("flow".equals(normalizedKind)) mapper.updateNodeFlowConfigId(key, versionId);
         else mapper.updateNodeFormConfigId(key, versionId);
         return versionId;
+    }
+
+    private void validateCashierLastNode(String key, JsonNode flow) {
+        Map<String, Object> catalogNode = mapper.selectCatalogConfigNode(key);
+        if (catalogNode == null || !bool(catalogNode.get("need_payment_detail"))) return;
+        JsonNode nodes = flow.path("nodes");
+        JsonNode lastApprovalNode = null;
+        if (nodes.isArray()) {
+            for (JsonNode node : nodes) {
+                String type = node.path("type").asText("");
+                if (!"start".equalsIgnoreCase(type) && !"end".equalsIgnoreCase(type)) lastApprovalNode = node;
+            }
+        }
+        String role = lastApprovalNode == null ? "" : lastApprovalNode.path("role").asText(
+                lastApprovalNode.path("roleKey").asText(""));
+        boolean cashier = lastApprovalNode != null && "approver".equalsIgnoreCase(lastApprovalNode.path("type").asText())
+                && ("出纳".equals(role) || "role-cashier".equals(role) || "CASHIER".equalsIgnoreCase(role));
+        if (!cashier) throw ApiException.badRequest("已开启关联付款，审批流最后一个节点必须是“出纳”审批人节点");
     }
 
     @Override
@@ -717,7 +736,9 @@ public class ConfigServiceImpl implements ConfigService {
     public void saveTemplates(JsonNode values, Actor actor) {
         mapper.deleteFormTemplates();
         if (values != null && values.isArray()) {
-            for (JsonNode value : values) versionWriter.writeTemplate(value, actor.id());
+            for (int index = 0; index < values.size(); index++) {
+                versionWriter.writeTemplate(values.get(index), actor.id(), index);
+            }
         }
     }
 
