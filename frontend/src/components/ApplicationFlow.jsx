@@ -1332,15 +1332,12 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
 
   /** 打开审批流程跟踪弹窗，读取当前单据的流程步骤、待审批人员和历史记录。 */
   const openFlowTracking = async (row) => {
-    const document = row || editDocument;
-    if (!document) return;
-    const documentType = document.documentType || selection?.key;
-    const documentId = document.documentId;
+    if (!row) return;
     setFlowTrackingVisible(true);
     setFlowTrackingLoading(true);
     setFlowTrackingData(null);
     try {
-      const data = await api.getDocumentFlowTracking(documentType, documentId);
+      const data = await api.getDocumentFlowTracking(row.documentType, row.documentId);
       setFlowTrackingData(data || null);
     } catch (error) {
       reportRequestError(error, '读取流程跟踪失败');
@@ -1795,7 +1792,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     ? committedAdvanceAmount + effectiveApplicationAmount - advanceLimit
     : committedBudgetAmount + effectiveApplicationAmount - budgetLimit);
   const displayedBudgetLimit = isAdvance ? advanceLimit : budgetLimit;
-  const budgetExceeded = !isAdvance && selection?.other?.requirePreapproval === true && budgetLimit > 0 && budgetOverage > 0.01;
+  const budgetExceeded = !readOnly && !isAdvance && selection?.other?.requirePreapproval === true && budgetLimit > 0 && budgetOverage > 0.01;
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const openBudgetSupplement = () => {
     setBudgetSupplementAmount(Number(budgetOverage.toFixed(2)));
@@ -2054,8 +2051,6 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       <header className="report-header"><button className="report-back" onClick={resetFlow} aria-label="返回">←</button>
         <span>{selection?.label || '申请单'}{changeMode ? ' · 立项变更' : ''}</span>
         <div className="report-header-actions">
-          {editDocument && !changeMode && editDocument.status && editDocument.status !== 'DRAFT' &&
-            <button type="button" className="report-tracking-link" onClick={openFlowTracking}>流程跟踪</button>}
           {readOnly && <span className="report-readonly">只读查看</span>}
           {changeMode && <span className="report-readonly">审批通过后生效</span>}
         </div>
@@ -2222,7 +2217,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
               <div><span>已占用金额</span><b>{formatCnyAmount(item.committedAmount)}</b></div>
               <div><span>可支配金额</span><b className={numericValue(item.remainingAmount) < 0 ? 'is-over-budget' : ''}>{item.remainingAmount == null ? '—' : formatCnyAmount(item.remainingAmount)}</b></div>
             </div>)}
-            {isAdvance && effectiveApplicationAmount > 0 && budgetOverage > 0.01 && <div style={{ marginTop: 8, color: '#cf1322' }}>
+            {!readOnly && isAdvance && effectiveApplicationAmount > 0 && budgetOverage > 0.01 && <div style={{ marginTop: 8, color: '#cf1322' }}>
               本次申请后累计将超出预付款额度 {formatCnyAmount(budgetOverage)}，不能提交。
             </div>}
           </div>}
