@@ -37,6 +37,47 @@ function departmentMatchesCategories(department, categories) {
   return !categories || categories.has(String(department?.category || '').trim());
 }
 
+/** 当前员工在人员管理中所属末级部门的费用分类；无法确定时返回空字符串。 */
+function staffLeafDepartmentCategory(staff, departments) {
+  if (!staff) return '';
+  const orgId = String(staff.orgId || '').trim();
+  const list = departments || [];
+  if (orgId) {
+    const parentIds = new Set(list.map((item) => String(item.parentId || '')).filter(Boolean));
+    if (parentIds.has(orgId)) return '';
+    const department = list.find((item) => String(item.id) === orgId);
+    if (department) return String(department.category || '').trim();
+  }
+  return String(staff.departmentCategory || '').trim();
+}
+
+/** 当前员工所属末级部门所在的账套编码；无员工档案时返回 null（如默认开发申请人，不限制账套）。 */
+function staffAccountSetCode(staff, departments, books) {
+  if (!staff) return null;
+  const department = (departments || []).find((item) => String(item.id) === String(staff.orgId || ''));
+  if (department?.accountSetCode) return department.accountSetCode;
+  const book = (books || []).find((account) => account.id === staff.compId);
+  return book?.code || null;
+}
+
+/** 按员工末级部门费用分类筛选申请单目录：未配置科目映射的表单对所有人可见；已配置的仅保留存在对应部门费用分类的表单，并裁掉空目录。 */
+function filterCatalogByDepartmentCategory(catalog, category) {
+  const target = String(category || '').trim();
+  const filterNode = (node) => {
+    if (!node || node.enabled === false) return null;
+    if (node.kind === 'form') {
+      const mappings = node.accountMappings || [];
+      if (!mappings.length) return node;
+      const matched = !!target && mappings.some((mapping) =>
+        String(mapping.departmentFeeCategory || mapping.departmentCategory || '').trim() === target);
+      return matched ? node : null;
+    }
+    const children = (node.children || []).map(filterNode).filter(Boolean);
+    return children.length ? { ...node, children } : null;
+  };
+  return (catalog || []).map(filterNode).filter(Boolean);
+}
+
 /** 部门/门店是否在管理范围限定内；allowedIds 为空表示不按管理范围限制。 */
 function departmentInScope(department, allowedIds) {
   return !allowedIds || allowedIds.has(String(department?.id));
@@ -625,6 +666,10 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const [collapsedTypeFolders, setCollapsedTypeFolders] = useState([]);
   const [config, setConfig] = useState(null);
   const [catalog, setCatalog] = useState([]);
+  /** 当前员工所属末级部门的费用分类；null 表示无员工档案（默认开发申请人），不限制申请单选项。 */
+  const [optionDepartmentCategory, setOptionDepartmentCategory] = useState(null);
+  /** 申请单账套类别限定为当前员工所属部门所在账套；null 表示不限制账套。 */
+  const [userAccountSetCode, setUserAccountSetCode] = useState(null);
   const [accountSets, setAccountSets] = useState([]);
   const [departments, setDepartments] = useState([]);
   const [projectOptions, setProjectOptions] = useState([]);
@@ -672,6 +717,11 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const [flowTrackingData, setFlowTrackingData] = useState(null);
 
   const activeFields = useMemo(() => config?.schema?.fields || [], [config]);
+  const availableCategoryOptions = useMemo(() => categoryOptions(
+    preapprovalOnly || optionDepartmentCategory === null
+      ? catalog
+      : filterCatalogByDepartmentCategory(catalog, optionDepartmentCategory),
+  ), [catalog, optionDepartmentCategory, preapprovalOnly]);
   useEffect(() => { feeRowsRef.current = feeRows; }, [feeRows]);
 
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
@@ -689,6 +739,8 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     setRoot(null);
     setSelection(null);
     setConfig(null);
+    setOptionDepartmentCategory(null);
+    setUserAccountSetCode(null);
     setEditDocument(null);
     setAccountSetCode('');
     setDepartment('');
@@ -761,23 +813,42 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     return setup;
   };
 
+  /** 读取当前员工所属末级部门的费用分类；无员工档案（如默认开发申请人）时返回 null，表示不限制申请单选项。 */
+  const loadOptionDepartmentCategory = async () => {
+    const [staff, directory] = await Promise.all([
+      api.getCurrentStaff().catch(() => null),
+      api.getApplicationDirectory().catch(() => ({ accounts: [], departments: [] })),
+    ]);
+    if (!staff) return null;
+    return staffLeafDepartmentCategory(staff, directory?.departments || []);
+  };
+
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const open = async () => {
     resetFlow();
     const requestId = flowRequest.current;
     let tree;
+    let departmentCategory = null;
     try {
       if (!catalogInFlight.current) {
         catalogInFlight.current = api.getApplicationCatalog().finally(() => { catalogInFlight.current = null; });
       }
-      tree = await catalogInFlight.current;
+      const [loadedTree, category] = await Promise.all([
+        catalogInFlight.current,
+        preapprovalOnly ? Promise.resolve(null) : loadOptionDepartmentCategory(),
+      ]);
+      tree = loadedTree;
+      departmentCategory = category;
     } catch (error) {
       if (requestId === flowRequest.current) reportRequestError(error, '读取单据配置失败');
       return;
     }
     if (requestId !== flowRequest.current) return;
     setCatalog(tree || []);
-    const categories = categoryOptions(tree);
+    setOptionDepartmentCategory(departmentCategory);
+    const categories = categoryOptions(preapprovalOnly || departmentCategory === null
+      ? tree
+      : filterCatalogByDepartmentCategory(tree, departmentCategory));
     if (preapprovalOnly) {
       const only = categories.find((item) => item.key === 'PREAPPROVAL');
       if (!only) { message.info('当前没有可发起的事前审批表单'); return; }
@@ -785,6 +856,10 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       setTypeIndex(0);
       setCollapsedTypeFolders([]);
       setTypeOpen(true);
+    } else if (!categories.length) {
+      message.info(departmentCategory
+        ? `当前所属部门费用分类“${departmentCategory}”没有可创建的申请单`
+        : '当前所属末级部门未配置费用分类，暂无可创建的申请单');
     } else {
       setCategoryOpen(true);
     }
@@ -841,6 +916,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       setConfig(resolvedFormConfig);
       setEditDocument({ ...detail.document, documentId: row.documentId, documentType: row.documentType });
       setAccountSetCode(detail.document.accountSetCode || '');
+      setUserAccountSetCode(staffAccountSetCode(setup.currentStaff, setup.departments, setup.books));
       const existingDepartment = setup.departments.find((item) => String(item.id) === String(data.departmentId)
         && item.accountSetCode === detail.document.accountSetCode)
         || setup.departments.find((item) => item.accountSetCode === detail.document.accountSetCode
@@ -962,15 +1038,19 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         && Boolean(staffAccount?.code)
         && leafDepartments(formDepartments, staffAccount.code, categories, allowedIds)
           .some((item) => String(item.id) === String(staffDepartment.id));
+      // 申请单账套类别仅允许选择当前员工所属部门所在的账套。
+      const staffAccountSet = staffAccountSetCode(current, formDepartments, books);
+      const restrictedBook = staffAccountSet ? books.find((account) => account.code === staffAccountSet) : null;
       const fallbackBook = books.find((account) => account.enabled !== false
         && leafDepartments(formDepartments, account.code, categories, allowedIds).length);
-      const code = (staffDepartmentUsable ? staffAccount.code : (fallbackBook || books.find((account) => account.enabled !== false))?.code)
+      const code = (staffDepartmentUsable ? staffAccount.code : (restrictedBook || fallbackBook || books.find((account) => account.enabled !== false))?.code)
         || (process.env.NODE_ENV === 'development' ? 'SET-01' : '');
       const defaultDepartment = staffDepartmentUsable
         ? staffDepartment : leafDepartments(formDepartments, code, categories, allowedIds)[0];
       setAccountSets(books);
       setDepartments(formDepartments);
       setAllowedDepartmentIds(allowedIds);
+      setUserAccountSetCode(staffAccountSet);
       setAccountSetCode(code);
       setDepartment(defaultDepartment?.name || '');
       setDepartmentId(defaultDepartment?.id || '');
@@ -1861,7 +1941,9 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const departmentOptions = Array.from(new Set(
     leafDepartments(departments, accountSetCode, allowedDepartmentCategories, allowedDepartmentIds).map((item) => item.name),
   )).map((name) => ({ value: name, label: name }));
-  const accountOptions = accountSets.filter((item) => item.enabled !== false).map((item) => ({ value: item.code, label: item.name }));
+  const accountOptions = accountSets
+    .filter((item) => item.enabled !== false && (!userAccountSetCode || item.code === userAccountSetCode || item.code === accountSetCode))
+    .map((item) => ({ value: item.code, label: item.name }));
   const currentAccount = accountSets.find((item) => item.code === accountSetCode);
   const currentDepartment = departments.find((item) => String(item.id) === String(departmentId)
     && item.accountSetCode === accountSetCode)
@@ -1939,7 +2021,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       <section className="proto-modal proto-modal-blue" role="dialog" aria-modal="true" aria-label="选择申请类别">
         <header className="proto-modal-title">选择您想要创建的申请<button aria-label="关闭" onClick={() => setCategoryOpen(false)}>×</button></header>
         <div className="category-grid">
-          {categoryOptions(catalog).map((item) => <button className="category-card" key={item.key} onClick={() => chooseRoot(item)}>
+          {availableCategoryOptions.map((item) => <button className="category-card" key={item.key} onClick={() => chooseRoot(item)}>
             <span className="category-icon" style={{ background: item.color }}>{item.icon}</span>
             <span>{item.label}</span>
           </button>)}
@@ -2018,7 +2100,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         </div>}
         <div className="report-row report-row-two">
           <div className="report-field"><label className="required">账套类别</label>
-            <Select value={accountSetCode || undefined} disabled={readOnly} allowClear showSearch
+            <Select value={accountSetCode || undefined} disabled={readOnly} allowClear={!userAccountSetCode} showSearch
               placeholder="请选择账套类别"
               options={accountOptions}
               onChange={(value) => {

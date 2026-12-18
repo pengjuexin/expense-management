@@ -58,7 +58,8 @@ public class ConfigServiceImpl implements ConfigService {
 
     @Override
     public JsonNode applicationCatalog() {
-        return buildCatalog(catalogNodes(), List.of(), List.of());
+        // 申请单选项需要按科目映射的部门费用分类筛选，这里一并返回映射数据。
+        return buildCatalog(catalogNodes(), mapper.selectAccountMappings(), List.of());
     }
 
     @Override
