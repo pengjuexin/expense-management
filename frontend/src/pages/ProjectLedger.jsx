@@ -88,15 +88,20 @@ function documentFormValue(key, formData, document) {
 
 /** 按表单设计器配置还原分组与字段顺序：基础信息在前，其余分组及字段宽度完全沿用表单配置。 */
 function ledgerFormGroups(formConfig, formData, document) {
-  const formGroups = formConfig?.groups || [];
+  const formGroups = [...(formConfig?.groups || [])];
+  for (const snapshot of (formData?.selectedFormGroups || [])) {
+    if (!formGroups.some((group) => group.name === snapshot.name)) formGroups.push(snapshot);
+  }
   const groupedKeys = new Set(formGroups.flatMap((group) => (group.fields || []).map((field) => field?.key)));
   const shownKeys = new Set();
-  const selection = document?.formId === 'engineering-preapproval' && Array.isArray(formData?.selectedFormGroupIds)
+  const selection = Array.isArray(formData?.selectedFormGroupIds)
     ? new Set(formData.selectedFormGroupIds.map(String)) : null;
+  const selectionNames = Array.isArray(formData?.selectedFormGroupNames)
+    ? new Set(formData.selectedFormGroupNames.map(String)) : new Set();
   const configuredGroups = [];
   formGroups.forEach((group, index) => {
     const id = group.id || 'group-' + index;
-    if (selection && !selection.has(String(id))) return;
+    if (selection?.size && !selection.has(String(id)) && !selectionNames.has(String(group.name || ''))) return;
     const fields = (group.fields || []).filter((field) => {
       if (!field?.key || DETAIL_SKIP_KEYS.has(field.key) || shownKeys.has(field.key)) return false;
       shownKeys.add(field.key);

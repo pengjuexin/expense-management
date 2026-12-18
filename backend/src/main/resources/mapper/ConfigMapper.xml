@@ -281,7 +281,11 @@
   <select id="selectFormTemplates" resultType="map">
     SELECT template_id AS templateId, template_name AS templateName,
            form_key AS formKey, sort_order AS sortOrder
-    FROM feikong_form_template ORDER BY sort_order, template_id
+    FROM feikong_form_template
+    ORDER BY CASE template_id
+      WHEN 'tpl-aircon' THEN 0 WHEN 'tpl-renovation' THEN 1
+      WHEN 'tpl-soft-decoration' THEN 2 WHEN 'tpl-water-electric' THEN 3
+      ELSE 100 END, sort_order, template_id
   </select>
   <select id="selectFormTemplateFields" resultType="map">
     SELECT template_field_id AS templateFieldId, template_id AS templateId,

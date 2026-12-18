@@ -196,12 +196,12 @@ public class ConfigVersionWriter {
     }
 
     /** 写入分组模板。 */
-    public void writeTemplate(JsonNode template, String actorId) {
+    public void writeTemplate(JsonNode template, String actorId, int sortOrder) {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("templateId", jsons.text(template, "id", "template-" + System.nanoTime()));
         row.put("templateName", jsons.text(template, "name", "未命名模板"));
         row.put("formKey", jsons.text(template, "formId", null));
-        row.put("sortOrder", 0);
+        row.put("sortOrder", sortOrder);
         row.put("updatedBy", actorId == null ? "system" : actorId);
         mapper.insertFormTemplate(row);
         String templateId = row.get("templateId").toString();

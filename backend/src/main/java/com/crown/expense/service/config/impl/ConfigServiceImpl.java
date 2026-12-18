@@ -736,7 +736,9 @@ public class ConfigServiceImpl implements ConfigService {
     public void saveTemplates(JsonNode values, Actor actor) {
         mapper.deleteFormTemplates();
         if (values != null && values.isArray()) {
-            for (JsonNode value : values) versionWriter.writeTemplate(value, actor.id());
+            for (int index = 0; index < values.size(); index++) {
+                versionWriter.writeTemplate(values.get(index), actor.id(), index);
+            }
         }
     }
 

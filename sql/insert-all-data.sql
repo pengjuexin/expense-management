@@ -1172,7 +1172,7 @@ INSERT IGNORE INTO feikong_form_template_field(template_field_id,template_id,fie
 INSERT IGNORE INTO feikong_form_template_field(template_field_id,template_id,field_key,field_label,component_type,is_required,grid_width,show_when_linked,sort_order) VALUES(260,'tpl-aircon','storeName','门店名称','text',1,12,0,0);
 INSERT IGNORE INTO feikong_form_template_field(template_field_id,template_id,field_key,field_label,component_type,is_required,grid_width,show_when_linked,sort_order) VALUES(261,'tpl-aircon','airconModel','空调型号','text',0,12,0,1);
 INSERT IGNORE INTO feikong_form_template_field(template_field_id,template_id,field_key,field_label,component_type,is_required,grid_width,show_when_linked,sort_order) VALUES(262,'tpl-aircon','installationPlan','安装方案','textarea',0,12,0,2);
-INSERT IGNORE INTO feikong_form_template_field(template_field_id,template_id,field_key,field_label,component_type,is_required,grid_width,show_when_linked,sort_order) VALUES(263,'tpl-aircon','amount','预算金额','amount',1,12,0,3);
+INSERT IGNORE INTO feikong_form_template_field(template_field_id,template_id,field_key,field_label,component_type,is_required,grid_width,show_when_linked,sort_order) VALUES(263,'tpl-aircon','specialtyBudget_tpl-aircon_amount','预算金额','amount',1,12,0,3);
 INSERT IGNORE INTO feikong_form_template_field(template_field_id,template_id,field_key,field_label,component_type,is_required,grid_width,show_when_linked,sort_order) VALUES(264,'tpl-audit','service','服务事项','text',0,8,0,0);
 INSERT IGNORE INTO feikong_form_template_field(template_field_id,template_id,field_key,field_label,component_type,is_required,grid_width,show_when_linked,sort_order) VALUES(265,'tpl-audit','provider','服务机构','text',0,8,0,1);
 INSERT IGNORE INTO feikong_form_template_field(template_field_id,template_id,field_key,field_label,component_type,is_required,grid_width,show_when_linked,sort_order) VALUES(266,'tpl-audit','period','服务期间','text',0,8,0,2);
@@ -1225,7 +1225,7 @@ INSERT IGNORE INTO feikong_form_template_field(template_field_id,template_id,fie
 INSERT IGNORE INTO feikong_form_template_field(template_field_id,template_id,field_key,field_label,component_type,is_required,grid_width,show_when_linked,sort_order) VALUES(313,'tpl-soft-decoration','projectAddress','项目地址','text',0,12,0,0);
 INSERT IGNORE INTO feikong_form_template_field(template_field_id,template_id,field_key,field_label,component_type,is_required,grid_width,show_when_linked,sort_order) VALUES(314,'tpl-soft-decoration','furnishingPlan','软装方案','textarea',1,12,0,1);
 INSERT IGNORE INTO feikong_form_template_field(template_field_id,template_id,field_key,field_label,component_type,is_required,grid_width,show_when_linked,sort_order) VALUES(315,'tpl-soft-decoration','supplier','供应商','text',0,12,0,2);
-INSERT IGNORE INTO feikong_form_template_field(template_field_id,template_id,field_key,field_label,component_type,is_required,grid_width,show_when_linked,sort_order) VALUES(316,'tpl-soft-decoration','amount','预算金额','amount',1,12,0,3);
+INSERT IGNORE INTO feikong_form_template_field(template_field_id,template_id,field_key,field_label,component_type,is_required,grid_width,show_when_linked,sort_order) VALUES(316,'tpl-soft-decoration','specialtyBudget_tpl-soft-decoration_amount','预算金额','amount',1,12,0,3);
 INSERT IGNORE INTO feikong_form_template_field(template_field_id,template_id,field_key,field_label,component_type,is_required,grid_width,show_when_linked,sort_order) VALUES(317,'tpl-software','software','软件名称','text',0,8,0,0);
 INSERT IGNORE INTO feikong_form_template_field(template_field_id,template_id,field_key,field_label,component_type,is_required,grid_width,show_when_linked,sort_order) VALUES(318,'tpl-software','provider','服务商','text',0,8,0,1);
 INSERT IGNORE INTO feikong_form_template_field(template_field_id,template_id,field_key,field_label,component_type,is_required,grid_width,show_when_linked,sort_order) VALUES(319,'tpl-software','period','授权/服务期间','text',0,8,0,2);
@@ -1249,7 +1249,7 @@ INSERT IGNORE INTO feikong_form_template_field(template_field_id,template_id,fie
 INSERT IGNORE INTO feikong_form_template_field(template_field_id,template_id,field_key,field_label,component_type,is_required,grid_width,show_when_linked,sort_order) VALUES(337,'tpl-water-electric','projectAddress','项目地址','text',1,12,0,0);
 INSERT IGNORE INTO feikong_form_template_field(template_field_id,template_id,field_key,field_label,component_type,is_required,grid_width,show_when_linked,sort_order) VALUES(338,'tpl-water-electric','workScope','水电施工范围','textarea',0,12,0,1);
 INSERT IGNORE INTO feikong_form_template_field(template_field_id,template_id,field_key,field_label,component_type,is_required,grid_width,show_when_linked,sort_order) VALUES(339,'tpl-water-electric','estimatedDays','预计工期（天）','number',0,12,0,2);
-INSERT IGNORE INTO feikong_form_template_field(template_field_id,template_id,field_key,field_label,component_type,is_required,grid_width,show_when_linked,sort_order) VALUES(340,'tpl-water-electric','amount','预算金额','amount',1,12,0,3);
+INSERT IGNORE INTO feikong_form_template_field(template_field_id,template_id,field_key,field_label,component_type,is_required,grid_width,show_when_linked,sort_order) VALUES(340,'tpl-water-electric','specialtyBudget_tpl-water-electric_amount','预算金额','amount',1,12,0,3);
 
 
 

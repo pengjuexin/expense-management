@@ -45,6 +45,11 @@ public class DocumentAction {
                 DocumentQuery.of(type), actors.current(request)));
     }
 
+    @GetMapping("/documents/preapproval-access")
+    public ApiEnvelope<Boolean> preapprovalAccess(HttpServletRequest request) {
+        return ApiEnvelope.ok(documentService.canReadAllPreapprovals(actors.current(request)));
+    }
+
     @GetMapping("/documents/preapproval-options")
     /** 执行业务处理；关键参数：request。 */
     public ApiEnvelope<List<JsonNode>> preapprovalOptions(HttpServletRequest request) {

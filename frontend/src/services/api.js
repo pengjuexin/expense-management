@@ -12,6 +12,7 @@ export function reportRequestError(error, fallback = '请求失败') {
 
 /** 读取或请求数据；关键参数：path、options。 */
 export async function request(path, options = {}, responseType = 'json') {
+  const { silent = false, ...fetchOptions } = options;
   try {
     const headers = new Headers(options.headers);
     if (typeof options.body === 'string') headers.set('Content-Type', 'application/json');
@@ -21,7 +22,7 @@ export async function request(path, options = {}, responseType = 'json') {
       const devActorName = sessionStorage.getItem('devActorName');
       if (devActorName) headers.set('X-User-Name', encodeURIComponent(devActorName));
     }
-    const response = await fetch(API_BASE + path, { ...options, headers, credentials: 'same-origin' });
+    const response = await fetch(API_BASE + path, { ...fetchOptions, headers, credentials: 'same-origin' });
     if (response.ok && responseType === 'blob'
         && response.headers.get('content-disposition')?.startsWith('attachment')) return await response.blob();
     const body = response.status === 204 ? null : response.headers.get('content-type')?.includes('application/json')
@@ -35,7 +36,7 @@ export async function request(path, options = {}, responseType = 'json') {
     }
     return body?.data;
   } catch (error) {
-    if (error?.name !== 'AbortError') reportRequestError(error);
+    if (!silent && error?.name !== 'AbortError') reportRequestError(error);
     throw error;
   }
 }
@@ -152,6 +153,7 @@ export const api = {
   listDepartments: () => request('/directory/departments'),
   getFlow: (type) => request('/config/flows/' + encodeURIComponent(type) + '/active'),
   listEffectivePreapprovals: () => request('/documents/preapproval-options'),
+  canReadAllPreapprovals: () => request('/documents/preapproval-access', { silent: true }),
   getForm: (type) => request('/config/forms/' + encodeURIComponent(type) + '/active'),
   getFormVersion: (type, versionId) => request('/config/forms/' + type + '/versions/' + versionId),
   createDocument: (type, payload) =>

@@ -40,6 +40,9 @@ public class DocumentWorkflowServiceImpl implements DocumentWorkflowService {
     /** 执行业务处理；关键参数：actor。 */
     public java.util.List<JsonNode> preapprovalOptions(Actor actor) { return documents.preapprovalOptions(actor); }
 
+    @Override
+    public boolean canReadAllPreapprovals(Actor actor) { return documents.canReadAllPreapprovals(actor); }
+
     /** 创建或保存数据；关键参数：type、body、actor。 */
     public JsonNode create(String type, JsonNode body, Actor actor) { return documents.create(type, body, actor); }
 
