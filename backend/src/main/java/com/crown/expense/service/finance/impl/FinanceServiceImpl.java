@@ -447,6 +447,8 @@ public class FinanceServiceImpl implements FinanceService {
         }
         String departmentCode = department == null ? "" : department.getCode();
         String departmentCategory = department == null ? "" : department.getCategory();
+        String departmentAuxiliaryName = department == null
+                ? departmentName : departmentFullPath(departmentRows, department);
 
         String applicantId = document.path("applicantId").asText("");
         Staff applicantStaff = applicantId.isBlank() ? null : staffService.get(applicantId, actor);
@@ -510,7 +512,7 @@ public class FinanceServiceImpl implements FinanceService {
             BigDecimal rentAmount = amount.subtract(pendingInputTax).max(BigDecimal.ZERO);
             String summary = formData.path("summary").asText(document.path("summary").asText(""));
             if (rentAmount.signum() > 0) {
-                lines.add(accountLine(subjectMapping, formData, departmentName, departmentCode, employeeStaffId,
+                lines.add(accountLine(subjectMapping, formData, departmentAuxiliaryName, departmentCode, employeeStaffId,
                         supplierCode, projectCode, paymentAuxiliaryAccount, businessPersonStaffId,
                         summary, rentAmount, BigDecimal.ZERO));
             }
@@ -520,7 +522,7 @@ public class FinanceServiceImpl implements FinanceService {
             BigDecimal pendingInputTax = linkedRentPendingInputTax(formData, actor);
             if (pendingInputTax.signum() <= 0) return;
             String summary = formData.path("summary").asText(document.path("summary").asText(""));
-            lines.add(accountLine(subjectMapping, formData, departmentName, departmentCode, employeeStaffId,
+            lines.add(accountLine(subjectMapping, formData, departmentAuxiliaryName, departmentCode, employeeStaffId,
                     supplierCode, projectCode, "", businessPersonStaffId,
                     summary, pendingInputTax, BigDecimal.ZERO));
             lines.add(pendingInputTaxLine(summary, pendingInputTax, false));
@@ -538,7 +540,7 @@ public class FinanceServiceImpl implements FinanceService {
                                 gross.subtract(tax).max(BigDecimal.ZERO));
                 if (expenseAmount.signum() == 0 && tax.signum() == 0) continue;
 
-                String baseSummary = firstNonBlank(expense.path("memo").asText(""),
+                String baseSummary = firstNonBlank(
                         formData.path("summary").asText(""), document.path("summary").asText(""));
                 String projectName = firstNonBlank(expense.path("feeType").asText(""),
                         expense.path("projectName").asText(""));
@@ -546,7 +548,7 @@ public class FinanceServiceImpl implements FinanceService {
                         ? firstNonBlank(baseSummary, projectName)
                         : baseSummary + "-" + projectName;
 
-                ObjectNode expenseLine = accountLine(subjectMapping, formData, departmentName, departmentCode,
+                ObjectNode expenseLine = accountLine(subjectMapping, formData, departmentAuxiliaryName, departmentCode,
                         employeeStaffId, supplierCode, projectCode, paymentAuxiliaryAccount, businessPersonStaffId,
                         lineSummary, expenseAmount, BigDecimal.ZERO);
                 lines.add(expenseLine);
@@ -560,7 +562,7 @@ public class FinanceServiceImpl implements FinanceService {
             BigDecimal amount = firstPositive(lineAmount(document, "totalAmount", "amount"),
                     lineAmount(formData, "amount", "totalAmount"));
             if (amount.signum() <= 0) throw ApiException.badRequest("单据金额为零，无法生成凭证");
-            lines.add(accountLine(subjectMapping, formData, departmentName, departmentCode, employeeStaffId,
+            lines.add(accountLine(subjectMapping, formData, departmentAuxiliaryName, departmentCode, employeeStaffId,
                     supplierCode, projectCode, paymentAuxiliaryAccount, businessPersonStaffId,
                     formData.path("summary").asText(document.path("summary").asText("")), amount, BigDecimal.ZERO));
             debitTotal = amount;
@@ -746,7 +748,33 @@ public class FinanceServiceImpl implements FinanceService {
         throw ApiException.badRequest("部门费用分类“" + departmentCategory + "”对应多个科目映射，无法唯一确定科目");
     }
 
-    private ObjectNode accountLine(JsonNode mapping, JsonNode formData, String departmentName, String departmentCode,
+    private String departmentFullPath(List<Department> departments, Department leaf) {
+        Map<String, Department> departmentsById = new HashMap<>();
+        for (Department department : departments) {
+            if (department.getId() != null) departmentsById.put(department.getId(), department);
+        }
+
+        List<String> hierarchy = new ArrayList<>();
+        Set<String> visited = new java.util.HashSet<>();
+        Department current = leaf;
+        while (current != null && current.getId() != null && visited.add(current.getId())) {
+            if (current.getName() != null && !current.getName().isBlank()) {
+                hierarchy.add(current.getName().trim());
+            }
+            current = current.getParentId() == null ? null : departmentsById.get(current.getParentId());
+        }
+        java.util.Collections.reverse(hierarchy);
+
+        String accountSetName = leaf.getAccountSetName();
+        if (accountSetName != null && !accountSetName.isBlank()
+                && (hierarchy.isEmpty() || !accountSetName.trim().equals(hierarchy.get(0)))) {
+            hierarchy.add(0, accountSetName.trim());
+        }
+        return String.join("┆", hierarchy);
+    }
+
+    private ObjectNode accountLine(JsonNode mapping, JsonNode formData, String departmentAuxiliaryName,
+                                   String departmentCode,
                                    String employeeStaffId, String supplierCode, String projectCode, String bankAccount,
                                    String businessPersonStaffId, String summary, BigDecimal debit, BigDecimal credit) {
         String baseCode = mapping.path("subjectCode").asText("");
@@ -768,7 +796,7 @@ public class FinanceServiceImpl implements FinanceService {
 
         List<String> auxiliaryDisplay = new ArrayList<>();
         if (supplier) auxiliaryDisplay.add("供应商 " + firstNonBlank(formData.path("auxiliarySupplierName").asText(""), supplierCode));
-        if (department) auxiliaryDisplay.add("部门 " + departmentName);
+        if (department) auxiliaryDisplay.add(departmentAuxiliaryName);
         if (employee) auxiliaryDisplay.add("员工 " + employeeStaffId);
         if (project) auxiliaryDisplay.add("项目 " + firstNonBlank(formData.path("auxiliaryProjectName").asText(""), projectCode));
         if (bank) auxiliaryDisplay.add("银行账号 " + bankAccount);

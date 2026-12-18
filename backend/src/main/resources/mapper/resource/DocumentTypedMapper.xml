@@ -138,7 +138,7 @@
     INSERT INTO feikong_document_item(item_id,organization_id,document_type,document_id,item_kind,line_no,
       fee_type,item_name,occurred_start_date,occurred_end_date,occurred_period_text,invoice_no,invoice_code,
       invoice_type,invoice_date,check_code,tax_rate,tax_rate_text,amount,tax_amount,net_amount,quantity,unit,
-      unit_price,project_name,supplier_name,memo,ocr_status,invoice_file_name,attachment_id,verify_status,
+      unit_price,project_name,supplier_name,ocr_status,invoice_file_name,attachment_id,verify_status,
       verify_message,sort_order)
     VALUES(#{item.itemId},#{item.organizationId},#{item.documentType},#{item.documentId},#{item.itemKind},#{item.lineNo},
       #{item.feeType,jdbcType=VARCHAR},#{item.itemName,jdbcType=VARCHAR},#{item.occurredStartDate,jdbcType=DATE},
@@ -147,7 +147,7 @@
       #{item.checkCode,jdbcType=VARCHAR},#{item.taxRate,jdbcType=DECIMAL},#{item.taxRateText,jdbcType=VARCHAR},
       #{item.amount,jdbcType=DECIMAL},#{item.taxAmount,jdbcType=DECIMAL},#{item.netAmount,jdbcType=DECIMAL},
       #{item.quantity,jdbcType=DECIMAL},#{item.unit,jdbcType=VARCHAR},#{item.unitPrice,jdbcType=DECIMAL},
-      #{item.projectName,jdbcType=VARCHAR},#{item.supplierName,jdbcType=VARCHAR},#{item.memo,jdbcType=VARCHAR},
+      #{item.projectName,jdbcType=VARCHAR},#{item.supplierName,jdbcType=VARCHAR},
       #{item.ocrStatus,jdbcType=VARCHAR},#{item.invoiceFileName,jdbcType=VARCHAR},#{item.attachmentId,jdbcType=VARCHAR},
       #{item.verifyStatus,jdbcType=VARCHAR},#{item.verifyMessage,jdbcType=VARCHAR},#{item.sortOrder,jdbcType=INTEGER})
   </insert>
@@ -155,7 +155,7 @@
     INSERT INTO feikong_document_item(item_id,organization_id,document_type,document_id,item_kind,line_no,
       fee_type,item_name,occurred_start_date,occurred_end_date,occurred_period_text,invoice_no,invoice_code,
       invoice_type,invoice_date,check_code,tax_rate,tax_rate_text,amount,tax_amount,net_amount,quantity,unit,
-      unit_price,project_name,supplier_name,memo,ocr_status,invoice_file_name,attachment_id,verify_status,
+      unit_price,project_name,supplier_name,ocr_status,invoice_file_name,attachment_id,verify_status,
       verify_message,sort_order)
     VALUES
     <foreach collection="items" item="item" separator=",">
@@ -166,7 +166,7 @@
        #{item.checkCode,jdbcType=VARCHAR},#{item.taxRate,jdbcType=DECIMAL},#{item.taxRateText,jdbcType=VARCHAR},
        #{item.amount,jdbcType=DECIMAL},#{item.taxAmount,jdbcType=DECIMAL},#{item.netAmount,jdbcType=DECIMAL},
        #{item.quantity,jdbcType=DECIMAL},#{item.unit,jdbcType=VARCHAR},#{item.unitPrice,jdbcType=DECIMAL},
-       #{item.projectName,jdbcType=VARCHAR},#{item.supplierName,jdbcType=VARCHAR},#{item.memo,jdbcType=VARCHAR},
+       #{item.projectName,jdbcType=VARCHAR},#{item.supplierName,jdbcType=VARCHAR},
        #{item.ocrStatus,jdbcType=VARCHAR},#{item.invoiceFileName,jdbcType=VARCHAR},#{item.attachmentId,jdbcType=VARCHAR},
        #{item.verifyStatus,jdbcType=VARCHAR},#{item.verifyMessage,jdbcType=VARCHAR},#{item.sortOrder,jdbcType=INTEGER})
     </foreach>
@@ -247,7 +247,7 @@
            invoice_type AS invoiceType,DATE_FORMAT(invoice_date,'%Y-%m-%d') AS invoiceDate,
            check_code AS checkCode,tax_rate AS taxRate,tax_rate_text AS taxRateText,amount,tax_amount AS taxAmount,
            net_amount AS netAmount,quantity,unit,unit_price AS unitPrice,project_name AS projectName,
-           supplier_name AS supplierName,memo,ocr_status AS ocrStatus,invoice_file_name AS invoiceFileName,
+           supplier_name AS supplierName,ocr_status AS ocrStatus,invoice_file_name AS invoiceFileName,
            attachment_id AS attachmentId,verify_status AS verifyStatus,verify_message AS verifyMessage,
            sort_order AS sortOrder
     FROM feikong_document_item WHERE document_type=#{type} AND document_id=#{id}
@@ -285,7 +285,7 @@
            invoice_type AS invoiceType,DATE_FORMAT(invoice_date,'%Y-%m-%d') AS invoiceDate,
            check_code AS checkCode,tax_rate AS taxRate,tax_rate_text AS taxRateText,amount,tax_amount AS taxAmount,
            net_amount AS netAmount,quantity,unit,unit_price AS unitPrice,project_name AS projectName,
-           supplier_name AS supplierName,memo,ocr_status AS ocrStatus,invoice_file_name AS invoiceFileName,
+           supplier_name AS supplierName,ocr_status AS ocrStatus,invoice_file_name AS invoiceFileName,
            attachment_id AS attachmentId,verify_status AS verifyStatus,verify_message AS verifyMessage,
            sort_order AS sortOrder
     FROM feikong_document_item WHERE document_type=#{type} AND document_id IN

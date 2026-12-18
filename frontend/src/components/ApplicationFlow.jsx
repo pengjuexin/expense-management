@@ -196,7 +196,7 @@ const newInvoiceRowId = () => (window.crypto?.randomUUID?.()
 const emptyInvoiceRow = () => ({
   id: newInvoiceRowId(),
   feeType: '', invoiceType: '', invoiceCode: '', invoiceNo: '', taxRate: '', invoiceDate: '', amount: '', taxAmount: '', netAmount: '',
-  checkCode: '', quantity: 1, memo: '', verifyStatus: '', verifyMessage: '', ocrStatus: '', invoiceFileName: '',
+  checkCode: '', quantity: 1, verifyStatus: '', verifyMessage: '', ocrStatus: '', invoiceFileName: '',
 });
 /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
 const emptyPaymentRow = () => ({ payeeUnit: '', bankAccount: '', amount: '' });

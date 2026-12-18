@@ -380,7 +380,6 @@ CREATE TABLE IF NOT EXISTS feikong_document_item (
   unit_price DECIMAL(18,4) NULL,
   project_name VARCHAR(200) NULL,
   supplier_name VARCHAR(200) NULL,
-  memo VARCHAR(500) NULL,
   ocr_status VARCHAR(16) NULL,
   invoice_file_name VARCHAR(255) NULL,
   attachment_id VARCHAR(64) NULL,

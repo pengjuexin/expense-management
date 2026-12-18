@@ -525,7 +525,6 @@ public class DocumentTypedStore {
             item.put("quantity", numeric(text(row, "quantity")));
             item.put("unit", nullable(text(row, "unit")));
             item.put("unitPrice", numeric(text(row, "unitPrice")));
-            item.put("memo", nullable(text(row, "memo")));
             item.put("ocrStatus", nullable(text(row, "ocrStatus")));
             item.put("invoiceFileName", nullable(text(row, "invoiceFileName")));
             item.put("attachmentId", nullable(text(row, "attachmentId")));
@@ -665,7 +664,6 @@ public class DocumentTypedStore {
             putIfPresent(row, "unitPrice", item.get("unitPrice"));
             putIfPresent(row, "projectName", item.get("projectName"));
             putIfPresent(row, "supplierName", item.get("supplierName"));
-            putIfPresent(row, "memo", item.get("memo"));
             putIfPresent(row, "ocrStatus", item.get("ocrStatus"));
             putIfPresent(row, "invoiceFileName", item.get("invoiceFileName"));
             putIfPresent(row, "attachmentId", item.get("attachmentId"));
