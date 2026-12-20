@@ -26,6 +26,19 @@
     l.tax_rate AS taxRate,
     l.invoice_unit AS invoiceUnit,
     l.expected_invoice_count AS expectedInvoiceCount,
+    GREATEST(
+      CASE WHEN l.invoice_return_status='是' THEN l.expected_invoice_count ELSE 0 END,
+      (SELECT COUNT(DISTINCT i.invoice_no)
+       FROM feikong_document d
+       JOIN feikong_document_business b ON b.organization_id=d.organization_id
+         AND b.document_type=d.document_type AND b.document_id=d.document_id
+       JOIN feikong_invoice_detail i ON i.organization_id=d.organization_id
+         AND i.document_type=d.document_type AND i.document_id=d.document_id
+       WHERE l.preapproval_no&lt;&gt;'' AND b.source_preapproval_no=l.preapproval_no
+         AND d.organization_id=l.organization_id AND d.document_type='REIMBURSEMENT'
+         AND d.form_id='rent-invoice' AND d.deleted=0
+         AND d.status IN ('APPROVED','PAID','COMPLETED','ACCOUNTED'))
+    ) AS returnedInvoiceCount,
     l.invoice_return_status AS invoiceReturnStatus,
     l.invoice_period AS invoicePeriod,
     l.invoice_issuer AS invoiceIssuer,
@@ -34,6 +47,7 @@
     l.preapproval_summary AS preapprovalSummary,
     l.account_set_code AS accountSetCode,
     l.prepayment_document_no AS prepaymentDocumentNo,
+    l.paid_amount AS historicalPaidAmount,
     COALESCE((
       SELECT SUM(d.total_amount)
       FROM feikong_document d
@@ -44,17 +58,7 @@
       WHERE d.organization_id=l.organization_id AND d.deleted=0 AND d.document_type='ADVANCE'
         AND d.status IN ('PENDING_APPROVAL','APPROVED','PAID','COMPLETED','ACCOUNTED')
         AND b.source_preapproval_no=l.preapproval_no
-        AND (d.status='PAID' OR (
-          d.status IN ('APPROVED','COMPLETED','ACCOUNTED') AND v.voucher_id IS NOT NULL
-          AND (v.payment_status='PAID' OR EXISTS (
-            SELECT 1 FROM feikong_approval_instance a
-            JOIN feikong_approval_instance_step s ON s.instance_id=a.instance_id AND s.node_key='__cashier_payment__'
-            JOIN feikong_approval_log al ON al.instance_id=a.instance_id
-              AND al.step_index=s.step_index AND al.action_code='APPROVE'
-            WHERE a.organization_id=d.organization_id AND a.document_type=d.document_type
-              AND a.document_id=d.document_id AND a.status='COMPLETED'
-          ))
-        ))
+        AND <include refid="com.crown.expense.dao.document.DocumentMapper.documentIsPaid"/>
     ),0) AS paidAmount,
     l.contract_status AS contractStatus,
     l.department,
@@ -149,6 +153,37 @@
     WHERE l.organization_id = #{organizationId} AND l.lease_id = #{id}
   </select>
 
+  <select id="lockLease" resultType="string">
+    SELECT lease_id FROM feikong_resource_lease
+    WHERE organization_id=#{organizationId} AND lease_id=#{id} FOR UPDATE
+  </select>
+
+  <select id="advanceProgress" resultType="map">
+    SELECT COALESCE(SUM(CASE WHEN d.status='DRAFT' THEN 0 ELSE d.total_amount END),0) AS committedAmount,
+           COUNT(CASE WHEN d.status='DRAFT' THEN 1 END) AS draftCount
+    FROM feikong_document_business b
+    JOIN feikong_document d ON d.organization_id=b.organization_id
+      AND d.document_type=b.document_type AND d.document_id=b.document_id
+    WHERE b.organization_id=#{organizationId} AND b.document_type='ADVANCE'
+      AND b.source_preapproval_no=#{preapprovalNo} AND d.form_id='rent-advance' AND d.deleted=0
+      AND d.status IN ('DRAFT','PENDING_APPROVAL','APPROVED','EFFECTIVE','CHANGED','PAID','COMPLETED','ACCOUNTED')
+  </select>
+
+  <select id="advanceProgressByPreapprovals" resultType="map">
+    SELECT b.source_preapproval_no AS preapprovalNo,
+           COALESCE(SUM(CASE WHEN d.status='DRAFT' THEN 0 ELSE d.total_amount END),0) AS committedAmount,
+           COUNT(CASE WHEN d.status='DRAFT' THEN 1 END) AS draftCount
+    FROM feikong_document_business b
+    JOIN feikong_document d ON d.organization_id=b.organization_id
+      AND d.document_type=b.document_type AND d.document_id=b.document_id
+    WHERE b.organization_id=#{organizationId} AND b.document_type='ADVANCE'
+      AND b.source_preapproval_no IN
+      <foreach collection="preapprovalNos" item="preapprovalNo" open="(" separator="," close=")">#{preapprovalNo}</foreach>
+      AND d.form_id='rent-advance' AND d.deleted=0
+      AND d.status IN ('DRAFT','PENDING_APPROVAL','APPROVED','EFFECTIVE','CHANGED','PAID','COMPLETED','ACCOUNTED')
+    GROUP BY b.source_preapproval_no
+  </select>
+
   <select id="selectPrepayments" resultType="map">
     SELECT linked.leaseId,linked.documentNo,linked.summary,linked.amount,linked.date,
            linked.invoiceMethod,linked.taxRate,linked.payeeName,linked.bankAccount,linked.status
@@ -192,6 +227,29 @@
         )
     ) linked
     ORDER BY linked.leaseId,linked.date,linked.documentNo
+  </select>
+
+  <select id="selectDocumentPrepayments" resultType="map">
+    SELECT l.lease_id AS leaseId,d.document_no AS documentNo,d.summary,
+           COALESCE(NULLIF(b.prepayment_amount,0),d.total_amount) AS amount,
+           DATE_FORMAT(COALESCE(v.paid_at,d.submitted_at,d.created_at),'%Y-%m-%d') AS date,
+           COALESCE(b.invoice_type,'') AS invoiceMethod,COALESCE(b.tax_rate_text,'') AS taxRate,
+           pd.payee_name AS payeeName,pd.bank_account AS bankAccount,
+           CASE WHEN v.payment_status='PAID' OR d.status='PAID' THEN '已付款'
+             WHEN d.status='PENDING_APPROVAL' THEN '审批中' ELSE d.status END AS status
+    FROM feikong_resource_lease l
+    JOIN feikong_document_business b ON b.organization_id=l.organization_id
+      AND b.document_type='ADVANCE' AND b.source_preapproval_no=l.preapproval_no
+    JOIN feikong_document d ON d.organization_id=b.organization_id
+      AND d.document_type=b.document_type AND d.document_id=b.document_id AND d.deleted=0
+    LEFT JOIN feikong_voucher v ON v.organization_id=d.organization_id
+      AND v.document_type=d.document_type AND v.document_id=d.document_id
+    LEFT JOIN feikong_payment_detail pd ON pd.organization_id=d.organization_id
+      AND pd.document_type=d.document_type AND pd.document_id=d.document_id AND pd.line_no=0
+    WHERE l.organization_id=#{organizationId}
+      AND l.lease_id IN <foreach collection="leaseIds" item="leaseId" open="(" separator="," close=")">#{leaseId}</foreach>
+      AND d.status IN ('PENDING_APPROVAL','APPROVED','EFFECTIVE','CHANGED','PAID','COMPLETED','ACCOUNTED')
+    ORDER BY l.lease_id,COALESCE(v.paid_at,d.submitted_at,d.created_at),d.document_no
   </select>
 
   <select id="selectHistoryContracts" resultType="map">

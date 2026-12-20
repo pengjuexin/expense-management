@@ -7,6 +7,7 @@ import com.crown.expense.service.lease.LeaseService;
 import com.crown.expense.common.ApiEnvelope;
 import com.crown.expense.security.ActorProvider;
 import com.fasterxml.jackson.databind.JsonNode;
+import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -41,6 +42,16 @@ public class LeaseAction {
     /** 查询数据；关键参数：id、request。 */
     public ApiEnvelope<JsonNode> get(@PathVariable String id, HttpServletRequest request) {
         return ApiEnvelope.ok(leaseService.get(id, actors.current(request)));
+    }
+
+    @GetMapping("/{id}/renewals/preview")
+    public ApiEnvelope<JsonNode> renewalPreview(@PathVariable String id, HttpServletRequest request) {
+        return ApiEnvelope.ok(leaseService.renewalPreview(id, actors.current(request)));
+    }
+
+    @GetMapping("/payment-reminders")
+    public ApiEnvelope<List<JsonNode>> paymentReminders(HttpServletRequest request) {
+        return ApiEnvelope.ok(leaseService.paymentReminders(actors.current(request)));
     }
 
     @PostMapping("/{id}/renewals")

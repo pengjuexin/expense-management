@@ -1,11 +1,12 @@
 /** 报销单列表与详情页面。 */
 import React, { useEffect, useRef, useState } from 'react';
 import { connect } from 'dva';
-import { Button, Card, Input, message, Modal, Select, Space, Table, Tag, Typography } from 'antd';
+import { Button, Card, Input, Select, Space, Table, Tag, Typography } from 'antd';
 import { DownOutlined, PlusOutlined, UpOutlined } from '@ant-design/icons';
 import ApplicationFlow from '../components/ApplicationFlow';
 import ApprovalFlowTrackingModal from '../components/ApprovalFlowTrackingModal';
 import { api, reportRequestError } from '../services/api';
+import useDraftDeletion from '../components/useDraftDeletion';
 import { formatCnyAmount } from '../formatters';
 
 const TYPE_NAME = { PREAPPROVAL: '事前审批', ADVANCE: '预付款', LOAN: '借支', REIMBURSEMENT: '报销' };
@@ -32,7 +33,6 @@ function Documents({ dispatch, list, loading, total, pageNum, pageSize, preappro
   const [draftFilters, setDraftFilters] = useState(EMPTY_DOCUMENT_FILTERS);
   const [filters, setFilters] = useState(EMPTY_DOCUMENT_FILTERS);
   const [showMoreFilters, setShowMoreFilters] = useState(false);
-  const [deletingId, setDeletingId] = useState(null);
   const [flowTrackingVisible, setFlowTrackingVisible] = useState(false);
   const [flowTrackingLoading, setFlowTrackingLoading] = useState(false);
   const [flowTrackingData, setFlowTrackingData] = useState(null);
@@ -54,32 +54,10 @@ function Documents({ dispatch, list, loading, total, pageNum, pageSize, preappro
     load(1, 10, empty);
   }, [dispatch, preapprovalOnly]);
 
-  /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
+  const { deletingId, deleteDraft: confirmDraftDeletion } = useDraftDeletion(load);
   const deleteDraft = (row) => {
-    if (row.status !== 'DRAFT') return;
-    const rowId = row.documentType + '-' + row.documentId;
-    Modal.confirm({
-      title: '删除草稿',
-      content: '确定删除「' + (row.summary || row.documentNo) + '」吗？删除后无法恢复。',
-      okText: '删除',
-      cancelText: '取消',
-      okButtonProps: { danger: true },
-      onOk: async () => {
-        setDeletingId(rowId);
-        try {
-          await api.deleteDocument(row.documentType, row.documentId);
-          message.success('草稿已删除');
-          load();
-        } catch (error) {
-          reportRequestError(error, '删除失败');
-          throw error;
-        } finally {
-          setDeletingId(null);
-        }
-      },
-    });
+    if (row.status === 'DRAFT') confirmDraftDeletion(row);
   };
-
   /** 打开流程跟踪弹窗，读取当前单据的流程步骤、待审批人员和历史记录。 */
   const openFlowTracking = async (row) => {
     setFlowTrackingVisible(true);

@@ -100,11 +100,6 @@ JOIN tmp_approval_reset_leases l
   ON l.organization_id = h.organization_id AND l.lease_id = h.lease_id
 WHERE @allow_reset = 1;
 
-DELETE f FROM feikong_resource_lease_file f
-JOIN tmp_approval_reset_leases l
-  ON l.organization_id = f.organization_id AND l.lease_id = f.lease_id
-WHERE @allow_reset = 1;
-
 DELETE p FROM feikong_resource_lease_prepayment p
 LEFT JOIN tmp_approval_reset_leases l
   ON l.organization_id = p.organization_id AND l.lease_id = p.lease_id

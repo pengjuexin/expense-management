@@ -482,10 +482,16 @@ a { color: inherit; text-decoration: none; }
 .lease-reminder-row { display: grid; grid-template-columns: 132px 105px minmax(100px,1fr) auto auto auto; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; border: 1px solid; border-radius: 7px; color: var(--text); font-size: 13px; }
 .lease-reminder-row.urgent { border-color: #ff9c96; background: #fff1f0; }
 .lease-reminder-row.upcoming { border-color: #ffd591; background: #fffbe6; }
+.lease-reminder-row.month { border-color: #95de64; background: #f6ffed; }
+.lease-reminder-row.half-month { border-color: #ffd666; background: #fffbe6; }
 .lease-reminder-status { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .lease-reminder-status i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #f5222d; }
 .lease-reminder-row.upcoming .lease-reminder-status { color: #fa8c16; }
 .lease-reminder-row.upcoming .lease-reminder-status i { background: #faad14; }
+.lease-reminder-row.month .lease-reminder-status, .lease-reminder-row.month .lease-reminder-days b { color: #389e0d; }
+.lease-reminder-row.month .lease-reminder-status i { background: #52c41a; }
+.lease-reminder-row.half-month .lease-reminder-status, .lease-reminder-row.half-month .lease-reminder-days b { color: #d48806; }
+.lease-reminder-row.half-month .lease-reminder-status i { background: #faad14; }
 .lease-reminder-row.urgent .lease-reminder-status, .lease-reminder-row.urgent .lease-reminder-days b { color: #f5222d; }
 .lease-reminder-row.upcoming .lease-reminder-days b { color: #fa8c16; }
 .lease-reminder-address { min-width: 0; overflow-wrap: anywhere; }
@@ -549,6 +555,7 @@ a { color: inherit; text-decoration: none; }
 .project-ledger-modal-page { min-height: 68vh; padding: 14px; background: var(--page-bg); }
 .project-ledger-modal-topbar { display: flex; align-items: center; gap: 10px; min-height: 48px; margin-bottom: 14px; padding: 0 12px; background: #fff; border: 1px solid var(--line); }
 .project-ledger-modal-topbar .ant-btn { padding: 0 5px; color: var(--text-secondary); font-size: 18px; }
+.project-ledger-modal-topbar .project-ledger-modal-close { margin-left: auto; font-size: 16px; }
 .project-ledger-modal-topbar strong { overflow: hidden; font-size: 16px; text-overflow: ellipsis; white-space: nowrap; }
 .project-ledger-modal-topbar > span { color: var(--text-secondary); font-size: 13px; white-space: nowrap; }
 .project-ledger-detail-card { background: #fff; border: 1px solid var(--line); border-radius: 6px; }

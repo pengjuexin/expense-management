@@ -1,12 +1,11 @@
 /** 租赁管理页面。 */
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Alert, Button, Card, Descriptions, Input, InputNumber, Modal, Pagination, Select, Space, Spin, Table, Tag, Typography, message,
+  Alert, Button, Card, Descriptions, Input, Modal, Pagination, Select, Space, Spin, Table, Tag, Typography, message,
 } from 'antd';
 import { BellOutlined, DownloadOutlined, DownOutlined, UpOutlined } from '@ant-design/icons';
 import moment from 'moment';
 import ApplicationFlow from '../components/ApplicationFlow';
-import DateField from '../components/DateField';
 import { api, reportRequestError } from '../services/api';
 import { formatCnyAmount, formatPreapprovalDescription } from '../formatters';
 import { downloadExcel } from '../services/spreadsheets';
@@ -104,99 +103,35 @@ function historyColumns() {
 }
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：value。 */
-function renewalMonths(value) {
-  if (value === '半年') return 6;
-  if (value === '一年') return 12;
-  if (value === '两年') return 24;
-  if (value === '三年') return 36;
-  const years = String(value || '').match(/^(\d+)\s*年$/);
-  if (years) return Number(years[1]) * 12;
-  const months = String(value || '').match(/^(\d+)\s*个月$/);
-  return months ? Number(months[1]) : 12;
+function hasOutstandingInvoices(row) {
+  return numberOf(row.expectedInvoiceCount) > numberOf(row.returnedInvoiceCount);
 }
 
-/** 实现此模块的界面或数据处理逻辑；关键参数：startDate、term。 */
-function renewalEndDate(startDate, term) {
-  if (!startDate) return '';
-  return moment(startDate).add(renewalMonths(term), 'months').subtract(1, 'day').format('YYYY-MM-DD');
+function returnedInvoiceStatus(row) {
+  if (!numberOf(row.returnedInvoiceCount)) return '否';
+  return hasOutstandingInvoices(row) ? '部分回票' : '是';
 }
 
-/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
-function defaultRenewalPayload(row) {
-  const contractYears = '一年';
-  const renewalStartDate = moment(row.endDate, 'YYYY-MM-DD', true).add(1, 'day');
-  return { renewal: {
-    address: row.address,
-    area: numberOf(row.area),
-    contractYears,
-    termMonths: renewalMonths(contractYears),
-    monthlyRent: numberOf(row.monthlyRent),
-    deposit: numberOf(row.deposit),
-    unitRent: numberOf(row.unitRent),
-    rentIncrease: row.rentIncrease || '不递增',
-    monthlyPropertyFee: numberOf(row.propertyFee),
-    renewalStartDate: renewalStartDate.format('YYYY-MM-DD'),
-    renewalEndDate: renewalEndDate(renewalStartDate, contractYears),
-    contractSignDate: moment().format('YYYY-MM-DD'),
-    paymentMethod: row.paymentMethod,
-    meterPower: row.meterPower,
-    rentNature: row.rentNature || '房东直租',
-    rentInvoice: row.rentInvoice || '有',
-    rentDepartment: row.department,
-    negotiator: row.negotiator,
-    departmentManager: row.departmentManager,
-    reason: '为 ' + row.storeName + ' 办理合同续租，原合同编号：' + row.contractNo,
-  } };
+async function createRenewalDraft(row, preview) {
+  const { periodStart, periodEnd, amount } = preview || await api.previewLeaseRenewal(row.id);
+  return api.createLeaseRenewal(row.id, { periodStart, periodEnd, amount });
 }
 
-/** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
-function renewalInitialValues(row) {
-  return {
-    address: row.address,
-    area: numberOf(row.area),
-    contractYears: termText(termMonths(row.startDate, row.endDate)),
-    monthlyRent: numberOf(row.monthlyRent),
-    deposit: numberOf(row.deposit),
-    unitRent: numberOf(row.unitRent),
-    rentIncrease: row.rentIncrease || '不递增',
-    monthlyPropertyFee: numberOf(row.propertyFee),
-    renewalStartDate: moment(),
-    contractSignDate: moment(),
-    paymentMethod: row.paymentMethod,
-    meterPower: row.meterPower,
-    rentNature: row.rentNature,
-    rentInvoice: row.rentInvoice,
-    rentDepartment: row.department,
-    negotiator: row.negotiator,
-    departmentManager: row.departmentManager,
-    remark: row.remark,
-    reason: '为 ' + row.storeName + ' 办理合同续租，原合同编号：' + row.contractNo,
-  };
+function paymentReminderKey(row) {
+  return [row.leaseId, row.periodStart, row.stage].join(':');
 }
 
-/** 实现此模块的界面或数据处理逻辑；关键参数：{ field、value、onChange、disabled。 */
-function RenewalControl({ field, value, onChange, disabled = false }) {
-  const placeholder = '请选择' + field.label;
-  if (field.key === 'contractYears') {
-    const options = [...new Set([...(field.options || []), '半年', '一年', '两年', '三年'])];
-    return <Select value={value} onChange={onChange} disabled={disabled} placeholder={placeholder} options={options.map((option) => ({ value: option, label: option }))} style={{ width: '100%' }} />;
-  }
-  if (field.key === 'paymentMethod') {
-    return <Select value={value} onChange={onChange} disabled={disabled} placeholder={placeholder} options={['年付', '半年付', '季付', '月付'].map((option) => ({ value: option, label: option }))} style={{ width: '100%' }} />;
-  }
-  if (field.key === 'rentNature') {
-    return <Select value={value} onChange={onChange} disabled={disabled} placeholder={placeholder} options={['房东直租', '转租', '中介直租'].map((option) => ({ value: option, label: option }))} style={{ width: '100%' }} />;
-  }
-  if (field.key === 'rentInvoice') {
-    return <Select value={value} onChange={onChange} disabled={disabled} placeholder={placeholder} options={['有', '无', '我方税务代开'].map((option) => ({ value: option, label: option }))} style={{ width: '100%' }} />;
-  }
-  if (field.type === 'date') return <DateField value={value || null} onChange={onChange} disabled={disabled} placeholder={placeholder} style={{ width: '100%' }} />;
-  if (field.type === 'amount') return <InputNumber value={value} onChange={onChange} disabled={disabled} min={0} precision={2} placeholder={'请输入' + field.label} style={{ width: '100%' }} />;
-  if (field.type === 'number') return <InputNumber value={value} onChange={onChange} disabled={disabled} min={0} precision={2} placeholder={'请输入' + field.label} style={{ width: '100%' }} />;
-  return <Input value={value} onChange={(event) => onChange(event.target.value)} disabled={disabled} maxLength={500} placeholder={'请输入' + field.label} style={{ width: '100%' }} />;
+function readSeenPaymentReminders() {
+  try { return new Set(JSON.parse(window.localStorage.getItem('lease-payment-reminders-seen') || '[]')); }
+  catch (_) { return new Set(); }
 }
 
-/** 实现此模块的界面或数据处理逻辑；关键参数：{ row }。 */
+function renderDescriptions(items) {
+  return <Descriptions bordered size="small" column={2} className="lease-detail-descriptions">
+    {items.map(([label, value]) => <Descriptions.Item label={label} key={label}>{value ?? '—'}</Descriptions.Item>)}
+  </Descriptions>;
+}
+
 function LeaseDetail({ row }) {
   if (!row) return null;
   const months = termMonths(row.startDate, row.endDate);
@@ -226,13 +161,8 @@ function LeaseDetail({ row }) {
   ];
   const invoiceItems = [
     ['发票所属月份', row.invoicePeriod], ['开票单位', row.invoiceUnit], ['应开发票张数', (row.expectedInvoiceCount || 0) + ' 张'],
-    ['是否回票', <InvoiceTag value={row.invoiceReturnStatus} />], ['开票方式', row.invoiceMethod], ['税率', row.taxRate], ['开票方', row.invoiceIssuer],
+    ['已回发票数', (row.returnedInvoiceCount || 0) + ' 张'], ['是否回票', <InvoiceTag value={returnedInvoiceStatus(row)} />], ['开票方式', row.invoiceMethod], ['税率', row.taxRate], ['开票方', row.invoiceIssuer],
   ];
-  /** 转换或呈现数据；关键参数：items。 */
-  const renderDescriptions = (items) => <Descriptions bordered size="small" column={2} className="lease-detail-descriptions">
-    {items.map(([label, value]) => <Descriptions.Item label={label} key={label}>{value || '—'}</Descriptions.Item>)}
-  </Descriptions>;
-
   return <div className="lease-detail-content">
     <section className="lease-detail-section">
       <div className="lease-detail-section-title">当前合同 · 基本信息</div>
@@ -256,8 +186,9 @@ function LeaseDetail({ row }) {
     </section>
     <section className="lease-detail-section">
       <div className="lease-detail-section-title">历史合同（当前合同前期情况）</div>
+      {row.historyUnavailable && <Alert showIcon type="warning" message="历史合同明细暂时无法读取，当前合同信息仍可查看。" />}
       {history.length ? <Table className="lease-detail-table" size="small" rowKey="contractNo" columns={historyColumns()} dataSource={history} pagination={false} scroll={{ x: 945 }} />
-        : <div className="lease-detail-empty">首期租赁合同，无前期合同记录。</div>}
+        : <div className="lease-detail-empty">{row.historyUnavailable ? '历史合同明细当前不可用。' : '首期租赁合同，无前期合同记录。'}</div>}
     </section>
     <section className="lease-detail-section">
       <div className="lease-detail-section-title">立项租赁信息（事前审批填报）</div>
@@ -270,6 +201,7 @@ function LeaseDetail({ row }) {
     </section>
     <section className="lease-detail-section">
       <div className="lease-detail-section-title">预付款信息</div>
+      {row.legacyPrepaymentUnavailable && <Alert showIcon type="warning" message="旧版预付款明细暂时无法读取，当前审批单关联的预付款仍会显示。" />}
       {prepayments.length ? <Table className="lease-detail-table" size="small" rowKey="documentNo" columns={prepaymentColumns} dataSource={prepayments} pagination={false} scroll={{ x: 855 }} />
         : <div className="lease-detail-empty">该项目暂无预付/待核销的预付款单。</div>}
     </section>
@@ -291,14 +223,15 @@ export default function Leases() {
   const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [detailRow, setDetailRow] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [renewRow, setRenewRow] = useState(null);
   const [invoiceRow, setInvoiceRow] = useState(null);
   const [selectedPrepaymentNo, setSelectedPrepaymentNo] = useState('');
   const [renewalBusy, setRenewalBusy] = useState(false);
+  const [resignBusy, setResignBusy] = useState(false);
   const [invoiceBusy, setInvoiceBusy] = useState(false);
   const [reminderOpen, setReminderOpen] = useState(false);
+  const [paymentReminderRows, setPaymentReminderRows] = useState([]);
+  const [paymentReminderOpen, setPaymentReminderOpen] = useState(false);
   const [batchRenewalBusy, setBatchRenewalBusy] = useState(false);
-  const [renewalValues, setRenewalValues] = useState({});
 
   /** 读取或请求数据；无输入参数。 */
   const load = async (pageNum = page.pageNum, pageSize = page.pageSize, queryFilters = filters) => {
@@ -332,13 +265,37 @@ export default function Leases() {
     }
   };
 
+  const loadPaymentReminders = async () => {
+    try {
+      const result = await api.listLeasePaymentReminders();
+      const unseen = (result || []).filter((row) => !readSeenPaymentReminders().has(paymentReminderKey(row)));
+      setPaymentReminderRows(unseen);
+      return unseen;
+    } catch (failure) {
+      setPaymentReminderRows([]);
+      reportRequestError(failure, '租金付款提醒加载失败');
+      return [];
+    }
+  };
+
   useEffect(() => {
     let mounted = true;
-    load();
-    loadReminders(1, reminderPage.pageSize).then((result) => {
-      if (mounted && (result?.total || 0) > 0) setReminderOpen(true);
+    const checkPaymentReminders = () => loadPaymentReminders().then((rows) => {
+      if (mounted && rows.length) setPaymentReminderOpen(true);
     });
-    return () => { mounted = false; };
+    load();
+    Promise.all([loadReminders(1, reminderPage.pageSize), loadPaymentReminders()]).then(([contracts, payments]) => {
+      if (!mounted) return;
+      if (payments.length) setPaymentReminderOpen(true);
+      else if ((contracts?.total || 0) > 0) setReminderOpen(true);
+    });
+    const reminderTimer = window.setInterval(checkPaymentReminders, 60 * 60 * 1000);
+    window.addEventListener('focus', checkPaymentReminders);
+    return () => {
+      mounted = false;
+      window.clearInterval(reminderTimer);
+      window.removeEventListener('focus', checkPaymentReminders);
+    };
   }, []);
 
   const filteredRows = rows;
@@ -352,71 +309,60 @@ export default function Leases() {
   };
 
   /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
-  const openRenewal = (row) => {
-    if (row.contractStatus === '已结清') {
-      message.info('该合同已结清，无需续租：' + row.storeName);
-      return;
+  const openRenewal = async (row) => {
+    if (renewalBusy) return;
+    setRenewalBusy(true);
+    try {
+      const preview = await api.previewLeaseRenewal(row.id);
+      const document = await createRenewalDraft(row, preview);
+      message.success('本期租金预付款草稿已创建：' + document.documentNo);
+      await flowRef.current?.openDocument(document, false);
+    } catch (failure) {
+      reportRequestError(failure, '无法发起本期租金预付款');
+    } finally {
+      setRenewalBusy(false);
     }
-    const initial = renewalInitialValues(row);
-    setRenewalValues(initial);
-    setRenewRow(row);
   };
 
-  /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
-  const startInvoiceProcess = async (row) => {
-    if (row.invoiceReturnStatus === '是') {
-      message.info('该租房记录已完成回票：' + row.storeName + '（' + row.contractNo + '）');
-      return;
+  const openReSign = async (row) => {
+    if (resignBusy) return;
+    setResignBusy(true);
+    try {
+      const lease = await api.getLease(row.id);
+      await flowRef.current?.openLeaseResign(lease);
+    } catch (failure) {
+      reportRequestError(failure, '无法创建租房续签事前审批草稿');
+    } finally {
+      setResignBusy(false);
     }
-    let lease = row;
+  };
+
+  const startInvoiceProcess = async (row) => {
+    let lease;
     try { lease = await api.getLease(row.id); }
     catch (failure) { reportRequestError(failure, '关联预付款加载失败'); return; }
-    const prepayments = lease.prepayments || [];
+    if (!hasOutstandingInvoices(lease)) {
+      message.info('该租赁记录没有待回收的发票');
+      return;
+    }
+    const prepayments = (lease.prepayments || []).filter((item) =>
+      ['已付款', '已核销', 'APPROVED', 'PAID', 'COMPLETED', 'ACCOUNTED'].includes(item.status));
     if (!prepayments.length) {
       message.warning('该租房记录暂无可关联的已审批预付款单');
       return;
     }
     const matched = prepayments.find((item) => item.documentNo === row.prepaymentDocumentNo) || prepayments[0];
     setSelectedPrepaymentNo(matched.documentNo);
-    setInvoiceRow(lease);
+    setInvoiceRow({ ...lease, prepayments });
   };
 
-  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
-  const finishRenewal = async () => {
-    if (!renewRow) return;
-    const values = renewalValues;
-    if (!values.renewalStartDate) {
-      message.error('请选择交接及租金起计日');
-      return;
-    }
-    setRenewalBusy(true);
-    try {
-      const months = renewalMonths(values.contractYears);
-      const startDate = values.renewalStartDate.format('YYYY-MM-DD');
-      const endDate = renewalEndDate(values.renewalStartDate, values.contractYears);
-      const renewal = {
-        ...values,
-        area: numberOf(values.area),
-        monthlyRent: numberOf(values.monthlyRent),
-        deposit: numberOf(values.deposit),
-        unitRent: numberOf(values.unitRent),
-        monthlyPropertyFee: numberOf(values.monthlyPropertyFee),
-        contractYears: values.contractYears,
-        termMonths: months,
-        renewalStartDate: startDate,
-        renewalEndDate: endDate,
-        contractSignDate: values.contractSignDate?.format('YYYY-MM-DD') || '',
-      };
-      const document = await api.createLeaseRenewal(renewRow.id, { renewal });
-      setRenewRow(null);
-      await load();
-      message.success('续租预付款草稿已创建：' + document.documentNo);
-      flowRef.current?.openDocument(document, false);
-    } catch (failure) {
-      reportRequestError(failure, '发起续租失败');
-    } finally {
-      setRenewalBusy(false);
-    }
+  const dismissPaymentReminders = (showContractReminder = true) => {
+    const seen = readSeenPaymentReminders();
+    paymentReminderRows.forEach((row) => seen.add(paymentReminderKey(row)));
+    window.localStorage.setItem('lease-payment-reminders-seen', JSON.stringify([...seen]));
+    setPaymentReminderRows([]);
+    setPaymentReminderOpen(false);
+    if (showContractReminder && reminderPage.total) setReminderOpen(true);
   };
 
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
@@ -450,8 +396,8 @@ export default function Leases() {
         pages.forEach((result) => allRows.push(...(result?.records || [])));
       }
       downloadExcel('租房明细.xlsx', [
-        ['所属门店', '租赁日期', '月租金', '本期租金', '本期物业费', '开票方式', '税率', '开票单位', '应开发票张数', '是否回票', '状态'],
-        ...allRows.map((row) => [row.storeName, dateRange(row), numberOf(row.monthlyRent), numberOf(row.monthlyRent) * 12, numberOf(row.propertyFee) || '—', row.invoiceMethod, row.taxRate, row.invoiceUnit, row.expectedInvoiceCount, row.invoiceReturnStatus, statusOf(row)]),
+        ['所属门店', '租赁日期', '月租金', '本期租金', '本期物业费', '开票方式', '税率', '开票单位', '应开发票张数', '已回发票数', '是否回票', '状态'],
+        ...allRows.map((row) => [row.storeName, dateRange(row), numberOf(row.monthlyRent), numberOf(row.monthlyRent) * 12, numberOf(row.propertyFee) || '—', row.invoiceMethod, row.taxRate, row.invoiceUnit, row.expectedInvoiceCount, row.returnedInvoiceCount, returnedInvoiceStatus(row), statusOf(row)]),
       ]);
     } catch (failure) {
       reportRequestError(failure, '租房明细导出失败');
@@ -481,7 +427,7 @@ export default function Leases() {
         const days = daysRemaining(row);
         return row.contractStatus !== '已结清' && days !== null && days >= 0 && days <= 30;
       });
-      const results = await Promise.allSettled(eligible.map((row) => api.createLeaseRenewal(row.id, defaultRenewalPayload(row))));
+      const results = await Promise.allSettled(eligible.map((row) => createRenewalDraft(row)));
       const createdCount = results.filter((result) => result.status === 'fulfilled').length;
       const failedCount = results.length - createdCount;
       setReminderOpen(false);
@@ -506,42 +452,19 @@ export default function Leases() {
     { title: '税率', dataIndex: 'taxRate', width: 81 },
     { title: '开票单位', dataIndex: 'invoiceUnit', width: 234 },
     { title: '应开发票张数', dataIndex: 'expectedInvoiceCount', width: 117, render: (value) => <b>{value || 0} 张</b> },
-    { title: '是否回票', dataIndex: 'invoiceReturnStatus', width: 108, render: (value) => <InvoiceTag value={value} /> },
+    { title: '已回发票数', dataIndex: 'returnedInvoiceCount', width: 117, render: (value) => (value || 0) + ' 张' },
+    { title: '是否回票', width: 108, render: (_, row) => <InvoiceTag value={returnedInvoiceStatus(row)} /> },
     { title: '状态', width: 126, render: (_, row) => <StatusTag row={row} /> },
-    { title: '操作', key: 'action', width: 257, render: (_, row) => <Space className="lease-table-actions table-actions" size={10}>
+    { title: '操作', key: 'action', width: 285, render: (_, row) => <Space className="lease-table-actions table-actions" size={8} wrap>
       <Button type="link" onClick={() => openLeaseDetail(row)}>查看</Button>
-      <Button type="link" onClick={() => openRenewal(row)}>发起续租</Button>
-      <Button type="link" onClick={() => startInvoiceProcess(row)}>回票处理</Button>
+      <Button type="link" onClick={() => openRenewal(row)}>本期预付款</Button>
+      {daysRemaining(row) <= 0 && <Button type="link" loading={resignBusy}
+        onClick={() => openReSign(row)}>重新签约</Button>}
+      {hasOutstandingInvoices(row) && <Button type="link" onClick={() => startInvoiceProcess(row)}>回票处理</Button>}
     </Space> },
   ];
 
-  const renewalFields = renewRow ? [
-    { key: 'address', label: '地址', old: renewRow.address, width: 24 },
-    { key: 'area', label: '面积（m²）', old: renewRow.area, type: 'number', width: 8 },
-    { key: 'contractYears', label: '合同年限', old: termText(termMonths(renewRow.startDate, renewRow.endDate)), options: [termText(termMonths(renewRow.startDate, renewRow.endDate))], note: '续租需重新约定租期', width: 8 },
-    { key: 'monthlyRent', label: '月租金', old: formatCnyAmount(renewRow.monthlyRent), type: 'amount', width: 8 },
-    { key: 'deposit', label: '押金', old: formatCnyAmount(renewRow.deposit), type: 'amount', width: 8 },
-    { key: 'unitRent', label: '每平方价格', old: renewRow.unitRent ? formatCnyAmount(renewRow.unitRent) + '/m²' : '—', type: 'amount', width: 8 },
-    { key: 'rentIncrease', label: '租金增长率', old: renewRow.rentIncrease || '不递增', note: '与原合同对比', width: 8 },
-    { key: 'monthlyPropertyFee', label: '物业费（元/月）', old: numberOf(renewRow.propertyFee) ? formatCnyAmount(renewRow.propertyFee) : '无', type: 'amount', width: 8 },
-    { key: 'renewalStartDate', label: '交接及租金起计日', old: renewRow.startDate, note: '新租期起算日', type: 'date', required: true, width: 8 },
-    { key: 'contractSignDate', label: '合同签定时间', old: renewRow.signDate, type: 'date', width: 8 },
-    { key: 'paymentMethod', label: '租金支付方式', old: renewRow.paymentMethod, width: 8 },
-    { key: 'meterPower', label: '电表功率', old: renewRow.meterPower, width: 8 },
-    { key: 'rentNature', label: '租赁性质', old: renewRow.rentNature, width: 8 },
-    { key: 'rentInvoice', label: '租金有无发票', old: renewRow.rentInvoice, width: 8 },
-    { key: 'remark', label: '备注', old: renewRow.remark, width: 24 },
-    { key: 'rentDepartment', label: '部门', old: renewRow.department, width: 8 },
-    { key: 'negotiator', label: '谈判人', old: renewRow.negotiator, width: 8 },
-    { key: 'departmentManager', label: '部门经理', old: renewRow.departmentManager, width: 8 },
-  ] : [];
-  const renewalColumns = [
-    { title: '项目', dataIndex: 'label', width: 149, render: (value) => <span className="lease-renew-label">{value}</span> },
-    { title: '原租赁内容', dataIndex: 'old', width: 216, render: (value) => value || '—' },
-    { title: '现租赁内容', width: 252, render: (_, field) => <RenewalControl field={field} value={renewalValues[field.key]}
-      onChange={(value) => setRenewalValues((current) => ({ ...current, [field.key]: value }))} /> },
-    { title: '备注', dataIndex: 'note', width: 162, render: (value) => <span className="lease-renew-note">{value || ''}</span> },
-  ];
+
   const selectedPrepayment = (invoiceRow?.prepayments || []).find((item) => item.documentNo === selectedPrepaymentNo);
   const prepaymentColumns = [
     { title: '预付款单号', dataIndex: 'documentNo', width: 140 },
@@ -597,19 +520,6 @@ export default function Leases() {
       {detailLoading ? <Spin /> : <LeaseDetail row={detailRow} />}
     </Modal>
 
-    <Modal className="lease-renew-modal" title={renewRow ? '发起续租 · 续租租金情况' : '发起续租'} visible={!!renewRow}
-      width={960} onCancel={() => !renewalBusy && setRenewRow(null)} confirmLoading={renewalBusy}
-      okText="生成租金预付款草稿" cancelText="取消" onOk={finishRenewal} destroyOnClose>
-      {renewRow && <>
-        <Alert type="info" showIcon className="lease-renew-alert"
-          message={'原合同 ' + renewRow.contractNo + '：' + dateRange(renewRow)}
-          description="请核对并填写本次拟续租条件。确认后会创建租金预付款申请单草稿，并打开单据供继续补充或提交。" />
-        <div className="lease-renew-period">续租开始日期：{renewalValues.renewalStartDate?.format('YYYY-MM-DD') || '请选择开始日期'}</div>
-        <Table className="lease-renew-table" size="small" rowKey="key" columns={renewalColumns} dataSource={renewalFields} pagination={false} scroll={{ x: 765 }} />
-        <div className="lease-renew-preview">本次续租金额估算：<b>{formatCnyAmount(numberOf(renewalValues.monthlyRent) * renewalMonths(renewalValues.contractYears))}</b></div>
-      </>}
-    </Modal>
-
     <Modal className="lease-invoice-modal" title="回票处理 · 关联预付款信息" visible={!!invoiceRow}
       width={960} onCancel={() => !invoiceBusy && setInvoiceRow(null)} confirmLoading={invoiceBusy}
       okText="进入回票处理" cancelText="取消" onOk={finishInvoiceProcess} destroyOnClose>
@@ -650,6 +560,24 @@ export default function Leases() {
       })}</div> : <div className="lease-reminder-empty">暂无 30 天内到期的租赁合同。</div>}
       {reminderPage.total > reminderPage.pageSize && <Pagination size="small" current={reminderPage.pageNum} pageSize={reminderPage.pageSize}
         total={reminderPage.total} showTotal={(total) => '共 ' + total + ' 条'} onChange={(pageNum, pageSize) => loadReminders(pageNum, pageSize)} />}
+    </Modal>
+
+    <Modal className="lease-reminder-modal" title="租金付款提醒" visible={paymentReminderOpen} width={760}
+      onCancel={dismissPaymentReminders} footer={<Button onClick={dismissPaymentReminders}>知道了</Button>}>
+      <div className="lease-reminder-intro">按合同付款周期，在应付款日前一个月、半个月和一周提醒一次。</div>
+      {paymentReminderRows.length ? <div className="lease-reminder-list">{paymentReminderRows.map((row) => {
+        const stageMeta = row.stage === 'MONTH' ? { label: '本月提醒', className: 'month' }
+          : row.stage === 'HALF_MONTH' ? { label: '半月提醒', className: 'half-month' }
+            : { label: '一周提醒', className: 'urgent' };
+        return <div key={paymentReminderKey(row)} className={'lease-reminder-row ' + stageMeta.className}>
+          <strong className="lease-reminder-status"><i />{stageMeta.label}</strong>
+          <span className="lease-reminder-store">{row.storeName}</span>
+          <span className="lease-reminder-address">{row.contractNo || row.address || '—'}</span>
+          <span className="lease-reminder-due">应付 {row.dueDate}</span>
+          <span className="lease-reminder-days">{row.daysUntilDue < 0 ? '逾期 ' + Math.abs(row.daysUntilDue) + ' 天' : '剩余 ' + row.daysUntilDue + ' 天'}</span>
+          <Button type="link" className="lease-action" onClick={() => { dismissPaymentReminders(false); openRenewal({ id: row.leaseId }); }}>发起付款</Button>
+        </div>;
+      })}</div> : <div className="lease-reminder-empty">暂无待付款提醒。</div>}
     </Modal>
   </>;
 }

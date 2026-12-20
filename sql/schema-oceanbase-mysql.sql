@@ -717,18 +717,6 @@ CREATE TABLE IF NOT EXISTS feikong_resource_account_payment_method (
   KEY idx_account_payment_methods (organization_id, account_set_code, created_at)
 ) COMMENT='账套可供审批选择的凭证支付方式';
 
-CREATE TABLE IF NOT EXISTS feikong_outbox_event (
-  event_id VARCHAR(64) NOT NULL PRIMARY KEY COMMENT '集成事件唯一标识',
-  aggregate_type VARCHAR(64) NOT NULL COMMENT '业务聚合类型',
-  aggregate_id VARCHAR(128) NOT NULL COMMENT '业务聚合对象标识',
-  event_type VARCHAR(128) NOT NULL COMMENT '事件类型编码',
-  payload_json JSON NOT NULL COMMENT '待投递的事件内容 JSON',
-  delivery_status VARCHAR(32) NOT NULL DEFAULT 'PENDING' COMMENT '事件投递状态',
-  retry_count INT NOT NULL DEFAULT 0 COMMENT '已重试次数',
-  next_retry_at DATETIME(3) NULL COMMENT '下次允许重试的时间',
-  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '事件记录创建时间',
-  KEY idx_outbox_delivery (delivery_status, next_retry_at)
-) COMMENT='待异步投递的集成事件及重试状态';
 
 -- 基础资料与组织表。原分散脚本中的 DROP TABLE 已移除，避免建表时误删数据。
 -- 基础资料建表脚本：账套与部门、员工、角色与角色成员、项目管理、供应商
@@ -861,7 +849,7 @@ CREATE TABLE IF NOT EXISTS feikong_resource_supplier (
   KEY idx_supplier_name (organization_id, supplier_name)
 ) COMMENT='供应商管理基本信息';
 
--- 租赁管理：主表 + 预付款、历史合同、附件三张明细表，替代原 feikong_resource 的 lease JSON。
+-- 租赁管理：主表 + 预付款、历史合同两张明细表，替代原 feikong_resource 的 lease JSON。
 CREATE TABLE IF NOT EXISTS feikong_resource_lease (
   lease_id VARCHAR(128) NOT NULL COMMENT '租赁唯一标识',
   organization_id VARCHAR(64) NOT NULL DEFAULT '1' COMMENT '组织/租户隔离标识',
@@ -952,14 +940,3 @@ CREATE TABLE IF NOT EXISTS feikong_resource_lease_history (
   PRIMARY KEY (history_id, organization_id),
   KEY idx_lease_history_lease (organization_id, lease_id, line_no)
 ) COMMENT='租赁历史合同明细';
-
-CREATE TABLE IF NOT EXISTS feikong_resource_lease_file (
-  file_id VARCHAR(128) NOT NULL COMMENT '租赁附件唯一标识',
-  organization_id VARCHAR(64) NOT NULL DEFAULT '1' COMMENT '组织/租户隔离标识',
-  lease_id VARCHAR(128) NOT NULL COMMENT '所属租赁标识',
-  line_no INT NOT NULL DEFAULT 0 COMMENT '显示顺序',
-  file_name VARCHAR(255) NOT NULL DEFAULT '' COMMENT '附件名称',
-  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
-  PRIMARY KEY (file_id, organization_id),
-  KEY idx_lease_file_lease (organization_id, lease_id, line_no)
-) COMMENT='租赁合同附件名称';

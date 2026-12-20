@@ -2,68 +2,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Button, Card, Empty, Input, Modal, Popconfirm, Select, Table, Tag, Typography, message } from 'antd';
 import {
-  ApartmentOutlined, DeleteOutlined, DownOutlined, DownloadOutlined, EditOutlined,
-  PlusOutlined, RightOutlined, SyncOutlined,
+  ApartmentOutlined, DeleteOutlined, DownloadOutlined, EditOutlined,
+  PlusOutlined, SyncOutlined,
 } from '@ant-design/icons';
 import { api, reportRequestError } from '../services/api';
+import OrganizationTreeNodes, { buildOrganizationTree, expandedKeysOf, organizationPath } from '../components/OrganizationTreeNodes';
 import { downloadExcel } from '../services/spreadsheets';
-
-/** 实现此模块的界面或数据处理逻辑；关键参数：accounts。 */
-function buildOrganizationTree(accounts, root) {
-  const departments = [];
-  const rootKey = root ? 'root:' + root.id : null;
-  const accountNodes = (accounts || []).map((account) => ({
-    ...account,
-    key: 'account:' + account.id,
-    kind: 'account',
-    parentKey: rootKey,
-    accountId: account.id,
-    accountName: account.name,
-    accountCode: account.code,
-    children: (account.departments || []).map((department) => mapDepartment(department, account, 'account:' + account.id)),
-  }));
-
-  /** 实现此模块的界面或数据处理逻辑；关键参数：department、account、parentKey、parentId。 */
-  function mapDepartment(department, account, parentKey, parentId = null) {
-    const node = {
-      ...department,
-      key: 'department:' + account.id + ':' + department.id,
-      kind: 'department',
-      parentKey,
-      parentId,
-      accountId: account.id,
-      accountName: account.name,
-      accountCode: account.code,
-      children: [],
-    };
-    departments.push(node);
-    node.children = (department.children || []).map((child) => mapDepartment(child, account, node.key, department.id));
-    return node;
-  }
-
-  const roots = root ? [{
-    ...root,
-    key: rootKey,
-    kind: 'root',
-    parentKey: null,
-    accountId: null,
-    accountName: '',
-    accountCode: '',
-    children: accountNodes,
-  }] : accountNodes;
-  const byKey = new Map();
-  /** 实现此模块的界面或数据处理逻辑；关键参数：nodes。 */
-  const index = (nodes) => nodes.forEach((node) => { byKey.set(node.key, node); index(node.children); });
-  index(roots);
-  return { roots, departments, byKey };
-}
-
-/** 默认展开根节点和全部账套。 */
-function expandedKeysOf(root, accounts) {
-  const keys = (accounts || []).map((item) => 'account:' + item.id);
-  if (root) keys.unshift('root:' + root.id);
-  return new Set(keys);
-}
 
 const EMP_STATUS_LABELS = { '1': '放弃入职', '2': '待入职', '3': '试用', '4': '正式', '5': '已离职', '6': '已删除' };
 const EMP_STATUS_COLORS = { '1': 'default', '2': 'gold', '3': 'blue', '4': 'green', '5': 'default', '6': 'red' };
@@ -252,15 +196,7 @@ export default function Staff() {
     setEditingFeeCategory(false);
     setFeeCategoryDraft(selected?.category || '');
   }, [selectedKey, selected?.category]);
-  const selectedPath = useMemo(() => {
-    const path = [];
-    let node = selected;
-    while (node) {
-      path.unshift(node);
-      node = node.parentKey ? byKey.get(node.parentKey) : null;
-    }
-    return path;
-  }, [selected, byKey]);
+  const selectedPath = useMemo(() => organizationPath(selected, byKey), [selected, byKey]);
 
   // 当前选中节点的员工范围：账套 = 账套自身 + 其下全部部门；部门 = 自身 + 全部下级部门。
   const scopeIds = useMemo(() => {
@@ -362,24 +298,6 @@ export default function Staff() {
     }
   };
 
-  /** 转换或呈现数据；关键参数：nodes、depth。 */
-  const renderTreeNodes = (nodes, depth = 0) => nodes.filter((node) => matchingOrganizationKeys.has(node.key)).map((node) => {
-    const hasChildren = node.children.length > 0;
-    const isOpen = !!organizationQuery.trim() || expanded.has(node.key);
-    return <React.Fragment key={node.key}>
-      <div className={'organization-tree-node' + (selectedKey === node.key ? ' is-selected' : '')}
-        style={{ paddingLeft: 10 + depth * 17 }} onClick={() => pickNode(node)}>
-        <button type="button" className="organization-tree-caret" aria-label={isOpen ? '收起' : '展开'}
-          onClick={(event) => { event.stopPropagation(); if (hasChildren) toggleExpanded(node); }}>
-          {hasChildren ? (isOpen ? <DownOutlined /> : <RightOutlined />) : null}
-        </button>
-        <span className="organization-node-name">{node.name}</span>
-        {node.kind === 'account' && <span className="organization-node-code">{node.code}</span>}
-      </div>
-      {hasChildren && isOpen && <div>{renderTreeNodes(node.children, depth + 1)}</div>}
-    </React.Fragment>;
-  });
-
   const columns = [
     { title: '序号', key: 'index', width: 72, render: (_, __, index) => (page - 1) * pageSize + index + 1 },
     { title: '员工ID', dataIndex: 'id', width: 150, render: (value) => value || '—' },
@@ -440,7 +358,8 @@ export default function Staff() {
           onChange={(event) => setOrganizationQuery(event.target.value)} />
         <div className="organization-tree-body">
           {orgLoading ? <div className="organization-tree-state">加载中…</div>
-            : roots.length && matchingOrganizationKeys.size ? renderTreeNodes(roots)
+            : roots.length && matchingOrganizationKeys.size ? <OrganizationTreeNodes nodes={roots} matches={(node) => matchingOrganizationKeys.has(node.key)}
+              searching={!!organizationQuery.trim()} expanded={expanded} selectedKey={selectedKey} onSelect={pickNode} onToggle={toggleExpanded} />
               : roots.length ? <div className="organization-tree-state">没有匹配的组织或部门</div>
               : <div className="organization-tree-state">暂无组织数据</div>}
         </div>

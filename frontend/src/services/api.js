@@ -59,7 +59,9 @@ export const api = {
   },
   getProjectLedgerDetail: (documentId) => request('/project-ledger/' + encodeURIComponent(documentId)),
   listLeases: (params = {}) => request('/leases?' + new URLSearchParams(params).toString()),
+  listLeasePaymentReminders: () => request('/leases/payment-reminders'),
   getLease: (id) => request('/leases/' + encodeURIComponent(id)),
+  previewLeaseRenewal: (id) => request('/leases/' + encodeURIComponent(id) + '/renewals/preview'),
   createLeaseRenewal: (id, payload) => request('/leases/' + encodeURIComponent(id) + '/renewals', {
     method: 'POST', body: JSON.stringify(payload),
   }),

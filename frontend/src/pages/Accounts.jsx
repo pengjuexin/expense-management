@@ -1,66 +1,9 @@
 /** 账套管理页面。 */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Button, Card, Input, Table, Tag, Typography, message } from 'antd';
-import { ApartmentOutlined, DownOutlined, RightOutlined, SyncOutlined } from '@ant-design/icons';
+import { ApartmentOutlined, SyncOutlined } from '@ant-design/icons';
 import { api, reportRequestError } from '../services/api';
-
-/** 实现此模块的界面或数据处理逻辑；关键参数：accounts。 */
-function buildOrganizationTree(accounts, root) {
-  const byKey = new Map();
-  const rootKey = root ? 'root:' + root.id : null;
-  const accountNodes = (accounts || []).map((account) => ({
-    ...account,
-    key: 'account:' + account.id,
-    kind: 'account',
-    parentKey: rootKey,
-    accountId: account.id,
-    accountName: account.name,
-    accountCode: account.code,
-    children: [],
-  }));
-
-  /** 实现此模块的界面或数据处理逻辑；关键参数：department、account、parentKey。 */
-  const mapDepartment = (department, account, parentKey) => {
-    const node = {
-      ...department,
-      key: 'department:' + account.id + ':' + department.id,
-      kind: 'department',
-      parentKey,
-      accountId: account.id,
-      accountName: account.name,
-      accountCode: account.code,
-      children: [],
-    };
-    node.children = (department.children || []).map((child) => mapDepartment(child, account, node.key));
-    return node;
-  };
-
-  accountNodes.forEach((account) => {
-    const source = (accounts || []).find((item) => item.id === account.id);
-    account.children = (source?.departments || []).map((department) => mapDepartment(department, account, account.key));
-  });
-  const roots = root ? [{
-    ...root,
-    key: rootKey,
-    kind: 'root',
-    parentKey: null,
-    accountId: null,
-    accountName: '',
-    accountCode: '',
-    children: accountNodes,
-  }] : accountNodes;
-  /** 实现此模块的界面或数据处理逻辑；关键参数：nodes。 */
-  const index = (nodes) => nodes.forEach((node) => { byKey.set(node.key, node); index(node.children); });
-  index(roots);
-  return { roots, byKey };
-}
-
-/** 默认展开根节点和全部账套。 */
-function expandedKeysOf(root, accounts) {
-  const keys = (accounts || []).map((item) => 'account:' + item.id);
-  if (root) keys.unshift('root:' + root.id);
-  return new Set(keys);
-}
+import OrganizationTreeNodes, { buildOrganizationTree, expandedKeysOf, organizationPath } from '../components/OrganizationTreeNodes';
 
 /** 实现此模块的界面或数据处理逻辑；关键参数：node、keyword。 */
 function containsMatch(node, keyword) {
@@ -126,15 +69,7 @@ export default function Accounts() {
 
   const selected = byKey.get(selectedKey);
   const selectedParent = selected?.parentKey ? byKey.get(selected.parentKey) : null;
-  const selectedPath = useMemo(() => {
-    const path = [];
-    let node = selected;
-    while (node) {
-      path.unshift(node);
-      node = node.parentKey ? byKey.get(node.parentKey) : null;
-    }
-    return path;
-  }, [selected, byKey]);
+  const selectedPath = useMemo(() => organizationPath(selected, byKey), [selected, byKey]);
 
   const totalOrganizationCount = useMemo(() => {
     let count = 0;
@@ -165,22 +100,6 @@ export default function Accounts() {
     return next;
   });
 
-  /** 转换或呈现数据；关键参数：nodes、depth。 */
-  const renderTreeNodes = (nodes, depth = 0) => nodes.filter((node) => containsMatch(node, query.trim().toLowerCase())).map((node) => {
-    const hasChildren = node.children.length > 0;
-    const isOpen = !!query.trim() || expanded.has(node.key);
-    return <React.Fragment key={node.key}>
-      <div className={'organization-tree-node' + (selectedKey === node.key ? ' is-selected' : '')} style={{ paddingLeft: 10 + depth * 17 }} onClick={() => pickNode(node)}>
-        <button type="button" className="organization-tree-caret" aria-label={isOpen ? '收起' : '展开'} onClick={(event) => { event.stopPropagation(); if (hasChildren) toggleExpanded(node); }}>
-          {hasChildren ? (isOpen ? <DownOutlined /> : <RightOutlined />) : null}
-        </button>
-        <span className="organization-node-name">{node.name}</span>
-        {node.kind === 'account' && <span className="organization-node-code">{node.code}</span>}
-      </div>
-      {hasChildren && isOpen && <div>{renderTreeNodes(node.children, depth + 1)}</div>}
-    </React.Fragment>;
-  });
-
   const tableColumns = [
     { title: '组织编码', dataIndex: 'code', width: 140, render: (value) => value || '—' },
     { title: '组织名称', dataIndex: 'name', width: 220, render: (value, row) => <span><Button type="link" className="organization-name-link" onClick={() => pickNode(row)}>{value}</Button>{row.note && <Tag className="organization-note-tag">{row.note}</Tag>}</span> },
@@ -204,7 +123,8 @@ export default function Accounts() {
         </div>
         <Input className="organization-tree-search" placeholder="搜索账套 / 部门 / 门店" allowClear value={query} onChange={(event) => setQuery(event.target.value)} />
         <div className="organization-tree-body">
-          {loading ? <div className="organization-tree-state">加载中…</div> : roots.length ? renderTreeNodes(roots) : <div className="organization-tree-state">暂无组织数据</div>}
+          {loading ? <div className="organization-tree-state">加载中…</div> : roots.length ? <OrganizationTreeNodes nodes={roots} matches={(node) => containsMatch(node, query.trim().toLowerCase())}
+              searching={!!query.trim()} expanded={expanded} selectedKey={selectedKey} onSelect={pickNode} onToggle={toggleExpanded} /> : <div className="organization-tree-state">暂无组织数据</div>}
         </div>
       </Card>
 

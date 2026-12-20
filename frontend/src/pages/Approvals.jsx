@@ -75,6 +75,26 @@ function formatDetailValue(value, field) {
   return String(value);
 }
 
+function approvalContentGroups(config, values) {
+  if (!values) return [];
+  const snapshots = Array.isArray(values.selectedFormGroups) ? values.selectedFormGroups : [];
+  const configuredGroups = snapshots.length ? snapshots : (config?.groups || []);
+  const seen = new Set();
+  const groups = configuredGroups.map((group, index) => ({
+    id: group.id || 'group-' + index,
+    name: group.name || '申请内容',
+    fields: (group.fields || []).filter((field) => field?.key && !HIDDEN_FORM_FIELDS.has(field.key)
+      && values[field.key] !== undefined && !seen.has(field.key) && seen.add(field.key))
+      .map((field) => ({ ...field, value: values[field.key] })),
+  })).filter((group) => group.fields.length);
+  const groupedKeys = new Set(groups.flatMap((group) => group.fields.map((field) => field.key)));
+  const baseFields = (config?.schema?.fields || []).filter((field) => field?.key
+    && !HIDDEN_FORM_FIELDS.has(field.key) && !groupedKeys.has(field.key) && values[field.key] !== undefined)
+    .map((field) => ({ ...field, value: values[field.key] }));
+  if (baseFields.length) groups.unshift({ id: 'base-info', name: '基本信息', fields: baseFields });
+  return groups;
+}
+
 /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function approvalStatus(row) {
   const raw = row.mainStatus || row.status || row.documentStatus || 'PENDING_APPROVAL';
@@ -465,6 +485,11 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
     : Object.entries(formData).filter(([key]) => isApplicationContentField(key))
       .map(([key, value]) => ({ key, label: key, value }));
   const invoiceRows = Array.isArray(formData.expenseItems) ? formData.expenseItems : Array.isArray(formData.invoiceItems) ? formData.invoiceItems : [];
+  const linkedPreapproval = approvalDetail?.linkedPreapproval || null;
+  const linkedPreapprovalDocument = linkedPreapproval?.document || {};
+  const linkedPreapprovalForm = linkedPreapproval?.formData || {};
+  const linkedPaymentProgress = linkedPreapproval?.paymentProgress || null;
+  const linkedPreapprovalGroups = approvalContentGroups(linkedPreapproval?.formConfig, linkedPreapprovalForm);
   const invoiceDetails = Array.isArray(approvalDetail?.invoiceDetails) ? approvalDetail.invoiceDetails : [];
   const invoiceDetailMap = new Map(invoiceDetails.map((item) => [String(item.invoiceNo || '').toUpperCase(), item]));
   const invoiceCheckEnabled = documentConfig?.other?.needInvoice === true;
@@ -550,6 +575,30 @@ function Approvals({ dispatch, location, history, modalOnly = false, initialTask
                 </Descriptions.Item>)}
               </Descriptions>
             </Card>)}
+
+            {linkedPreapproval && <Card title={`关联事前审批内容 · ${linkedPreapprovalDocument.documentNo || ''}`} bordered={false}>
+              <Descriptions bordered size="small" column={2}>
+                <Descriptions.Item label="立项名称">{linkedPreapprovalForm.projectName || linkedPreapprovalForm.projectTitle
+                  || linkedPreapprovalDocument.summary || '—'}</Descriptions.Item>
+                <Descriptions.Item label="申请金额">{formatCnyAmount(linkedPreapprovalDocument.totalAmount
+                  ?? linkedPreapprovalForm.amount ?? linkedPreapprovalForm.totalAmount)}</Descriptions.Item>
+              </Descriptions>
+              {activeTask.documentType === 'ADVANCE' && linkedPaymentProgress && <Card size="small" title="付款信息" bordered={false}>
+                <Descriptions bordered size="small" column={2}>
+                  <Descriptions.Item label="立项金额">{formatCnyAmount(linkedPaymentProgress.limitAmount)}</Descriptions.Item>
+                  <Descriptions.Item label="已支付金额">{formatCnyAmount(linkedPaymentProgress.paidAmount)}</Descriptions.Item>
+                  <Descriptions.Item label="已占用金额">{formatCnyAmount(linkedPaymentProgress.occupiedAmount)}</Descriptions.Item>
+                  <Descriptions.Item label="剩余可用金额">{formatCnyAmount(linkedPaymentProgress.remainingAmount)}</Descriptions.Item>
+                </Descriptions>
+              </Card>}
+              {linkedPreapprovalGroups.map((group) => <Card key={group.id} size="small" title={group.name} bordered={false}>
+                <Descriptions bordered size="small" column={2}>
+                  {group.fields.map((field) => <Descriptions.Item key={field.key} label={field.label || field.key}>
+                    {formatDetailValue(field.value, field)}
+                  </Descriptions.Item>)}
+                </Descriptions>
+              </Card>)}
+            </Card>}
 
             {supplementRecords.length > 0 && <Card title="补充申请信息" bordered={false}>
               <BudgetSupplementRecords records={supplementRecords} />

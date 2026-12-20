@@ -12,6 +12,8 @@ public interface LeaseService {
     PageResult<JsonNode> page(int pageNum, int pageSize, String store, String lessor, String invoice, String contractNo,
                               String status, String range, Actor actor);
     JsonNode get(String id, Actor actor);
+    JsonNode renewalPreview(String id, Actor actor);
+    List<JsonNode> paymentReminders(Actor actor);
     JsonNode renewal(String id, JsonNode body, Actor actor);
     JsonNode invoiceProcess(String id, JsonNode body, Actor actor);
 }

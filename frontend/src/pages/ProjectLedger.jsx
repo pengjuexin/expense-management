@@ -1,7 +1,7 @@
 /** 项目台账查询页面。 */
 import React, { useEffect, useState } from 'react';
 import { Button, Card, Input, Modal, Select, Space, Table, Tag, Typography } from 'antd';
-import { DownloadOutlined, DownOutlined, UpOutlined } from '@ant-design/icons';
+import { CloseOutlined, DownloadOutlined, DownOutlined, UpOutlined } from '@ant-design/icons';
 import { api, reportRequestError } from '../services/api';
 import { compareEngineeringSpecialties } from '../services/engineeringSpecialties';
 import BudgetSupplementRecords from '../components/BudgetSupplementRecords';
@@ -284,12 +284,17 @@ export default function ProjectLedger() {
     </Card>
 
     <Modal className="project-ledger-detail-modal" visible={!!selectedRow} width="min(1000px, 94vw)"
-      closable={false} footer={null} onCancel={() => setSelectedRow(null)} destroyOnClose bodyStyle={{ padding: 0 }}>
+      closable={false} footer={<Space>
+        <Button onClick={() => setSelectedRow(null)}>关闭</Button>
+        <Button type="primary" onClick={() => setSelectedRow(null)}>确认</Button>
+      </Space>} onCancel={() => setSelectedRow(null)} destroyOnClose bodyStyle={{ padding: 0 }}>
       {selectedRow && <div className="project-ledger-modal-page">
         <header className="project-ledger-modal-topbar">
           <Button type="text" aria-label="返回项目台账" onClick={() => setSelectedRow(null)}>←</Button>
           <strong>{preapprovalTitle(selectedRow)}</strong>
           <span>{preapprovalNumber(selectedRow)}</span>
+          <Button type="text" className="project-ledger-modal-close" aria-label="关闭详情" icon={<CloseOutlined />}
+            onClick={() => setSelectedRow(null)} />
         </header>
         <section className="project-ledger-detail-card">
           <div className="project-ledger-detail-heading"><b>事前审批信息</b><span>{preapprovalNumber(selectedRow)}</span></div>

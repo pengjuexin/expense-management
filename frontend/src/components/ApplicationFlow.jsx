@@ -201,6 +201,90 @@ const emptyInvoiceRow = () => ({
 });
 /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
 const emptyPaymentRow = () => ({ payeeUnit: '', bankAccount: '', amount: '' });
+function isLinkedPayeeField(field) {
+  const key = String(field?.key || '');
+  const label = String(field?.label || '');
+  return /(lessor|payee(name|bank)|landlord.*(bank|account)|bank.*(account|card))/i.test(key)
+    || /出租方名称|收款单位|银行账号|银行卡号|单位[\/／]姓名/.test(label);
+}
+function isLinkedPayeeNameField(field) {
+  const key = String(field?.key || '');
+  const label = String(field?.label || '');
+  return /(lessor|payeeName|counterpartyName)/i.test(key)
+    || /出租方名称|收款单位|房东.*(单位|姓名)|单位[\/／]姓名/.test(label);
+}
+function isLinkedPayeeBankField(field) {
+  const key = String(field?.key || '');
+  const label = String(field?.label || '');
+  return /(landlord.*(bank|account)|payeeBank|bank.*(account|card))/i.test(key)
+    || /银行账号|银行卡号/.test(label);
+}
+function normalizedFieldLabel(value) {
+  return String(value || '').replace(/[\s:：/／_-]/g, '').toLowerCase();
+}
+function leaseRenewalPrefillValues(lease, currentForm, previousForm, templates) {
+  const source = lease?.preapprovalFormData && typeof lease.preapprovalFormData === 'object'
+    ? lease.preapprovalFormData : {};
+  const collectFields = (form) => [
+    ...(form?.schema?.fields || []),
+    ...(form?.groups || []).flatMap((group) => group.fields || []),
+  ];
+  const previousFields = [
+    ...collectFields(previousForm),
+    ...(Array.isArray(source.selectedFormGroups) ? source.selectedFormGroups : [])
+      .flatMap((group) => group.fields || []),
+  ];
+  const valuesByLabel = new Map();
+  previousFields.forEach((field) => {
+    const value = source[field.key];
+    const label = normalizedFieldLabel(field.label);
+    if (label && value !== undefined && value !== null && value !== '' && !valuesByLabel.has(label)) {
+      valuesByLabel.set(label, value);
+    }
+  });
+  const currentFields = collectFields(currentForm);
+  (templates || []).forEach((template) => {
+    const templateFields = template.savedFields?.length ? template.savedFields : template.fields || [];
+    templateFields.forEach((field) => currentFields.push({ ...field, key: specialtyFieldKey(template.id, field.key) }));
+  });
+  const sourceText = (...keys) => keys.map((key) => source[key]).find((value) => value !== undefined && value !== null && value !== '') || '';
+  const sourceByKeyPattern = (pattern) => Object.entries(source)
+    .find(([key, value]) => pattern.test(key) && value !== undefined && value !== null && value !== '')?.[1] || '';
+  const values = {};
+  currentFields.forEach((field) => {
+    const key = String(field.key || '');
+    const label = String(field.label || '');
+    const labelKey = normalizedFieldLabel(label);
+    const semantic = `${key} ${label}`.toLowerCase();
+    if (!key || key === 'sourcePreapprovalId' || key === 'summary'
+        || /amount|totalamount|申请金额|预算金额|预估含税金额|合同编号|contractno|startdate|enddate|日期|起租|到期|续租/.test(semantic)
+        || ['upload', 'file', 'attachment'].includes(String(field.type || '').toLowerCase())) return;
+    let value = source[key];
+    if (value === undefined || value === null || value === '') value = valuesByLabel.get(labelKey);
+    if (value === undefined || value === null || value === '') {
+      if (/(lessor|payee(name|unit)|出租方|收款单位|房东)/i.test(semantic)) {
+        value = lease?.lessor || sourceByKeyPattern(/lessor|payeeName/i)
+          || sourceText('lessor', 'lessor1', 'payeeName1', 'payeeName2');
+      } else if (/(landlord.*(bank|account)|payeeBank|bankAccount|银行账号|银行卡号)/i.test(semantic)) {
+        value = lease?.bankAccount || sourceByKeyPattern(/bank|account/i)
+          || sourceText('landlordBankAccount', 'landlordBankAccount1', 'landlordBankAccount2', 'payeeBank1', 'payeeBank2');
+      } else if (/(storeName|门店)/i.test(semantic)) value = lease?.storeName || '';
+      else if (/(address|租赁地址|房屋地址)/i.test(semantic)) value = lease?.address || '';
+      else if (/(monthlyRent|月租金)/i.test(semantic)) value = lease?.monthlyRent ?? '';
+      else if (/(deposit|押金)/i.test(semantic)) value = lease?.deposit ?? '';
+      else if (/(paymentMethod|paymentCycle|付款周期|支付周期)/i.test(semantic)) value = lease?.paymentMethod || '';
+      else if (/(invoiceUnit|开票单位)/i.test(semantic)) value = lease?.invoiceUnit || '';
+      else if (/(invoiceMethod|开票方式)/i.test(semantic)) value = lease?.invoiceMethod || '';
+      else if (/(taxRate|约定税率|税率)/i.test(semantic)) value = lease?.taxRate || '';
+      else if (/(rentNature|租赁性质)/i.test(semantic)) value = lease?.rentNature || '';
+      else if (/(meterPower|电表功率)/i.test(semantic)) value = lease?.meterPower || '';
+    }
+    if (value !== undefined && value !== null && value !== '') values[key] = value;
+  });
+  const store = String(lease?.storeName || source.storeName || '租房');
+  values.summary = `${store}续签申请`;
+  return values;
+}
 /** 实现此模块的界面或数据处理逻辑；关键参数：value。 */
 const numericValue = (value) => Number(String(value ?? '').replace(/,/g, '').replace(/%/g, '')) || 0;
 
@@ -512,7 +596,7 @@ async function loadPreapprovalOptions(formIds = []) {
 
 function isRenovationGroup(group) {
   return ['renovation-project', 'tpl-renovation'].includes(group.id)
-    || engineeringSpecialtyTitle(group.name?.trim()) === '硬修专项';
+    || engineeringSpecialtyTitle(group.name?.trim()) === '硬装专项';
 }
 
 function specialtyFieldKey(templateId, fieldKey) {
@@ -728,6 +812,17 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   useEffect(() => { feeRowsRef.current = feeRows; }, [feeRows]);
 
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
+  const resetDraftInputs = () => {
+    setFeeRows([]);
+    setSelectedInvoiceIds([]);
+    setPaymentRows([emptyPaymentRow()]);
+    setInvoiceDiffReason('');
+    setApplicationAmount(0);
+    setSelectedPreapprovalId('');
+    setSelectedFormGroupIds([]);
+    linkedPrefillRequest.current = null;
+  };
+
   const resetFlow = () => {
     flowRequest.current += 1;
     loadedOptions.current.clear();
@@ -752,14 +847,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     setReadOnly(false);
     setChangeMode(false);
     setChangeReason('');
-    setFeeRows([]);
-    setSelectedInvoiceIds([]);
-    setPaymentRows([emptyPaymentRow()]);
-    setInvoiceDiffReason('');
-    setApplicationAmount(0);
-    setSelectedPreapprovalId('');
-    setSelectedFormGroupIds([]);
-    linkedPrefillRequest.current = null;
+    resetDraftInputs();
     setLinkedPreapprovalInfo(null);
     setLinkedPreapprovalLoading(false);
     setBudgetSupplementOpen(false);
@@ -991,7 +1079,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     return openDocument(row, false, true);
   };
 
-  useImperativeHandle(ref, () => ({ open, openDocument, openChangeDocument, openFlowTracking }), [preapprovalOnly]);
+  useImperativeHandle(ref, () => ({ open, openDocument, openChangeDocument, openFlowTracking, openLeaseResign }), [preapprovalOnly]);
 
   /** 实现此模块的界面或数据处理逻辑；关键参数：item。 */
   const chooseRoot = (item) => {
@@ -1088,6 +1176,50 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   };
 
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
+  const openLeaseResign = async (lease) => {
+    resetFlow();
+    setLoading(true);
+    try {
+      const setup = await loadSetup();
+      const preapprovalRoot = categoryOptions(setup.tree).find((item) => item.key === 'PREAPPROVAL');
+      const item = (preapprovalRoot?.types || []).find((candidate) =>
+        candidate.formId === 'rent-preapproval' || candidate.id === 'rent-preapproval'
+        || /租房/.test(candidate.label || candidate.name || ''));
+      if (!item) throw new Error('当前业务管理中未启用租房事前审批表单');
+      const selected = { ...item, key: 'PREAPPROVAL', label: item.label || item.name };
+      setRoot(preapprovalRoot);
+      setTypeIndex(preapprovalRoot.types.indexOf(item));
+      setTypeOpen(false);
+      setReadOnly(false);
+      setChangeMode(false);
+      form.resetFields();
+      await loadForm(selected);
+
+      const formId = item.formId || item.id;
+      const previousFormId = lease?.preapprovalFormId || formId;
+      const [currentResult, previousForm, allTemplates] = await Promise.all([
+        api.getApplicationForm(formId),
+        api.getFormVersion(previousFormId, lease?.preapprovalFormVersionId || 1).catch(() => null),
+        api.listConfigTemplates().catch(() => []),
+      ]);
+      const templates = (allTemplates || []).filter((template) => template.formId === formId);
+      const prefill = leaseRenewalPrefillValues(lease, currentResult?.form || {}, previousForm, templates);
+      form.setFieldsValue(prefill);
+      const oldNames = new Set(lease?.preapprovalFormData?.selectedFormGroupNames || []);
+      const oldIds = new Set((lease?.preapprovalFormData?.selectedFormGroupIds || []).map(String));
+      const matchingTemplateIds = templates
+        .filter((template) => oldNames.has(template.name) || oldIds.has(String(template.id)))
+        .map((template) => String(template.id));
+      if (matchingTemplateIds.length) setSelectedFormGroupIds(matchingTemplateIds);
+    } catch (error) {
+      setPageOpen(false);
+      onPageChange?.(false);
+      reportRequestError(error, '无法创建租房续签事前审批草稿');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const loadDropdownOptions = async (key, load, setOptions, errorMessage) => {
     if (editDocument || loadedOptions.current.has(key)) return;
     loadedOptions.current.add(key);
@@ -1111,14 +1243,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     form.resetFields();
     setDepartment('');
     setDepartmentId('');
-    setFeeRows([]);
-    setSelectedInvoiceIds([]);
-    setPaymentRows([emptyPaymentRow()]);
-    setInvoiceDiffReason('');
-    setApplicationAmount(0);
-    setSelectedPreapprovalId('');
-    setSelectedFormGroupIds([]);
-    linkedPrefillRequest.current = null;
+    resetDraftInputs();
     setBudgetSupplementPending(false);
     loadForm({ ...item, key: root.key, label: item.label });
   };
@@ -1199,8 +1324,12 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
           const rawAmount = amountField ? form.getFieldValue(amountField.key) : undefined;
           const actualAmount = invoiceCheckEnabled ? invoiceTotal : rawAmount === undefined ? applicationAmount : numericValue(rawAmount);
           const budgetAmount = isAdvance
-            ? numericValue(budget?.advanceLimitAmount) || numericValue(budget?.budgetAmount)
+            ? (isEngineeringAdvance ? numericValue(budget?.advanceLimitAmount) : numericValue(budget?.advanceLimitAmount) || numericValue(budget?.budgetAmount))
             : numericValue(budget?.budgetAmount);
+          if (isEngineeringAdvance && budgetAmount <= 0) {
+            message.error('关联事前审批未选择硬装专项或未配置硬装预算，不能发起工程预付款');
+            return;
+          }
           // 额度占用：预付款取已占用预付款，报销取同一事前审批单下所有待审批或已审批完成的报销单合计。
           const priorCommitted = isAdvance ? numericValue(budget?.advanceAmount) : numericValue(budget?.budgetCommittedAmount);
           if (isAdvance && budgetAmount > 0 && priorCommitted + actualAmount - budgetAmount > 0.01) {
@@ -1612,7 +1741,8 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
           id: group.id,
           name: group.name || '立项信息',
           fields: (group.fields || [])
-            .filter((field) => showAllEngineeringFields || field.showWhenLinked === true || markedFields.has(field.key))
+            .filter((field) => showAllEngineeringFields || field.showWhenLinked === true
+              || markedFields.has(field.key) || isLinkedPayeeField(field))
             .map((field) => markedFields.get(field.key) || field),
         })).filter((group) => group.fields.length);
         const ungroupedFields = [...markedFields.values()].filter((field) => !groupedFieldKeys.has(field.key));
@@ -1621,6 +1751,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
           const approvedSupplements = Array.isArray(source.formData?.budgetSupplements) ? source.formData.budgetSupplements : [];
           setLinkedPreapprovalInfo({
             documentNo: source.document.documentNo || selectedPreapprovalId,
+            formId: source.document.formId || source.document.businessTypeId || '',
             selectionId: selectedPreapprovalId,
             groups,
             formData: source.formData || {},
@@ -1723,17 +1854,33 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     // 物业费专项（物业出租方 + 物业费卡号）分别生成收款行；只回显收款单位和银行账号，不回显付款金额。
     const firstText = (...values) => values
       .map((value) => String(value || '').trim()).find(Boolean) || '';
-    const payeeEntries = [];
-    const rentPayee = {
-      payeeUnit: firstText(sourceData.lessor, sourceData.payeeName1),
-      bankAccount: firstText(sourceData.landlordBankAccount, sourceData.payeeBank1),
-    };
-    if (rentPayee.payeeUnit || rentPayee.bankAccount) payeeEntries.push(rentPayee);
-    const propertyPayee = {
-      payeeUnit: firstText(sourceData.propertyLessor),
-      bankAccount: firstText(sourceData.field_mxr7k3po),
-    };
-    if (propertyPayee.payeeUnit || propertyPayee.bankAccount) payeeEntries.push(propertyPayee);
+    let payeeEntries = linkedPreapprovalInfo.formId === 'rent-preapproval'
+      ? (linkedPreapprovalInfo.groups || []).map((group) => {
+      const fields = group.fields || [];
+      const nameField = fields.find(isLinkedPayeeNameField);
+      const bankField = fields.find(isLinkedPayeeBankField);
+      return {
+        payeeUnit: nameField ? firstText(sourceData[nameField.key]) : '',
+        bankAccount: bankField ? firstText(sourceData[bankField.key]) : '',
+      };
+      }).filter((entry) => entry.payeeUnit || entry.bankAccount) : [];
+    if (payeeEntries.some((entry) => !entry.payeeUnit || !entry.bankAccount)) {
+      const units = payeeEntries.map((entry) => entry.payeeUnit).filter(Boolean);
+      const accounts = payeeEntries.map((entry) => entry.bankAccount).filter(Boolean);
+      if (units.length && accounts.length) {
+        payeeEntries = Array.from({ length: Math.max(units.length, accounts.length) }, (_, index) => ({
+          payeeUnit: units[index] || '', bankAccount: accounts[index] || '',
+        }));
+      }
+    }
+    if (linkedPreapprovalInfo.formId === 'rent-preapproval' && !payeeEntries.length) {
+      const name = firstText(sourceData.lessor, sourceData.lessor1, sourceData.payeeName1, sourceData.payeeName2,
+        ...Object.entries(sourceData).filter(([key]) => /^(lessor\d*|payeeName\d*)$/i.test(key)).map(([, value]) => value));
+      const bank = firstText(sourceData.landlordBankAccount, sourceData.landlordBankAccount2, sourceData.payeeBank1,
+        sourceData.payeeBank2, ...Object.entries(sourceData)
+          .filter(([key]) => /^(landlordBankAccount\d*|payeeBank\d*|bankAccount\d*)$/i.test(key)).map(([, value]) => value));
+      if (name || bank) payeeEntries.push({ payeeUnit: name, bankAccount: bank });
+    }
     const distinctPayees = payeeEntries.filter((entry, index) => payeeEntries.findIndex((item) =>
       item.payeeUnit === entry.payeeUnit && item.bankAccount === entry.bankAccount) === index);
     if (showPaymentSection && distinctPayees.length) {
@@ -1774,7 +1921,9 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   const budgetControlEnabled = selection?.other?.requirePreapproval === true && selection?.other?.projectBudgetControl === true;
   const budgetOption = sourceField?.options?.find((option) => option.value === selectedPreapprovalId || option.documentNo === selectedPreapprovalId);
   const budgetLimit = numericValue(budgetOption?.budgetAmount) || preapprovalAmount(budgetOption);
-  const advanceLimit = numericValue(budgetOption?.advanceLimitAmount) || budgetLimit;
+  const advanceLimit = isEngineeringAdvance
+    ? numericValue(budgetOption?.advanceLimitAmount)
+    : numericValue(budgetOption?.advanceLimitAmount) || budgetLimit;
   const committedAdvanceAmount = numericValue(budgetOption?.advanceAmount);
   // 报销额度占用=同一事前审批单下所有待审批或已审批完成的报销单合计，再次申请需叠加本次金额后与立项额度比较。
   const committedBudgetAmount = isAdvance ? committedAdvanceAmount : numericValue(budgetOption?.budgetCommittedAmount);
@@ -1800,13 +1949,17 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   });
   const projectPaidAmount = numericValue(budgetOption?.projectPaidAmount);
   const projectOccupiedAmount = numericValue(budgetOption?.projectCommittedAmount);
-  const projectAvailableAmount = budgetLimit - projectOccupiedAmount;
   const paidAdvanceAmount = numericValue(budgetOption?.paidAdvanceAmount);
+  const displayedPaidAmount = isEngineeringAdvance ? paidAdvanceAmount : projectPaidAmount;
+  const displayedOccupiedAmount = isEngineeringAdvance ? committedAdvanceAmount : projectOccupiedAmount;
+  const projectAvailableAmount = (isEngineeringAdvance ? advanceLimit : budgetLimit) - displayedOccupiedAmount;
   const showPaymentInfo = Boolean(selectedPreapprovalId && budgetOption
     && (isAdvance || (isReimbursement && (specialtyBudgets.length > 0 || projectOccupiedAmount > 0))));
   const renovationBudget = specialtyBudgets.find((item) => item.renovation);
-  const paymentInfoRows = isAdvance ? (isEngineeringAdvance && renovationBudget ? [renovationBudget] : [{
-    name: isEngineeringAdvance ? '硬修专项' : '预付款',
+  const paymentInfoRows = isAdvance ? (isEngineeringAdvance
+    ? (renovationBudget ? [renovationBudget] : [])
+    : [{
+    name: '预付款',
     budgetAmount: advanceLimit,
     paidAmount: paidAdvanceAmount,
     committedAmount: committedAdvanceAmount,
@@ -2208,7 +2361,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
                   </div>)}</div>
                 </div>)
                   : linkedPreapprovalInfo && <div className="linked-preapproval-state">{isEngineeringAdvance
-                    ? '该事前审批单没有可展示的硬修专项字段。'
+                    ? '该事前审批单未选择硬装专项，因此不能用于工程预付款。'
                     : '该事前审批表单尚未配置“关联立项时展示”字段。'}</div>}
             {Array.isArray(linkedPreapprovalInfo?.supplements) && linkedPreapprovalInfo.supplements.length > 0 &&
               <div className="linked-preapproval-supplements">
@@ -2233,8 +2386,8 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
             <div className="linked-prepayment-budget-heading">付款信息</div>
             <div className="linked-prepayment-budget-grid">
               <div><span>立项金额</span><b>{formatCnyAmount(budgetLimit)}</b></div>
-              <div><span>累计付款</span><b>{formatCnyAmount(projectPaidAmount)}</b></div>
-              <div><span>已占用金额</span><b>{formatCnyAmount(projectOccupiedAmount)}</b></div>
+              <div><span>累计付款</span><b>{formatCnyAmount(displayedPaidAmount)}</b></div>
+              <div><span>已占用金额</span><b>{formatCnyAmount(displayedOccupiedAmount)}</b></div>
               <div><span>可支配金额</span><b className={projectAvailableAmount < 0 ? 'is-over-budget' : ''}>{formatCnyAmount(projectAvailableAmount)}</b></div>
             </div>
             {paymentInfoRows.map((item) => <div className="linked-prepayment-budget-grid linked-specialty-payment-row" key={item.name}>
@@ -2244,6 +2397,9 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
               <div><span>已占用金额</span><b>{formatCnyAmount(item.committedAmount)}</b></div>
               <div><span>可支配金额</span><b className={numericValue(item.remainingAmount) < 0 ? 'is-over-budget' : ''}>{item.remainingAmount == null ? '—' : formatCnyAmount(item.remainingAmount)}</b></div>
             </div>)}
+            {isEngineeringAdvance && !renovationBudget && <div className="linked-preapproval-state">
+              该事前审批单未选择硬装专项或未配置硬装预算，不能发起工程预付款。
+            </div>}
             {!readOnly && isAdvance && effectiveApplicationAmount > 0 && budgetOverage > 0.01 && <div style={{ marginTop: 8, color: '#cf1322' }}>
               本次申请后累计将超出预付款额度 {formatCnyAmount(budgetOverage)}，不能提交。
             </div>}

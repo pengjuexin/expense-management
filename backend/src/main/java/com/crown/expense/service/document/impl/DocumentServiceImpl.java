@@ -40,6 +40,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -146,6 +147,28 @@ public class DocumentServiceImpl implements DocumentService {
         ObjectNode detail = jsons.mapper().createObjectNode(); detail.set("document", doc); detail.set("formData", doc.path("formData")); detail.set("history", jsons.mapper().valueToTree(logs));
         detail.set("invoiceDetails", jsons.mapper().valueToTree(
                 invoiceDetails.detailsJson(actor.organizationId(), type, id)));
+        String linkedPreapprovalNo = doc.path("formData").path("sourcePreapprovalId").asText("").trim();
+        if (!"PREAPPROVAL".equals(type) && !linkedPreapprovalNo.isBlank()) {
+            Map<String, Object> linkedRecord = mapper.findByDocumentNo("PREAPPROVAL", linkedPreapprovalNo, actor.organizationId());
+            if (linkedRecord != null) {
+                JsonNode linkedDocument = row(linkedRecord, "PREAPPROVAL");
+                ObjectNode linked = jsons.mapper().createObjectNode();
+                linked.set("document", linkedDocument);
+                linked.set("formData", linkedDocument.path("formData"));
+                String linkedFormId = linkedDocument.path("formId").asText("");
+                if (linkedFormId.isBlank()) linkedFormId = linkedDocument.path("businessTypeId").asText("PREAPPROVAL");
+                long linkedVersionId = linkedDocument.path("formVersionId").asLong(0L);
+                try {
+                    linked.set("formConfig", configs.form(linkedFormId, linkedVersionId > 0 ? linkedVersionId : null));
+                } catch (RuntimeException ignored) {
+                    // Preserve the saved group snapshots when a historical form definition is unavailable.
+                }
+                if ("ADVANCE".equals(type)) {
+                    linked.set("paymentProgress", linkedPrepaymentProgress(linkedDocument, actor.organizationId()));
+                }
+                detail.set("linkedPreapproval", linked);
+            }
+        }
         if ("PREAPPROVAL".equals(type)) {
             // 事前审批单详情附带已占用额度（待审批 + 已审批完成的关联报销单），供申请单预算校验与页面展示。
             List<Map<String, Object>> committed = committedBudgetDocuments(actor.organizationId(), doc.path("documentNo").asText());
@@ -169,6 +192,36 @@ public class DocumentServiceImpl implements DocumentService {
     }
 
     /** 查询单据审批流程跟踪：当前审批实例步骤、待审批任务（含具体审批人）及历史记录。 */
+    private ObjectNode linkedPrepaymentProgress(JsonNode preapproval, String organizationId) {
+        String preapprovalNo = preapproval.path("documentNo").asText("");
+        BigDecimal limit = prepaymentLimit(preapproval);
+        boolean engineering = "engineering-preapproval".equals(preapproval.path("formId").asText())
+                || "engineering-preapproval".equals(preapproval.path("businessTypeId").asText());
+        BigDecimal advanceCommitted = sumAmounts(mapper.projectAdvances(organizationId, preapprovalNo, null));
+        BigDecimal advancePaid = BigDecimal.ZERO;
+        BigDecimal reimbursementPaid = BigDecimal.ZERO;
+        BigDecimal reimbursementCommitted = BigDecimal.ZERO;
+        if (!preapprovalNo.isBlank()) {
+            for (Map<String, Object> row : mapper.projectPaymentAmounts(organizationId, List.of(preapprovalNo))) {
+                String documentType = stringValue(value(row, "documentType", "document_type"));
+                if ("ADVANCE".equals(documentType)) {
+                    advancePaid = advancePaid.add(decimalValue(value(row, "paidAmount", "paid_amount")));
+                } else if ("REIMBURSEMENT".equals(documentType)) {
+                    reimbursementPaid = reimbursementPaid.add(decimalValue(value(row, "paidAmount", "paid_amount")));
+                    reimbursementCommitted = reimbursementCommitted.add(decimalValue(value(row, "committedAmount", "committed_amount")));
+                }
+            }
+        }
+        BigDecimal paid = engineering ? advancePaid : advancePaid.add(reimbursementPaid);
+        BigDecimal occupied = engineering ? advanceCommitted : advanceCommitted.add(reimbursementCommitted);
+        ObjectNode progress = jsons.mapper().createObjectNode();
+        progress.put("limitAmount", limit);
+        progress.put("paidAmount", paid);
+        progress.put("occupiedAmount", occupied);
+        progress.put("remainingAmount", limit.subtract(occupied));
+        return progress;
+    }
+
     @Override
     public JsonNode flowTracking(String type, String id, Actor actor) {
         table(type);
@@ -206,22 +259,12 @@ public class DocumentServiceImpl implements DocumentService {
         String documentNo = nextDocumentNo(type);
         String summary = jsons.text(payload, "summary", jsons.text(formData, "summary", TYPE_NAMES.get(type)));
         String documentTypeName = jsons.text(formData, "businessTypeName", TYPE_NAMES.get(type));
-        validateSummary(summary);
-        validateDocumentTypeName(documentTypeName);
         String accountSet = jsons.text(payload, "accountSetCode", "");
-        validateAccountSet(accountSet, actor);
-        validateFormValues(formId, validationForm, formData, false);
-        validateInvoiceRows(checkInvoice, formData);
-        if (checkInvoice) invoiceDetails.assertInvoiceNumbersAvailable(actor.organizationId(), id, invoiceRows(formData));
+        validateDraft(id, formId, validationForm, formData, summary, documentTypeName, accountSet, checkInvoice, actor);
         BigDecimal amount = amountFor(checkInvoice, formData);
         mapper.insertDocument(type, id, actor.organizationId(), documentNo, formId, businessTypeId, formVersion,
                 documentTypeName, summary, accountSet, actor.id(), actor.name(), jsons.text(formData, "department", null), amount);
-        typedStore.save(type, id, actor.organizationId(), formId, formVersion, formData, paymentDetailsEnabled);
-        if (checkInvoice) {
-            // 保存发票与申请单的关联，查验结果初始为 PENDING。
-            invoiceDetails.syncAfterSave(actor.organizationId(), type, id, invoiceRows(formData));
-        }
-        return findRaw(type, id);
+        return saveDraftDetails(type, id, formId, formVersion, formData, paymentDetailsEnabled, checkInvoice, actor);
     }
 
     @Transactional
@@ -245,18 +288,28 @@ public class DocumentServiceImpl implements DocumentService {
         String summary = jsons.text(payload, "summary", jsons.text(formData, "summary", existing.path("summary").asText()));
         String documentTypeName = jsons.text(formData, "businessTypeName", existing.path("documentTypeName").asText(TYPE_NAMES.get(type)));
         String accountSet = jsons.text(payload, "accountSetCode", existing.path("accountSetCode").asText());
+        validateDraft(id, formId, validationForm, formData, summary, documentTypeName, accountSet, checkInvoice, actor);
+        mapper.updateDocument(formId, jsons.text(payload, "businessTypeId", formId), formVersion,
+                documentTypeName, summary, accountSet, jsons.text(formData, "department", null),
+                amountFor(checkInvoice, formData), id);
+        return saveDraftDetails(type, id, formId, formVersion, formData, paymentDetailsEnabled, checkInvoice, actor);
+    }
+
+    private void validateDraft(String id, String formId, JsonNode validationForm, JsonNode formData,
+                               String summary, String documentTypeName, String accountSet, boolean checkInvoice, Actor actor) {
         validateSummary(summary);
         validateDocumentTypeName(documentTypeName);
         validateAccountSet(accountSet, actor);
         validateFormValues(formId, validationForm, formData, false);
         validateInvoiceRows(checkInvoice, formData);
         if (checkInvoice) invoiceDetails.assertInvoiceNumbersAvailable(actor.organizationId(), id, invoiceRows(formData));
-        mapper.updateDocument(formId, jsons.text(payload, "businessTypeId", formId), formVersion,
-                documentTypeName, summary, accountSet, jsons.text(formData, "department", null),
-                amountFor(checkInvoice, formData), id);
+    }
+
+    private JsonNode saveDraftDetails(String type, String id, String formId, long formVersion, JsonNode formData,
+                                      boolean paymentDetailsEnabled, boolean checkInvoice, Actor actor) {
         typedStore.save(type, id, actor.organizationId(), formId, formVersion, formData, paymentDetailsEnabled);
         if (checkInvoice) {
-            // 发票号码被删除或关键信息变更时，同步失效/清理原查验结果。
+            // 同步发票关联，新增发票待查验，已变更或删除的发票清理原查验结果。
             invoiceDetails.syncAfterSave(actor.organizationId(), type, id, invoiceRows(formData));
         }
         return findRaw(type, id);
@@ -708,7 +761,7 @@ public class DocumentServiceImpl implements DocumentService {
         for (JsonNode group : groups) {
             String name = group.path("name").asText("").trim();
             if (name.isBlank()) continue;
-            boolean renovation = engineering && "硬修专项".equals(EngineeringSpecialties.title(group.path("id").asText(), name));
+            boolean renovation = engineering && "硬装专项".equals(EngineeringSpecialties.title(group.path("id").asText(), name));
             BigDecimal budget = null;
             for (JsonNode field : group.path("fields")) {
                 String key = field.path("key").asText();
@@ -1605,8 +1658,26 @@ public class DocumentServiceImpl implements DocumentService {
         JsonNode formData = preapproval.path("formData");
         String formId = preapproval.path("formId").asText(preapproval.path("businessTypeId").asText(""));
         if ("engineering-preapproval".equals(formId)) {
+            BigDecimal selectedHardBudget = specialtyBudgets(preapproval, Map.of(), Map.of(), BigDecimal.ZERO, BigDecimal.ZERO,
+                    new HashMap<>()).stream()
+                    .filter(item -> Boolean.TRUE.equals(item.get("renovation")))
+                    .map(item -> (BigDecimal) item.get("budgetAmount"))
+                    .filter(Objects::nonNull)
+                    .findFirst()
+                    .orElse(BigDecimal.ZERO);
+            if (selectedHardBudget.signum() > 0) return selectedHardBudget;
+            JsonNode selectedIds = formData.path("selectedFormGroupIds");
+            JsonNode selectedNames = formData.path("selectedFormGroupNames");
+            if ((selectedIds.isArray() && !selectedIds.isEmpty()) || (selectedNames.isArray() && !selectedNames.isEmpty())
+                    || formData.path("selectedFormGroups").isArray() && !formData.path("selectedFormGroups").isEmpty()) {
+                return BigDecimal.ZERO;
+            }
+            // 兼容尚未保存专项选择快照的旧工程单据。
             BigDecimal hardRenovation = decimalValue(formData.path("renovationEstimate"));
             if (hardRenovation.signum() > 0) return hardRenovation;
+            // 工程预付款只能使用事前审批中实际选择的硬装专项额度。
+            // 不得在缺少硬装专项时回退到立项总额，否则软装项目也会显示成硬装预算。
+            return BigDecimal.ZERO;
         }
         BigDecimal amount = decimalValue(preapproval.path("totalAmount"));
         return amount.signum() > 0 ? amount : extractAmount(formData);

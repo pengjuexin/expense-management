@@ -27,9 +27,20 @@ public interface LeaseMapper {
     /** 查询单条租赁记录。 */
     Map<String, Object> selectOne(@Param("organizationId") String organizationId, @Param("id") String id);
 
+    String lockLease(@Param("organizationId") String organizationId, @Param("id") String id);
+
+    Map<String, Object> advanceProgress(@Param("organizationId") String organizationId,
+                                        @Param("preapprovalNo") String preapprovalNo);
+
+    List<Map<String, Object>> advanceProgressByPreapprovals(@Param("organizationId") String organizationId,
+                                                            @Param("preapprovalNos") List<String> preapprovalNos);
+
     /** 批量查询租赁关联预付款明细。 */
     List<Map<String, Object>> selectPrepayments(@Param("organizationId") String organizationId,
                                                 @Param("leaseIds") List<String> leaseIds);
+
+    List<Map<String, Object>> selectDocumentPrepayments(@Param("organizationId") String organizationId,
+                                                        @Param("leaseIds") List<String> leaseIds);
 
     /** 批量查询租赁历史合同明细。 */
     List<Map<String, Object>> selectHistoryContracts(@Param("organizationId") String organizationId,

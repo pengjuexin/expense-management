@@ -3220,27 +3220,6 @@ INSERT INTO feikong_resource_lease_history(history_id,organization_id,lease_id,l
 ('lease-012:hist:0','1','lease-012',0,'HT-2023-041','2023-10-01','2024-09-30',160,3600,7200,22.5,1000,'半年付','已结清'),
 ('lease-012:hist:1','1','lease-012',1,'HT-2022-033','2022-10-01','2023-09-30',160,3200,6400,20,900,'半年付','已结清');
 
-INSERT INTO feikong_resource_lease_file(file_id,organization_id,lease_id,line_no,file_name) VALUES
-('lease-001:file:0','1','lease-001',0,'租赁合同.pdf'),
-('lease-002:file:0','1','lease-002',0,'租赁合同.pdf'),
-('lease-002:file:1','1','lease-002',1,'增值税专用发票.pdf'),
-('lease-003:file:0','1','lease-003',0,'租赁合同.pdf'),
-('lease-004:file:0','1','lease-004',0,'租赁合同.pdf'),
-('lease-004:file:1','1','lease-004',1,'增值税专用发票.pdf'),
-('lease-005:file:0','1','lease-005',0,'租赁合同.pdf'),
-('lease-005:file:1','1','lease-005',1,'完税证明.pdf'),
-('lease-006:file:0','1','lease-006',0,'租赁合同.pdf'),
-('lease-007:file:0','1','lease-007',0,'租赁合同.pdf'),
-('lease-007:file:1','1','lease-007',1,'增值税专用发票.pdf'),
-('lease-008:file:0','1','lease-008',0,'租赁合同.pdf'),
-('lease-009:file:0','1','lease-009',0,'租赁合同.pdf'),
-('lease-010:file:0','1','lease-010',0,'租赁合同.pdf'),
-('lease-011:file:0','1','lease-011',0,'租赁合同.pdf'),
-('lease-012:file:0','1','lease-012',0,'租赁合同.pdf'),
-('lease-012:file:1','1','lease-012',1,'增值税专用发票.pdf'),
-('lease-012:file:2','1','lease-012',2,'结算单.pdf'),
-('lease-013:file:0','1','lease-013',0,'租赁合同.pdf'),
-('lease-014:file:0','1','lease-014',0,'租赁合同.pdf');
 INSERT INTO feikong_document(document_id,organization_id,document_type,document_no,form_id,business_type_id,form_version_id,document_type_name,summary,status,account_set_code,applicant_id,applicant_name,department,total_amount) VALUES
 ('seed-pre-SX-202611-000152','1','PREAPPROVAL','SX-202611-000152','rent-preapproval','rent-preapproval',1,'租房事项审批','洪山门店·旗舰店房租审批','EFFECTIVE','SET-01','demo.applicant','演示申请人','发展部',86400),
 ('seed-pre-SX-202611-000153','1','PREAPPROVAL','SX-202611-000153','rent-preapproval','rent-preapproval',1,'租房事项审批','武昌中南路门店房租审批','EFFECTIVE','SET-01','demo.applicant','演示申请人','发展部',24000),

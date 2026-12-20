@@ -131,9 +131,7 @@
       AND d.status IN ('PENDING_APPROVAL','APPROVED','EFFECTIVE','CHANGED','PAID','COMPLETED','ACCOUNTED')
       AND b.source_preapproval_no IS NOT NULL AND b.source_preapproval_no&lt;&gt;''
       <if test="preapprovalNo != null and preapprovalNo != ''">AND b.source_preapproval_no=#{preapprovalNo}</if>
-      <if test="preapprovalNos != null and preapprovalNos.size() > 0">
-        AND b.source_preapproval_no IN <foreach collection="preapprovalNos" item="sourceNo" open="(" separator="," close=")">#{sourceNo}</foreach>
-      </if>
+      <include refid="preapprovalNumberFilter"/>
     ORDER BY d.created_at,d.document_no
   </select>
   <select id="lockPreapprovalByNo" resultType="map">
@@ -200,6 +198,28 @@
     WHERE document_type=#{type} AND document_id=#{id} AND status='PENDING'
     ORDER BY requested_at DESC LIMIT 1
   </select>
+  <sql id="preapprovalNumberFilter">
+    <if test="preapprovalNos != null and preapprovalNos.size() > 0">
+      AND b.source_preapproval_no IN <foreach collection="preapprovalNos" item="sourceNo" open="(" separator="," close=")">#{sourceNo}</foreach>
+    </if>
+  </sql>
+  <sql id="budgetCommitmentStatuses">
+    AND d.status IN ('PENDING_APPROVAL','APPROVED','PAID','COMPLETED','ACCOUNTED')
+  </sql>
+  <!-- 单据 d 对应的凭证为 v。历史单据完成专用出纳付款节点并生成凭证后，也视为已付款。 -->
+  <sql id="documentIsPaid">
+    (d.status='PAID' OR (
+      d.status IN ('APPROVED','COMPLETED','ACCOUNTED') AND v.voucher_id IS NOT NULL
+      AND (v.payment_status='PAID' OR EXISTS (
+        SELECT 1 FROM feikong_approval_instance a
+        JOIN feikong_approval_instance_step s ON s.instance_id=a.instance_id AND s.node_key='__cashier_payment__'
+        JOIN feikong_approval_log al ON al.instance_id=a.instance_id
+          AND al.step_index=s.step_index AND al.action_code='APPROVE'
+        WHERE a.organization_id=d.organization_id AND a.document_type=d.document_type
+          AND a.document_id=d.document_id AND a.status='COMPLETED'
+      ))
+    ))
+  </sql>
   <!-- 已占用立项额度的报销单：待审批或已审批完成（含已付款/已完成/已记账）的关联报销单。 -->
   <select id="budgetCommittedReimbursements" resultType="map">
     SELECT d.document_id AS documentId, d.document_no AS documentNo, d.summary, d.status,
@@ -208,30 +228,18 @@
     JOIN feikong_document_business b
       ON b.organization_id=d.organization_id AND b.document_type=d.document_type AND b.document_id=d.document_id
     WHERE d.organization_id=#{organizationId} AND d.deleted=0 AND d.document_type='REIMBURSEMENT'
-      AND d.status IN ('PENDING_APPROVAL','APPROVED','PAID','COMPLETED','ACCOUNTED')
+      <include refid="budgetCommitmentStatuses"/>
       AND b.source_preapproval_no IS NOT NULL AND b.source_preapproval_no&lt;&gt;''
-      <if test="preapprovalNos != null and preapprovalNos.size() > 0">
-        AND b.source_preapproval_no IN <foreach collection="preapprovalNos" item="sourceNo" open="(" separator="," close=")">#{sourceNo}</foreach>
-      </if>
+      <include refid="preapprovalNumberFilter"/>
     ORDER BY d.created_at, d.document_no
   </select>
-  <!-- 历史单据若已完成专用出纳付款节点并生成凭证，也计入付款。 -->
   <select id="projectPaymentAmounts" resultType="map">
     SELECT b.source_preapproval_no AS sourcePreapprovalNo,
            d.document_type AS documentType,
            COALESCE(NULLIF(TRIM(i.project_name),''), NULLIF(TRIM(i.fee_type),'')) AS specialtyName,
            SUM(COALESCE(i.amount, d.total_amount)) AS committedAmount,
-           SUM(CASE WHEN d.status='PAID' OR (
-             d.status IN ('APPROVED','COMPLETED','ACCOUNTED') AND v.voucher_id IS NOT NULL
-             AND (v.payment_status='PAID' OR EXISTS (
-               SELECT 1 FROM feikong_approval_instance a
-               JOIN feikong_approval_instance_step s ON s.instance_id=a.instance_id AND s.node_key='__cashier_payment__'
-               JOIN feikong_approval_log l ON l.instance_id=a.instance_id
-                 AND l.step_index=s.step_index AND l.action_code='APPROVE'
-               WHERE a.organization_id=d.organization_id AND a.document_type=d.document_type
-                 AND a.document_id=d.document_id AND a.status='COMPLETED'
-             ))
-           ) THEN COALESCE(i.amount, d.total_amount) ELSE 0 END) AS paidAmount
+           SUM(CASE WHEN <include refid="documentIsPaid"/>
+             THEN COALESCE(i.amount, d.total_amount) ELSE 0 END) AS paidAmount
     FROM feikong_document d
     JOIN feikong_document_business b ON b.organization_id=d.organization_id
       AND b.document_type=d.document_type AND b.document_id=d.document_id
@@ -241,11 +249,9 @@
     LEFT JOIN feikong_voucher v ON v.organization_id=d.organization_id
       AND v.document_type=d.document_type AND v.document_id=d.document_id
     WHERE d.organization_id=#{organizationId} AND d.deleted=0 AND d.document_type IN ('REIMBURSEMENT','ADVANCE')
-      AND d.status IN ('PENDING_APPROVAL','APPROVED','PAID','COMPLETED','ACCOUNTED')
+      <include refid="budgetCommitmentStatuses"/>
       AND b.source_preapproval_no IS NOT NULL AND b.source_preapproval_no&lt;&gt;''
-      <if test="preapprovalNos != null and preapprovalNos.size() > 0">
-        AND b.source_preapproval_no IN <foreach collection="preapprovalNos" item="sourceNo" open="(" separator="," close=")">#{sourceNo}</foreach>
-      </if>
+      <include refid="preapprovalNumberFilter"/>
     GROUP BY b.source_preapproval_no, d.document_type, COALESCE(NULLIF(TRIM(i.project_name),''), NULLIF(TRIM(i.fee_type),''))
   </select>
   <!-- 提交校验时锁定指定事前审批单下的已占用报销单，读取最新已提交数据，防止并发重复占用额度。 -->
@@ -255,7 +261,7 @@
     JOIN feikong_document_business b
       ON b.organization_id=d.organization_id AND b.document_type=d.document_type AND b.document_id=d.document_id
     WHERE d.organization_id=#{organizationId} AND d.deleted=0 AND d.document_type='REIMBURSEMENT'
-      AND d.status IN ('PENDING_APPROVAL','APPROVED','PAID','COMPLETED','ACCOUNTED')
+      <include refid="budgetCommitmentStatuses"/>
       AND b.source_preapproval_no=#{preapprovalNo}
     FOR UPDATE
   </select>

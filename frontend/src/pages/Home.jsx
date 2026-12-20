@@ -1,10 +1,10 @@
 /** 快捷入口、申请和待审批摘要首页。 */
 import React, { useEffect, useRef, useState } from 'react';
 import { connect } from 'dva';
-import { Empty, message, Modal, Table } from 'antd';
+import { Empty, Table } from 'antd';
 import ApplicationFlow from '../components/ApplicationFlow';
+import useDraftDeletion from '../components/useDraftDeletion';
 import Approvals from './Approvals';
-import { api, reportRequestError } from '../services/api';
 import { formatCnyAmount } from '../formatters';
 
 const TYPE_NAME = {
@@ -29,7 +29,6 @@ function Home({ dispatch, list, todos, loading, total, todoTotal }) {
   const [approvalTask, setApprovalTask] = useState(null);
   const [myPage, setMyPage] = useState(1);
   const [todoPage, setTodoPage] = useState(1);
-  const [deletingId, setDeletingId] = useState(null);
   const pageSize = 10;
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const refresh = () => {
@@ -55,31 +54,7 @@ function Home({ dispatch, list, todos, loading, total, todoTotal }) {
     setPendingFlowAction(action);
   };
 
-  /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
-  const deleteDraft = (row) => {
-    const rowKey = row.documentType + '-' + row.documentId;
-    Modal.confirm({
-      title: '删除草稿',
-      content: '确定删除「' + (row.summary || row.documentNo) + '」吗？删除后无法恢复。',
-      okText: '删除',
-      cancelText: '取消',
-      okButtonProps: { danger: true },
-      onOk: async () => {
-        setDeletingId(rowKey);
-        try {
-          await api.deleteDocument(row.documentType, row.documentId);
-          message.success('草稿已删除');
-          dispatch({ type: 'documents/loadDocuments' });
-        } catch (error) {
-          reportRequestError(error, '删除失败');
-          throw error;
-        } finally {
-          setDeletingId(null);
-        }
-      },
-    });
-  };
-
+  const { deletingId, deleteDraft } = useDraftDeletion(() => dispatch({ type: 'documents/loadDocuments' }));
   const myColumns = [
     { title: '类型', width: '30%', render: (_, row) => row.documentTypeName || TYPE_NAME[row.documentType] || row.documentType },
     { title: '摘要', dataIndex: 'summary', width: '34%', render: (value, row) => <div className="home-table-summary" title={value || '—'}>
