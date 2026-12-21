@@ -42,8 +42,4 @@ public interface LeaseMapper {
     List<Map<String, Object>> selectDocumentPrepayments(@Param("organizationId") String organizationId,
                                                         @Param("leaseIds") List<String> leaseIds);
 
-    /** 批量查询租赁历史合同明细。 */
-    List<Map<String, Object>> selectHistoryContracts(@Param("organizationId") String organizationId,
-                                                     @Param("leaseIds") List<String> leaseIds);
-
 }

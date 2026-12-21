@@ -261,12 +261,12 @@ public class DocumentServiceImpl implements DocumentService {
         boolean paymentDetailsEnabled = options.path("needDetail").asBoolean(false);
         JsonNode validationForm = resolveDraftForm(formId, payload);
         long formVersion = payload.path("formVersionId").asLong(jsons.number(validationForm, "formVersionId", 1));
-        String documentNo = nextDocumentNo(type);
         String summary = jsons.text(payload, "summary", jsons.text(formData, "summary", TYPE_NAMES.get(type)));
         String documentTypeName = jsons.text(formData, "businessTypeName", TYPE_NAMES.get(type));
         String accountSet = jsons.text(payload, "accountSetCode", "");
         validateDraft(id, formId, validationForm, formData, summary, documentTypeName, accountSet, checkInvoice, actor);
         BigDecimal amount = amountFor(checkInvoice, formData);
+        String documentNo = nextDocumentNo(type);
         mapper.insertDocument(type, id, actor.organizationId(), documentNo, formId, businessTypeId, formVersion,
                 documentTypeName, summary, accountSet, actor.id(), actor.name(), jsons.text(formData, "department", null), amount);
         return saveDraftDetails(type, id, formId, formVersion, formData, paymentDetailsEnabled, checkInvoice, actor);
@@ -324,7 +324,8 @@ public class DocumentServiceImpl implements DocumentService {
     /** 删除数据；关键参数：type、id、actor。 */
     @Override
     public void delete(String type, String id, Actor actor) {
-        table(type); JsonNode existing = findRaw(type, id); assertOwner(existing, actor);
+        JsonNode existing = lockDocument(type, id, actor);
+        assertOwner(existing, actor);
         if (!Java8Compat.listOf("DRAFT", "RETURNED").contains(existing.path("status").asText()))
             throw ApiException.conflict("只有草稿或已退回的申请单可以删除");
         mapper.softDelete(id);
@@ -383,26 +384,26 @@ public class DocumentServiceImpl implements DocumentService {
     @Override
     public JsonNode requestChange(String type, String id, JsonNode payload, Actor actor) {
         if (!"PREAPPROVAL".equals(type)) throw ApiException.badRequest("当前仅支持事前审批单变更");
-        JsonNode existing = findRaw(type, id); assertOwner(existing, actor);
+        JsonNode existing = lockDocument(type, id, actor);
+        assertOwner(existing, actor);
         if (!Java8Compat.listOf("APPROVED", "EFFECTIVE", "CHANGED").contains(existing.path("status").asText())) throw ApiException.conflict("只有已生效的事前审批单可以发起变更");
         String reason = jsons.text(payload, "changeReason", "").trim();
         if (Java8Compat.isBlank(reason)) throw ApiException.badRequest("变更说明不能为空");
         JsonNode formData = payload.path("formData");
         validateFormDataShape(formData);
         String formId = jsons.text(payload, "formId", existing.path("formId").asText());
-        JsonNode form = requireForm(formId);
-        if (payload.hasNonNull("formVersionId")) {
-            form = configs.form(formId, payload.path("formVersionId").asLong(form.path("formVersionId").asLong(1)));
-        }
+        JsonNode options = requireDocumentOptions(formId);
+        JsonNode form = resolveDraftForm(formId, payload);
         String summary = jsons.text(payload, "summary", jsons.text(formData, "summary", existing.path("summary").asText()));
         validateSummary(summary);
         validateFormValues(formId, form, formData, true);
-        validateInvoiceRows(formId, formData);
+        boolean checkInvoice = options.path("needInvoice").asBoolean();
+        validateInvoiceRows(checkInvoice, formData);
         String accountSet = jsons.text(payload, "accountSetCode", existing.path("accountSetCode").asText());
         validateAccountSet(accountSet, actor);
         String changeType = jsons.text(payload, "changeType", "CHANGE").trim().toUpperCase();
         if (!Java8Compat.listOf("CHANGE", "BUDGET_SUPPLEMENT").contains(changeType)) throw ApiException.badRequest("不支持的变更类型");
-        BigDecimal newAmount = amountFor(formId, formData);
+        BigDecimal newAmount = amountFor(checkInvoice, formData);
         if ("BUDGET_SUPPLEMENT".equals(changeType) && newAmount.compareTo(documentAmount(existing)) <= 0)
             throw ApiException.badRequest("立项补充申请金额必须大于原立项金额");
 
@@ -413,7 +414,7 @@ public class DocumentServiceImpl implements DocumentService {
         change.put("id", id);
         change.put("formId", formId);
         change.put("businessTypeId", jsons.text(payload, "businessTypeId", formId));
-        change.put("formVersion", jsons.number(payload, "formVersionId", 1));
+        change.put("formVersion", form.path("formVersionId").asLong(1));
         change.put("changeType", changeType);
         change.put("summary", summary);
         change.put("accountSet", accountSet);
@@ -427,7 +428,6 @@ public class DocumentServiceImpl implements DocumentService {
         change.put("actorName", actor.name());
         mapper.markChangePending(reason, id);
         mapper.insertChange(change);
-        JsonNode options = requireDocumentOptions(formId);
         ObjectNode changeFormData = formData.deepCopy();
         if (!options.path("needDetail").asBoolean(false)) removePaymentDetails(changeFormData);
         insertChangeFields(changeId, changeFormData);
@@ -1419,18 +1419,17 @@ public class DocumentServiceImpl implements DocumentService {
         if (value.asText().length() > maxLength) throw ApiException.badRequest(label + "不能超过" + maxLength + "个字符");
     }
 
-    /** 解析普通十进制字段值，拒绝指数、空白包裹、对象和数组等异常形态。 */
+    /** JSON 数值按原精度读取，文本输入仍须使用普通十进制格式。 */
     private BigDecimal decimalFieldValue(JsonNode value, String label) {
-        if (!value.isNumber() && !value.isTextual()) throw ApiException.badRequest(label + "必须是数字");
-        String raw = value.asText();
-        if (!raw.equals(raw.trim()) || !raw.matches("-?\\d+(\\.\\d+)?")) throw ApiException.badRequest(label + "必须是数字");
         try {
-            BigDecimal decimal = new BigDecimal(raw).stripTrailingZeros();
-            // typed 表 DECIMAL 读回可能是 100.0000；尾随零不应触发“超过两位小数”。
-            return decimal.scale() < 0 ? decimal.setScale(0) : decimal;
+            if (value.isNumber()) return value.decimalValue().stripTrailingZeros();
+            if (value.isTextual() && value.textValue().matches("-?\\d+(\\.\\d+)?")) {
+                return new BigDecimal(value.textValue()).stripTrailingZeros();
+            }
         } catch (NumberFormatException exception) {
             throw ApiException.badRequest(label + "必须是数字");
         }
+        throw ApiException.badRequest(label + "必须是数字");
     }
 
     /** 校验摘要长度，避免超出 summary varchar(500)。 */
@@ -1471,12 +1470,6 @@ public class DocumentServiceImpl implements DocumentService {
             if (value.scale() > 2) throw ApiException.badRequest("发票明细金额最多保留两位小数");
             if (value.compareTo(AMOUNT_LIMIT) > 0) throw ApiException.badRequest("发票明细金额超出允许范围");
         }
-    }
-
-    /** 读取表单配置；不存在或尚未初始化时返回 400 而非 503。 */
-    private JsonNode requireForm(String formId) {
-        requireDocumentOptions(formId);
-        return resolveDraftForm(formId, null);
     }
 
     private JsonNode requireDocumentOptions(String formId) {

@@ -121,7 +121,18 @@ public class ConfigVersionWriter {
 
     /** 写入一份流程版本的节点、角色和条件。 */
     public void writeFlow(Long versionId, JsonNode flow, String organizationId) {
-        Map<String, String> roleKeys = roleKeys(organizationId);
+        Map<String, String> roleKeys = new HashMap<>();
+        Map<String, String> roleNames = new HashMap<>();
+        for (Map<String, Object> role : mapper.selectRoles(organizationId == null ? "1" : organizationId)) {
+            String id = (String) role.get("roleKey");
+            String name = (String) role.get("roleName");
+            if (id == null) continue;
+            roleKeys.put(id, id);
+            if (name != null) {
+                roleKeys.putIfAbsent(name, id);
+                roleNames.put(id, name);
+            }
+        }
         JsonNode nodes = flow.path("nodes");
         for (int nodeIndex = 0; nodes.isArray() && nodeIndex < nodes.size(); nodeIndex++) {
             JsonNode node = nodes.get(nodeIndex);
@@ -143,10 +154,7 @@ public class ConfigVersionWriter {
             if ("APPROVER".equals(type)) {
                 writeRole(nodeId.longValue(), "APPROVER", jsons.text(node, "role", ""), 0, roleKeys);
             } else if ("SIGN".equals(type)) {
-                JsonNode roles = node.path("roles");
-                for (int i = 0; roles.isArray() && i < roles.size(); i++) {
-                    writeRole(nodeId.longValue(), "SIGN", roles.get(i).asText(), i, roleKeys);
-                }
+                writeSignRoles(nodeId.longValue(), node, roleKeys, roleNames);
             } else if ("CONDITION".equals(type)) {
                 writeRole(nodeId.longValue(), "YES", jsons.text(node, "yesRole", ""), 0, roleKeys);
                 writeRole(nodeId.longValue(), "NO", jsons.text(node, "noRole", ""), 0, roleKeys);
@@ -185,16 +193,32 @@ public class ConfigVersionWriter {
         mapper.insertFlowNodeRole(roleRow);
     }
 
-    private Map<String, String> roleKeys(String organizationId) {
-        Map<String, String> result = new HashMap<>();
-        List<Map<String, Object>> roles = mapper.selectRoles(organizationId == null ? "1" : organizationId);
-        for (Map<String, Object> role : roles) {
-            Object key = role.get("roleKey");
-            Object name = role.get("roleName");
-            if (key != null) result.put(key.toString(), key.toString());
-            if (key != null && name != null) result.put(name.toString(), key.toString());
+    private void writeSignRoles(long nodeId, JsonNode node, Map<String, String> roleKeys, Map<String, String> roleNames) {
+        String rule = node.path("rule").asText("all");
+        if (!"all".equals(rule) && !"any".equals(rule)) {
+            throw ApiException.badRequest("会签通过规则无效");
         }
-        return result;
+        JsonNode ids = node.path("roleKeys");
+        boolean byId = ids.isArray() && !ids.isEmpty();
+        JsonNode configured = byId ? ids : node.path("roles");
+        if (!configured.isArray() || configured.size() < 2) {
+            throw ApiException.badRequest("会签至少需要两个不同的启用角色");
+        }
+        Set<String> distinct = new HashSet<>();
+        for (int i = 0; i < configured.size(); i++) {
+            String value = configured.get(i).asText("");
+            String id = byId ? value : roleKeys.get(value);
+            String name = roleNames.get(id);
+            if (name == null) throw ApiException.badRequest("会签角色不存在或已停用：" + value);
+            if (!distinct.add(id)) throw ApiException.badRequest("会签角色不能重复：" + name);
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("flowNodeId", nodeId);
+            row.put("assignmentType", "SIGN");
+            row.put("roleKey", id);
+            row.put("roleNameSnapshot", name);
+            row.put("sortOrder", i);
+            mapper.insertFlowNodeRole(row);
+        }
     }
 
     /** 写入分组模板。 */

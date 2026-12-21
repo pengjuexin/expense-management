@@ -377,22 +377,22 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
             Role configured = CASHIER_PAYMENT_NODE.equals(step.getNodeKey())
                     ? roleRows.stream().filter(candidate -> !Boolean.FALSE.equals(candidate.getEnabled())
                             && isCashierRole(candidate.getId(), candidate.getCode())).findFirst().orElse(null)
-                    : roleResolver.primaryRole(roleRows, roleKey, roleName);
+                    : roleResolver.primaryRole(roleRows, roleKey);
             if (configured == null) {
                 if (anySign) { unavailableRoleNames.add(roleName); continue; }
                 throw ApiException.conflict("下一环节“" + step.getNodeName() + "”配置的角色“" + roleName
                         + "”不存在或已停用，请先在角色管理中配置" + departmentText + "对应的“" + roleName + "”角色");
             }
             String displayName = configured.getName() == null || Java8Compat.isBlank(configured.getName()) ? roleName : configured.getName();
-            boolean hasCandidate = !roleResolver.activeMembers(configured).isEmpty()
-                    && roleResolver.hasScopedCandidate(context, documentDepartmentId,
-                            configured.getId(), configured.getName(), configured.getCode());
+            boolean hasCandidate = roleResolver.hasScopedCandidate(context, documentDepartmentId, configured.getId());
             if (!hasCandidate) {
                 if (anySign) { unavailableRoleNames.add(displayName); continue; }
                 throw ApiException.conflict("下一环节“" + step.getNodeName() + "”没有可审批人员，请先在角色管理中配置"
                         + departmentText + "对应的“" + displayName + "”角色人员");
             }
-            resolved.add(configured);
+            if (resolved.stream().noneMatch(candidate -> Objects.equals(candidate.getId(), configured.getId()))) {
+                resolved.add(configured);
+            }
         }
         if (resolved.isEmpty()) {
             String roleNames = String.join("、", unavailableRoleNames);

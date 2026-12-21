@@ -830,6 +830,13 @@ function FlowDesigner({ visible, value, documentName, roles, requiresCashier, sa
   const selectedIndex = nodes.findIndex((item) => item.id === selectedId);
   const selectedNode = nodes[selectedIndex];
   const roleOptions = (roles || []).filter((role) => role.enabled !== false).map((role) => ({ value: role.name, label: role.name + ' · ' + (role.memberCount ?? role.members?.length ?? 0) + ' 人' }));
+  const signRoleOptions = (roles || []).filter((role) => role.enabled !== false && role.id).map((role) => ({
+    value: role.id, label: role.name + ' · ' + (role.memberCount ?? role.members?.length ?? 0) + ' 人',
+  }));
+  const signRoleIds = (node) => node.roleKeys?.length ? node.roleKeys : (node.roles || []).map((name) =>
+    roles.find((role) => role.name === name || role.id === name)?.id || name);
+  const signRoleNames = (node) => signRoleIds(node).map((id, index) =>
+    roles.find((role) => role.id === id)?.name || node.roles?.[index] || id);
   const typeNames = { approver: '审批人节点', sign: '会签节点', condition: '条件节点' };
   /** 实现此模块的界面或数据处理逻辑；关键参数：id、patch。 */
   const update = (id, patch) => setFlow((current) => ({ ...current, nodes: current.nodes.map((node) => node.id === id ? { ...node, ...patch } : node) }));
@@ -838,7 +845,7 @@ function FlowDesigner({ visible, value, documentName, roles, requiresCashier, sa
     const names = { approver: '审批人', sign: '会签', condition: '条件' };
     const node = { id: idFor(type), name: names[type], type,
       ...(type === 'approver' ? { role: roles[0]?.name || '' } : {}),
-      ...(type === 'sign' ? { roles: [roles[0]?.name, roles[1]?.name].filter(Boolean), rule: 'all' } : {}),
+      ...(type === 'sign' ? { roleKeys: [], roles: [], rule: 'all' } : {}),
       ...(type === 'condition' ? { logic: 'AND', conditions: [{ field: '金额', operator: '大于', value: '50000' }], yesRoute: '是', noRoute: '否', yesRole: roles[2]?.name || roles[0]?.name || '', noRole: roles[3]?.name || roles[1]?.name || '' } : {}),
     };
     setFlow((current) => ({ ...current, nodes: [...current.nodes.slice(0, insertAt), node, ...current.nodes.slice(insertAt)] }));
@@ -848,7 +855,7 @@ function FlowDesigner({ visible, value, documentName, roles, requiresCashier, sa
   const changeType = (node, type) => {
     const patch = { type, name: { approver: '审批人', sign: '会签', condition: '条件' }[type] };
     if (type === 'approver') patch.role = node.role || roles[0]?.name || '';
-    if (type === 'sign') { patch.roles = node.roles?.length ? node.roles : [roles[0]?.name, roles[1]?.name].filter(Boolean); patch.rule = node.rule || 'all'; }
+    if (type === 'sign') { patch.roleKeys = signRoleIds(node); patch.roles = signRoleNames(node); patch.rule = node.rule || 'all'; }
     if (type === 'condition') {
       patch.conditions = node.conditions?.length ? node.conditions : [{ field: '金额', operator: '大于', value: '' }];
       patch.logic = node.logic || 'AND'; patch.yesRoute = node.yesRoute || '是'; patch.noRoute = node.noRoute || '否';
@@ -884,18 +891,31 @@ function FlowDesigner({ visible, value, documentName, roles, requiresCashier, sa
     setConditionDialog(null);
   };
   /** 实现此模块的界面或数据处理逻辑；关键参数：node。 */
-  const openSign = (node) => { setSignDraft([...(node.roles || [])]); setSignRule(node.rule || 'all'); setSignDialog(node.id); };
+  const openSign = (node) => {
+    const ids = signRoleIds(node);
+    setSignDraft(ids.length ? [...ids] : ['', '']);
+    setSignRule(node.rule || 'all');
+    setSignDialog(node.id);
+  };
   /** 提交或保存数据；无输入参数。 */
   const saveSign = () => {
     const distinctRoles = [...new Set(signDraft.filter(Boolean))];
-    if (distinctRoles.length < 2) { message.warning('会签至少需要选择两个不同的角色'); return; }
-    update(signDialog, { roles: distinctRoles, rule: signRule });
+    if (distinctRoles.length < 2 || signDraft.length !== distinctRoles.length
+        || distinctRoles.some((id) => !signRoleOptions.some((option) => option.value === id))) {
+      message.warning('请为每行选择不同的启用角色，至少选择两个'); return;
+    }
+    update(signDialog, { roleKeys: distinctRoles, roles: distinctRoles.map((id) => roles.find((role) => role.id === id).name), rule: signRule });
     setSignDialog(null);
   };
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const commit = () => {
-    const invalidSign = nodes.find((item) => item.type === 'sign' && new Set(item.roles || []).size < 2);
-    if (invalidSign) { message.error('会签“' + invalidSign.name + '”至少需要设置两个不同角色'); return; }
+    const invalidSign = nodes.find((item) => {
+      if (item.type !== 'sign') return false;
+      const ids = signRoleIds(item);
+      return ids.length < 2 || new Set(ids).size !== ids.length
+        || ids.some((id) => !signRoleOptions.some((option) => option.value === id));
+    });
+    if (invalidSign) { message.error('会签“' + invalidSign.name + '”至少需要设置两个不同的启用角色'); return; }
     if (nodes.filter((item) => item.type === 'approver').some((item) => !item.role)) { message.error('请为审批节点设置审批角色'); return; }
     const invalidCondition = nodes.find((item) => item.type === 'condition' && (!item.conditions?.length || !item.yesRole || !item.noRole || item.conditions.some((condition) => condition.value === '' || condition.value === undefined)));
     if (invalidCondition) { message.error('请完善条件分支的判断条件和满足/不满足时的审批角色'); return; }
@@ -933,7 +953,7 @@ function FlowDesigner({ visible, value, documentName, roles, requiresCashier, sa
                 <div className="flow-graph-icon">{nodeIcon(node)}</div>
                 <strong>{nodeCaption(node)}</strong>
                 {node.type === 'approver' && <span className="flow-role-chip">{node.role || '选择审批角色'}</span>}
-                {node.type === 'sign' && <span className="flow-role-chip">{(node.roles || []).join('、') || '设置会签角色'}</span>}
+                {node.type === 'sign' && <span className="flow-role-chip">{signRoleNames(node).join('、') || '设置会签角色'}</span>}
                 {node.type === 'condition' && <span className="flow-condition-chip">{conditionSummary(node)}</span>}
               </div>
               {node.type === 'condition' && <div className="flow-branch-preview">
@@ -966,7 +986,7 @@ function FlowDesigner({ visible, value, documentName, roles, requiresCashier, sa
             </>}
             {selectedNode.type === 'sign' && <>
               <label className="designer-label">会签人（角色）</label>
-              <div className="flow-role-list">{(selectedNode.roles || []).map((role) => <Tag key={role}>{role}</Tag>)}</div>
+              <div className="flow-role-list">{signRoleNames(selectedNode).map((role) => <Tag key={role}>{role}</Tag>)}</div>
               <Button block onClick={() => openSign(selectedNode)}>会签人设置</Button>
               <Radio.Group value={selectedNode.rule || 'all'} onChange={(event) => update(selectedNode.id, { rule: event.target.value })}>
                 <Radio value="all">全部通过</Radio><Radio value="any">任一通过</Radio>
@@ -1009,11 +1029,13 @@ function FlowDesigner({ visible, value, documentName, roles, requiresCashier, sa
     </Modal>
 
     <Modal className="flow-sign-modal" width={540} visible={!!signDialog} title="会签人设置" onCancel={() => setSignDialog(null)} onOk={saveSign} okText="确定" cancelText="取消">
-      <Typography.Paragraph type="secondary">至少设置 2 位会签角色，全部通过后流程继续。</Typography.Paragraph>
+      <Typography.Paragraph type="secondary">至少设置两个角色。流转到此节点时，系统按单据所属部门或门店匹配各角色的在职成员。</Typography.Paragraph>
       <Table size="small" pagination={false} rowKey="key" dataSource={signDraft.map((role, index) => ({ key: index, role }))} columns={[
         { title: '序号', width: 64, render: (_, __, index) => index + 1 },
-        { title: '会签角色', render: (_, row, index) => <Select value={row.role || undefined} options={roleOptions} placeholder="选择角色" onChange={(role) => setSignDraft((current) => current.map((item, i) => i === index ? role : item))} /> },
-        { title: '角色成员', width: 99, render: (_, row) => (roles.find((item) => item.name === row.role)?.memberCount ?? roles.find((item) => item.name === row.role)?.members?.length ?? 0) + ' 人' },
+        { title: '会签角色', render: (_, row, index) => <Select value={row.role || undefined}
+          options={signRoleOptions.filter((option) => option.value === row.role || !signDraft.includes(option.value))}
+          placeholder="选择角色" onChange={(role) => setSignDraft((current) => current.map((item, i) => i === index ? role : item))} /> },
+        { title: '角色成员', width: 99, render: (_, row) => (roles.find((item) => item.id === row.role)?.memberCount ?? roles.find((item) => item.id === row.role)?.members?.length ?? 0) + ' 人' },
         { title: '操作', width: 72, render: (_, __, index) => <Button type="link" danger onClick={() => setSignDraft((current) => current.filter((_, i) => i !== index))}>删除</Button> },
       ]} />
       <Button type="link" icon={<PlusOutlined />} onClick={() => setSignDraft((current) => [...current, ''])}>添加会签人</Button>

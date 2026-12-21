@@ -866,25 +866,22 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   /** 把配置目录和基础选项写入页面状态。 */
   const applySetup = (setup) => {
     setCatalog(setup.tree); setAccountSets(setup.books); setDepartments(setup.departments); setRoleOptions(setup.roles);
-    setProjectOptions(setup.projects); setSupplierOptions(setup.suppliers); setStaffOptions(setup.staff); setCurrentStaff(setup.currentStaff);
+    setCurrentStaff(setup.currentStaff);
     setAllowedDepartmentIds(scopeDepartmentIds(setup.manageableScope));
   };
 
   /** 读取或请求数据；同一页面会话内复用已加载的配置目录与基础选项。 */
-  const loadSetup = async (force = false) => {
-    if (!force && setupCache.current) {
+  const loadSetup = async (requestId) => {
+    if (setupCache.current) {
       applySetup(setupCache.current);
       return setupCache.current;
     }
     let incomplete = false;
     const fallback = (promise, value) => promise.catch(() => { incomplete = true; return value; });
-    const [tree, directory, roleList, projectsResult, suppliersResult, staffList, currentStaffRow, manageableScope] = await Promise.all([
+    const [tree, directory, roleList, currentStaffRow, manageableScope] = await Promise.all([
       api.getPublishedConfigCatalog().catch(() => api.getConfigCatalog()),
       fallback(api.getApplicationDirectory(), { accounts: [], departments: [] }),
       fallback(api.listRoleOptions(), []),
-      fallback(api.listManagedProjects({ pageNum: 1, pageSize: 100, status: '启用' }), { records: [] }),
-      fallback(api.listSuppliers({ pageNum: 1, pageSize: 100, status: '启用' }), { records: [] }),
-      fallback(api.listStaffOptions(), []),
       fallback(api.getCurrentStaff(), null),
       fallback(api.getManageableDepartments(), { all: true, departmentIds: [] }),
     ]);
@@ -893,14 +890,11 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       books: directory.accounts || [],
       departments: directory.departments || [],
       roles: roleList || [],
-      projects: projectsResult?.records || [],
-      suppliers: suppliersResult?.records || [],
-      staff: staffList || [],
       currentStaff: currentStaffRow || null,
       manageableScope: manageableScope || { all: true, departmentIds: [] },
     };
     if (!incomplete) setupCache.current = setup;
-    applySetup(setup);
+    if (requestId === flowRequest.current) applySetup(setup);
     return setup;
   };
 
@@ -959,6 +953,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   /** 实现此模块的界面或数据处理逻辑；关键参数：row、viewOnly、forChange。 */
   const openDocument = async (row, viewOnly = false, forChange = false) => {
     resetFlow();
+    const requestId = flowRequest.current;
     setReadOnly(viewOnly);
     setChangeMode(forChange);
     setChangeReason('');
@@ -967,10 +962,10 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
     onPageChange?.(true);
     try {
       const [setup, detail] = await Promise.all([
-        loadSetup(),
+        loadSetup(requestId),
         api.getDocument(row.documentType, row.documentId),
       ]);
-      const tree = setup.tree;
+      if (requestId !== flowRequest.current) return;
       const doc = detail.document;
       const match = findConfigNode(setup.tree, doc.businessTypeId || doc.formId)?.node ||
         flattenConfigForms(setup.tree).find((item) => item.name === (detail.formData?.businessTypeName || doc.documentTypeName));
@@ -983,6 +978,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         api.getFormVersion(formId, doc.formVersionId),
         row.documentType === 'PREAPPROVAL' ? api.listConfigTemplates().catch(() => []) : Promise.resolve([]),
       ]);
+      if (requestId !== flowRequest.current) return;
       const applicableTemplates = (templates || []).filter((template) => template.formId === formId);
       const savedTemplateSnapshots = Array.isArray(data.selectedFormGroups) ? data.selectedFormGroups : [];
       for (const snapshot of savedTemplateSnapshots) {
@@ -1000,6 +996,14 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
           preOptions = await preserveSelectedPreapproval(preOptions, data.sourcePreapprovalId, sources);
         } catch (_) { preOptions = []; }
       }
+      if (requestId !== flowRequest.current) return;
+      setProjectOptions(data.auxiliaryProjectCode
+        ? [{ code: data.auxiliaryProjectCode, name: data.auxiliaryProjectName || '' }] : []);
+      setSupplierOptions(data.auxiliarySupplierCode
+        ? [{ code: data.auxiliarySupplierCode, name: data.auxiliarySupplierName || '' }] : []);
+      setStaffOptions(data.auxiliaryBusinessPersonId
+        ? [{ id: data.auxiliaryBusinessPersonId, staffId: data.auxiliaryBusinessPersonStaffId,
+          name: data.auxiliaryBusinessPersonName || '' }] : []);
       const label = detail.formData?.businessTypeName || normalizeTypeName(row);
       setSelection({ key: row.documentType, label, formId, businessTypeId: doc.businessTypeId || match?.id, other, accountMappings: match?.accountMappings || [] });
       setRoot(categoryOptions(setup.tree).find((item) => item.key === row.documentType) || null);
@@ -1064,9 +1068,9 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       setApplicationAmount(numericValue(data[amountField?.key]));
       form.setFieldsValue(hydrateDateFields(data, resolvedFormConfig.schema?.fields));
     } catch (error) {
-      reportRequestError(error, '读取单据失败');
+      if (requestId === flowRequest.current) reportRequestError(error, '读取单据失败');
     } finally {
-      setLoading(false);
+      if (requestId === flowRequest.current) setLoading(false);
     }
   };
 
@@ -1107,7 +1111,6 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       ]);
       if (requestId !== flowRequest.current) return;
       const selected = { ...item, label: node.name, other: node.other, accountMappings: node.accountMappings };
-      const auxiliary = new Set((selected.accountMappings || []).flatMap((mapping) => mapping.auxiliaryAccounting || mapping.auxiliary || []));
       const needsRoles = (activeForm.schema?.fields || []).some((field) =>
         field.type === 'select' && field.dataSource === 'dictionary' && field.dictionary === '角色');
       const requiresPreapproval = selected.key !== 'PREAPPROVAL' && selected.other?.requirePreapproval === true;
@@ -1163,6 +1166,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       const applicableTemplates = (templates || []).filter((template) => template.formId === selected.formId);
       setFormTemplates(applicableTemplates);
       setSelectedFormGroupIds(applicableTemplates.map((template) => String(template.id)));
+      return { formConfig, applicableTemplates };
     } catch (error) {
       if (requestId === flowRequest.current) {
         setPageOpen(false);
@@ -1178,13 +1182,15 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
   /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
   const openLeaseResign = async (lease) => {
     resetFlow();
+    const requestId = flowRequest.current;
     setLoading(true);
     try {
-      const setup = await loadSetup();
-      const preapprovalRoot = categoryOptions(setup.tree).find((item) => item.key === 'PREAPPROVAL');
+      const tree = await api.getApplicationCatalog();
+      if (requestId !== flowRequest.current) return;
+      setCatalog(tree || []);
+      const preapprovalRoot = categoryOptions(tree || []).find((item) => item.key === 'PREAPPROVAL');
       const item = (preapprovalRoot?.types || []).find((candidate) =>
-        candidate.formId === 'rent-preapproval' || candidate.id === 'rent-preapproval'
-        || /租房/.test(candidate.label || candidate.name || ''));
+        candidate.formId === 'rent-preapproval' || candidate.id === 'rent-preapproval');
       if (!item) throw new Error('当前业务管理中未启用租房事前审批表单');
       const selected = { ...item, key: 'PREAPPROVAL', label: item.label || item.name };
       setRoot(preapprovalRoot);
@@ -1193,17 +1199,15 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
       setReadOnly(false);
       setChangeMode(false);
       form.resetFields();
-      await loadForm(selected);
-
-      const formId = item.formId || item.id;
-      const previousFormId = lease?.preapprovalFormId || formId;
-      const [currentResult, previousForm, allTemplates] = await Promise.all([
-        api.getApplicationForm(formId),
-        api.getFormVersion(previousFormId, lease?.preapprovalFormVersionId || 1).catch(() => null),
-        api.listConfigTemplates().catch(() => []),
+      const [loaded, previousForm] = await Promise.all([
+        loadForm(selected),
+        lease?.preapprovalFormId && lease?.preapprovalFormVersionId
+          ? api.getFormVersion(lease.preapprovalFormId, lease.preapprovalFormVersionId).catch(() => null)
+          : null,
       ]);
-      const templates = (allTemplates || []).filter((template) => template.formId === formId);
-      const prefill = leaseRenewalPrefillValues(lease, currentResult?.form || {}, previousForm, templates);
+      if (!loaded || requestId !== flowRequest.current) return;
+      const { formConfig, applicableTemplates: templates } = loaded;
+      const prefill = leaseRenewalPrefillValues(lease, formConfig, previousForm, templates);
       form.setFieldsValue(prefill);
       const oldNames = new Set(lease?.preapprovalFormData?.selectedFormGroupNames || []);
       const oldIds = new Set((lease?.preapprovalFormData?.selectedFormGroupIds || []).map(String));
@@ -1212,21 +1216,26 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         .map((template) => String(template.id));
       if (matchingTemplateIds.length) setSelectedFormGroupIds(matchingTemplateIds);
     } catch (error) {
+      if (requestId !== flowRequest.current) return;
       setPageOpen(false);
       onPageChange?.(false);
       reportRequestError(error, '无法创建租房续签事前审批草稿');
     } finally {
-      setLoading(false);
+      if (requestId === flowRequest.current) setLoading(false);
     }
   };
 
   const loadDropdownOptions = async (key, load, setOptions, errorMessage) => {
-    if (editDocument || loadedOptions.current.has(key)) return;
+    if (loadedOptions.current.has(key)) return;
     loadedOptions.current.add(key);
     const requestId = flowRequest.current;
     try {
       const result = await load();
-      if (requestId === flowRequest.current) setOptions(result?.records || result || []);
+      if (requestId !== flowRequest.current) return;
+      const rows = result?.records || result || [];
+      const optionId = (item) => key === 'staff' ? item.id || item.staffId : item.code;
+      const ids = new Set(rows.map((item) => String(optionId(item))));
+      setOptions((current) => [...rows, ...current.filter((item) => !ids.has(String(optionId(item))))]);
     } catch (error) {
       if (requestId !== flowRequest.current) return;
       loadedOptions.current.delete(key);
@@ -1848,7 +1857,7 @@ const ApplicationFlow = forwardRef(function ApplicationFlow({ onComplete, onPage
         values[field.key] = sourceData[field.key];
       }
     });
-    if (Object.keys(values).length) form.setFieldsValue(values);
+    if (Object.keys(values).length) form.setFieldsValue(hydrateDateFields(values, activeFields));
 
     // 房东立项的收款信息：房租专项（出租方 + 房东银行卡号，兼容房东收款信息字段）与
     // 物业费专项（物业出租方 + 物业费卡号）分别生成收款行；只回显收款单位和银行账号，不回显付款金额。

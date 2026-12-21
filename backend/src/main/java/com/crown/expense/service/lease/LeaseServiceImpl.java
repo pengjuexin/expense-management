@@ -2,7 +2,7 @@
  * 租赁请求流程编排。
  *
  * 租赁主数据已从 feikong_resource 的 JSON 快照拆分到
- * 租赁主数据及预付款、历史合同明细由本服务组装为前端结构。
+ * 租赁主数据及预付款明细由本服务组装为前端结构。
  */
 package com.crown.expense.service.lease;
 
@@ -213,7 +213,6 @@ public class LeaseServiceImpl implements LeaseService {
         ObjectNode item = jsons.fromMap(row);
         item.remove("totalCount");
         item.set("prepayments", jsons.mapper().createArrayNode());
-        item.set("historyContracts", jsons.mapper().createArrayNode());
         Integer daysRemaining = daysRemaining(text(row.get("endDate")));
         item.put("daysRemaining", daysRemaining);
         item.put("status", leaseStatus(text(row.get("contractStatus")), daysRemaining));
@@ -567,34 +566,20 @@ public class LeaseServiceImpl implements LeaseService {
             legacyPrepaymentUnavailable = true;
         }
         Map<String, List<Map<String, Object>>> prepayments = groupByLease(prepaymentRows);
-        List<Map<String, Object>> historyRows;
-        boolean historyUnavailable = false;
-        try {
-            historyRows = mapper.selectHistoryContracts(organizationId, leaseIds);
-        } catch (RuntimeException historyQueryFailure) {
-            log.warn("Lease history query failed. Returning current contracts without history for {} leases.", leaseIds.size(), historyQueryFailure);
-            historyRows = Java8Compat.listOf();
-            historyUnavailable = true;
-        }
-        Map<String, List<Map<String, Object>>> historyContracts = groupByLease(historyRows);
         List<JsonNode> result = new ArrayList<>();
         for (Map<String, Object> row : rows) {
             String leaseId = text(row.get("id"));
-            result.add(toJson(row, prepayments.get(leaseId), historyContracts.get(leaseId),
-                    legacyPrepaymentUnavailable, historyUnavailable));
+            result.add(toJson(row, prepayments.get(leaseId), legacyPrepaymentUnavailable));
         }
         return result;
     }
 
     /** 组装单条租赁记录，保持前端字段名不变。 */
     private JsonNode toJson(Map<String, Object> row, List<Map<String, Object>> prepayments,
-                            List<Map<String, Object>> historyContracts,
-                            boolean legacyPrepaymentUnavailable, boolean historyUnavailable) {
+                            boolean legacyPrepaymentUnavailable) {
         ObjectNode item = jsons.fromMap(row);
         item.set("prepayments", childArray(prepayments));
-        item.set("historyContracts", childArray(historyContracts));
         item.put("legacyPrepaymentUnavailable", legacyPrepaymentUnavailable);
-        item.put("historyUnavailable", historyUnavailable);
         Integer daysRemaining = daysRemaining(text(row.get("endDate")));
         item.put("daysRemaining", daysRemaining);
         item.put("status", leaseStatus(text(row.get("contractStatus")), daysRemaining));

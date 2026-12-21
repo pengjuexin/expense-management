@@ -252,23 +252,4 @@
     ORDER BY l.lease_id,COALESCE(v.paid_at,d.submitted_at,d.created_at),d.document_no
   </select>
 
-  <select id="selectHistoryContracts" resultType="map">
-    SELECT lease_id AS leaseId,
-           l.contract_no AS contractNo,
-           DATE_FORMAT(l.start_date, '%Y-%m-%d') AS startDate,
-           DATE_FORMAT(l.end_date, '%Y-%m-%d') AS endDate,
-           l.area,
-           l.monthly_rent AS monthlyRent,
-           l.deposit,
-           l.unit_rent AS unitRent,
-           l.property_fee AS propertyFee,
-           l.payment_method AS paymentMethod,
-           status
-    FROM feikong_resource_lease_history
-    WHERE organization_id = #{organizationId}
-      AND lease_id IN
-      <foreach collection="leaseIds" item="leaseId" open="(" separator="," close=")">#{leaseId}</foreach>
-    ORDER BY lease_id, line_no
-  </select>
-
 </mapper>

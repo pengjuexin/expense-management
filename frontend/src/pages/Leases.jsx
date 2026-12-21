@@ -51,6 +51,12 @@ function daysRemaining(row) {
   return end.isValid() ? end.diff(moment().startOf('day'), 'days') : null;
 }
 
+function canReSign(row, today = moment()) {
+  if (row.contractStatus === '已结清' || !row.endDate) return false;
+  const end = moment(row.endDate, 'YYYY-MM-DD', true);
+  return end.isValid() && today.isBetween(end.clone().subtract(3, 'months'), end, 'day', '[]');
+}
+
 /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
 function statusOf(row) {
   if (row.contractStatus === '已结清') return '已结清';
@@ -87,21 +93,6 @@ function leaseTotal(row) {
   return numberOf(row.monthlyRent) * termMonths(row.startDate, row.endDate);
 }
 
-/** 实现此模块的界面或数据处理逻辑；无输入参数。 */
-function historyColumns() {
-  return [
-    { title: '合同编号', dataIndex: 'contractNo', width: 135 },
-    { title: '起止期限', width: 207, render: (_, row) => dateRange(row) },
-    { title: '面积', dataIndex: 'area', width: 81, render: (value) => value ? value + ' m²' : '—' },
-    { title: '月租金', dataIndex: 'monthlyRent', width: 108, render: formatCnyAmount },
-    { title: '押金', dataIndex: 'deposit', width: 108, render: formatCnyAmount },
-    { title: '每平方价格', dataIndex: 'unitRent', width: 117, render: (value) => value ? formatCnyAmount(value) + '/m²' : '—' },
-    { title: '月物业费', dataIndex: 'propertyFee', width: 108, render: (value) => numberOf(value) ? formatCnyAmount(value) : '—' },
-    { title: '付款方式', dataIndex: 'paymentMethod', width: 90 },
-    { title: '状态', dataIndex: 'status', width: 81, render: (value) => <Tag>{value || '已结清'}</Tag> },
-  ];
-}
-
 /** 实现此模块的界面或数据处理逻辑；关键参数：value。 */
 function hasOutstandingInvoices(row) {
   return numberOf(row.expectedInvoiceCount) > numberOf(row.returnedInvoiceCount);
@@ -112,8 +103,8 @@ function returnedInvoiceStatus(row) {
   return hasOutstandingInvoices(row) ? '部分回票' : '是';
 }
 
-async function createRenewalDraft(row, preview) {
-  const { periodStart, periodEnd, amount } = preview || await api.previewLeaseRenewal(row.id);
+async function createRenewalDraft(row) {
+  const { periodStart, periodEnd, amount } = await api.previewLeaseRenewal(row.id);
   return api.createLeaseRenewal(row.id, { periodStart, periodEnd, amount });
 }
 
@@ -138,7 +129,6 @@ function LeaseDetail({ row }) {
   const total = leaseTotal(row);
   const paid = numberOf(row.paidAmount);
   const prepayments = row.prepayments || [];
-  const history = row.historyContracts || [];
   const prepaymentColumns = [
     { title: '预付款单号', dataIndex: 'documentNo', width: 144 },
     { title: '摘要', dataIndex: 'summary', width: 225 },
@@ -185,12 +175,6 @@ function LeaseDetail({ row }) {
       {renderDescriptions(invoiceItems)}
     </section>
     <section className="lease-detail-section">
-      <div className="lease-detail-section-title">历史合同（当前合同前期情况）</div>
-      {row.historyUnavailable && <Alert showIcon type="warning" message="历史合同明细暂时无法读取，当前合同信息仍可查看。" />}
-      {history.length ? <Table className="lease-detail-table" size="small" rowKey="contractNo" columns={historyColumns()} dataSource={history} pagination={false} scroll={{ x: 945 }} />
-        : <div className="lease-detail-empty">{row.historyUnavailable ? '历史合同明细当前不可用。' : '首期租赁合同，无前期合同记录。'}</div>}
-    </section>
-    <section className="lease-detail-section">
       <div className="lease-detail-section-title">立项租赁信息（事前审批填报）</div>
       <div className="lease-detail-source">来源：{leasePreapprovalDescription(row)}</div>
       {renderDescriptions([
@@ -211,6 +195,8 @@ function LeaseDetail({ row }) {
 
 export default function Leases() {
   const flowRef = useRef(null);
+  const listRequest = useRef(0);
+  const detailRequest = useRef(0);
   const [rows, setRows] = useState([]);
   const [page, setPage] = useState({ pageNum: 1, pageSize: 10, total: 0 });
   const [reminderRows, setReminderRows] = useState([]);
@@ -231,23 +217,25 @@ export default function Leases() {
   const [reminderOpen, setReminderOpen] = useState(false);
   const [paymentReminderRows, setPaymentReminderRows] = useState([]);
   const [paymentReminderOpen, setPaymentReminderOpen] = useState(false);
-  const [batchRenewalBusy, setBatchRenewalBusy] = useState(false);
 
   /** 读取或请求数据；无输入参数。 */
   const load = async (pageNum = page.pageNum, pageSize = page.pageSize, queryFilters = filters) => {
+    const requestId = ++listRequest.current;
     setLoading(true);
     try {
       const result = await api.listLeases({ pageNum, pageSize, ...queryFilters });
+      if (requestId !== listRequest.current) return [];
       const loadedRows = result?.records || [];
       setRows(loadedRows);
       setPage({ pageNum: result?.pageNum || pageNum, pageSize: result?.pageSize || pageSize, total: result?.total || 0 });
       return loadedRows;
     } catch (failure) {
+      if (requestId !== listRequest.current) return [];
       setRows([]);
       reportRequestError(failure, '无法加载租房记录');
       return [];
     } finally {
-      setLoading(false);
+      if (requestId === listRequest.current) setLoading(false);
     }
   };
 
@@ -293,19 +281,31 @@ export default function Leases() {
     window.addEventListener('focus', checkPaymentReminders);
     return () => {
       mounted = false;
+      listRequest.current += 1;
+      detailRequest.current += 1;
       window.clearInterval(reminderTimer);
       window.removeEventListener('focus', checkPaymentReminders);
     };
   }, []);
 
-  const filteredRows = rows;
-
   const openLeaseDetail = async (row) => {
+    const requestId = ++detailRequest.current;
     setDetailRow(row);
     setDetailLoading(true);
-    try { setDetailRow(await api.getLease(row.id)); }
-    catch (failure) { reportRequestError(failure, '租房详情加载失败'); }
-    finally { setDetailLoading(false); }
+    try {
+      const detail = await api.getLease(row.id);
+      if (requestId === detailRequest.current) setDetailRow(detail);
+    } catch (failure) {
+      if (requestId === detailRequest.current) reportRequestError(failure, '租房详情加载失败');
+    } finally {
+      if (requestId === detailRequest.current) setDetailLoading(false);
+    }
+  };
+
+  const closeLeaseDetail = () => {
+    detailRequest.current += 1;
+    setDetailRow(null);
+    setDetailLoading(false);
   };
 
   /** 实现此模块的界面或数据处理逻辑；关键参数：row。 */
@@ -313,8 +313,7 @@ export default function Leases() {
     if (renewalBusy) return;
     setRenewalBusy(true);
     try {
-      const preview = await api.previewLeaseRenewal(row.id);
-      const document = await createRenewalDraft(row, preview);
+      const document = await createRenewalDraft(row);
       message.success('本期租金预付款草稿已创建：' + document.documentNo);
       await flowRef.current?.openDocument(document, false);
     } catch (failure) {
@@ -406,41 +405,6 @@ export default function Leases() {
     }
   };
 
-  /** 实现此模块的界面或数据处理逻辑；无输入参数。 */
-  const generateRenewalTodos = async () => {
-    if (!reminderPage.total) {
-      setReminderOpen(false);
-      message.info('当前没有待生成续租待办的租赁记录');
-      return;
-    }
-    setBatchRenewalBusy(true);
-    try {
-      const first = await api.listLeases({ pageNum: 1, pageSize: 100, range: '30' });
-      const allRows = [...(first?.records || [])];
-      const pageCount = Math.ceil((first?.total || 0) / 100);
-      if (pageCount > 1) {
-        const pages = await Promise.all(Array.from({ length: pageCount - 1 }, (_, index) =>
-          api.listLeases({ pageNum: index + 2, pageSize: 100, range: '30' })));
-        pages.forEach((result) => allRows.push(...(result?.records || [])));
-      }
-      const eligible = allRows.filter((row) => {
-        const days = daysRemaining(row);
-        return row.contractStatus !== '已结清' && days !== null && days >= 0 && days <= 30;
-      });
-      const results = await Promise.allSettled(eligible.map((row) => createRenewalDraft(row)));
-      const createdCount = results.filter((result) => result.status === 'fulfilled').length;
-      const failedCount = results.length - createdCount;
-      setReminderOpen(false);
-      if (createdCount) {
-        await load();
-        await loadReminders(1, reminderPage.pageSize);
-        message.success('已生成 ' + createdCount + ' 条续租待办草稿，可在我的申请单中继续完善');
-      }
-      if (failedCount) message.error(createdCount ? failedCount + ' 条续租待办生成失败，请稍后重试' : '续租待办生成失败，请稍后重试');
-    } finally {
-      setBatchRenewalBusy(false);
-    }
-  };
   const columns = [
     { title: '所属门店', dataIndex: 'storeName', width: 234, render: (value, row) => <Button type="link" className="lease-store-link" onClick={() => openLeaseDetail(row)}>{value}</Button> },
     { title: '租赁日期', width: 225, render: (_, row) => <div className="lease-date-cell">{dateRange(row)}<small>{termText(termMonths(row.startDate, row.endDate))}</small></div> },
@@ -457,8 +421,8 @@ export default function Leases() {
     { title: '状态', width: 126, render: (_, row) => <StatusTag row={row} /> },
     { title: '操作', key: 'action', width: 285, render: (_, row) => <Space className="lease-table-actions table-actions" size={8} wrap>
       <Button type="link" onClick={() => openLeaseDetail(row)}>查看</Button>
-      <Button type="link" onClick={() => openRenewal(row)}>本期预付款</Button>
-      {daysRemaining(row) <= 0 && <Button type="link" loading={resignBusy}
+      <Button type="link" onClick={() => openRenewal(row)}>本期预付</Button>
+      {canReSign(row) && <Button type="link" loading={resignBusy}
         onClick={() => openReSign(row)}>重新签约</Button>}
       {hasOutstandingInvoices(row) && <Button type="link" onClick={() => startInvoiceProcess(row)}>回票处理</Button>}
     </Space> },
@@ -507,7 +471,7 @@ export default function Leases() {
 
       <Card className="lease-table-card" bordered={false} bodyStyle={{ padding: 0 }}>
         <div className="lease-table-heading"><b>租房记录</b></div>
-        <Table rowKey="id" className="lease-table" columns={columns} dataSource={filteredRows} loading={loading}
+        <Table rowKey="id" className="lease-table" columns={columns} dataSource={rows} loading={loading}
           scroll={{ x: 2250 }} pagination={{ current: page.pageNum, pageSize: page.pageSize, total: page.total, showTotal: (count) => '共 ' + count + ' 条', onChange: (pageNum, pageSize) => load(pageNum, pageSize, filters) }} />
       </Card>
     </>}
@@ -515,7 +479,7 @@ export default function Leases() {
     <ApplicationFlow ref={flowRef} onPageChange={setFlowOpen} onComplete={load} />
 
     <Modal className="lease-detail-modal" title={detailRow ? detailRow.storeName + ' · 租房详情' : '租房详情'} visible={!!detailRow}
-      width={1000} onCancel={() => setDetailRow(null)} footer={<Button onClick={() => setDetailRow(null)}>关闭</Button>}
+      width={1000} onCancel={closeLeaseDetail} footer={<Button onClick={closeLeaseDetail}>关闭</Button>}
       destroyOnClose bodyStyle={{ maxHeight: 'calc(88vh - 100px)', overflowY: 'auto' }}>
       {detailLoading ? <Spin /> : <LeaseDetail row={detailRow} />}
     </Modal>
@@ -540,11 +504,8 @@ export default function Leases() {
     </Modal>
 
     <Modal className="lease-reminder-modal" title="租赁到期提醒" visible={reminderOpen} width={700}
-      onCancel={() => !batchRenewalBusy && setReminderOpen(false)} closable={!batchRenewalBusy}
-      footer={<div className="lease-reminder-footer">
-        <Button disabled={batchRenewalBusy} onClick={() => setReminderOpen(false)}>稍后处理</Button>
-        <Button type="primary" loading={batchRenewalBusy} disabled={!reminderPage.total} onClick={generateRenewalTodos}>一键生成续租待办</Button>
-      </div>}>
+      onCancel={() => setReminderOpen(false)}
+      footer={<Button onClick={() => setReminderOpen(false)}>稍后处理</Button>}>
       <div className="lease-reminder-intro">共 {reminderPage.total} 条租赁即将到期（已到期、已结清记录不纳入提醒）：</div>
       {reminders.length ? <div className="lease-reminder-list">{reminders.map((row) => {
         const days = daysRemaining(row);
@@ -555,7 +516,10 @@ export default function Leases() {
           <span className="lease-reminder-address">{row.address || '—'}</span>
           <span className="lease-reminder-due">到期 {row.endDate}</span>
           <span className="lease-reminder-days">剩余 <b>{days}</b> 天</span>
-          <Button type="link" className="lease-action" onClick={() => { setReminderOpen(false); openRenewal(row); }}>发起续租</Button>
+          {canReSign(row) && <Button type="link" className="lease-action" onClick={() => {
+            setReminderOpen(false);
+            openReSign(row);
+          }}>重新签约</Button>}
         </div>;
       })}</div> : <div className="lease-reminder-empty">暂无 30 天内到期的租赁合同。</div>}
       {reminderPage.total > reminderPage.pageSize && <Pagination size="small" current={reminderPage.pageNum} pageSize={reminderPage.pageSize}
