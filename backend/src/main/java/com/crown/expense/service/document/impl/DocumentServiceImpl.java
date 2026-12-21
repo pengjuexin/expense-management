@@ -3,6 +3,10 @@
  */
 package com.crown.expense.service.document.impl;
 
+
+
+import java.util.stream.Collectors;
+import com.crown.expense.common.Java8Compat;
 import com.crown.expense.dao.document.DocumentMapper;
 import com.crown.expense.common.ApiException;
 import com.crown.expense.common.EngineeringSpecialties;
@@ -36,6 +40,7 @@ import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -49,9 +54,9 @@ public class DocumentServiceImpl implements DocumentService {
     private static final Logger log = LoggerFactory.getLogger(DocumentServiceImpl.class);
     /** 四类单据共用一张主表，通过 document_type 区分。 */
     private static final String DOCUMENT_TABLE = "feikong_document";
-    private static final Set<String> DOCUMENT_TYPES = Set.of("REIMBURSEMENT", "PREAPPROVAL", "ADVANCE", "LOAN");
-    private static final Map<String, String> PREFIXES = Map.of("REIMBURSEMENT", "BX", "PREAPPROVAL", "SQP", "ADVANCE", "YF", "LOAN", "JZ");
-    private static final Map<String, String> TYPE_NAMES = Map.of("REIMBURSEMENT", "报销单", "PREAPPROVAL", "事前审批单", "ADVANCE", "预付款单", "LOAN", "借支单");
+    private static final Set<String> DOCUMENT_TYPES = Java8Compat.setOf("REIMBURSEMENT", "PREAPPROVAL", "ADVANCE", "LOAN");
+    private static final Map<String, String> PREFIXES = Java8Compat.mapOf("REIMBURSEMENT", "BX", "PREAPPROVAL", "SQP", "ADVANCE", "YF", "LOAN", "JZ");
+    private static final Map<String, String> TYPE_NAMES = Java8Compat.mapOf("REIMBURSEMENT", "报销单", "PREAPPROVAL", "事前审批单", "ADVANCE", "预付款单", "LOAN", "借支单");
     /** 与 total_amount decimal(18,2) 保持一致的最大金额。 */
     private static final BigDecimal AMOUNT_LIMIT = new BigDecimal("9999999999999999.99");
     private static final int SUMMARY_MAX_LENGTH = 500;
@@ -143,12 +148,12 @@ public class DocumentServiceImpl implements DocumentService {
         Map<String, Object> record = mapper.findById(type, id);
         requireDocumentReadAccess(type, id, record, actor);
         JsonNode doc = row(record, type);
-        List<JsonNode> logs = mapper.approvalHistory(actor.organizationId(), type, id).stream().map(this::historyRow).toList();
+        List<JsonNode> logs = mapper.approvalHistory(actor.organizationId(), type, id).stream().map(this::historyRow).collect(Collectors.toList());
         ObjectNode detail = jsons.mapper().createObjectNode(); detail.set("document", doc); detail.set("formData", doc.path("formData")); detail.set("history", jsons.mapper().valueToTree(logs));
         detail.set("invoiceDetails", jsons.mapper().valueToTree(
                 invoiceDetails.detailsJson(actor.organizationId(), type, id)));
         String linkedPreapprovalNo = doc.path("formData").path("sourcePreapprovalId").asText("").trim();
-        if (!"PREAPPROVAL".equals(type) && !linkedPreapprovalNo.isBlank()) {
+        if (!"PREAPPROVAL".equals(type) && !Java8Compat.isBlank(linkedPreapprovalNo)) {
             Map<String, Object> linkedRecord = mapper.findByDocumentNo("PREAPPROVAL", linkedPreapprovalNo, actor.organizationId());
             if (linkedRecord != null) {
                 JsonNode linkedDocument = row(linkedRecord, "PREAPPROVAL");
@@ -156,7 +161,7 @@ public class DocumentServiceImpl implements DocumentService {
                 linked.set("document", linkedDocument);
                 linked.set("formData", linkedDocument.path("formData"));
                 String linkedFormId = linkedDocument.path("formId").asText("");
-                if (linkedFormId.isBlank()) linkedFormId = linkedDocument.path("businessTypeId").asText("PREAPPROVAL");
+                if (Java8Compat.isBlank(linkedFormId)) linkedFormId = linkedDocument.path("businessTypeId").asText("PREAPPROVAL");
                 long linkedVersionId = linkedDocument.path("formVersionId").asLong(0L);
                 try {
                     linked.set("formConfig", configs.form(linkedFormId, linkedVersionId > 0 ? linkedVersionId : null));
@@ -173,7 +178,7 @@ public class DocumentServiceImpl implements DocumentService {
             // 事前审批单详情附带已占用额度（待审批 + 已审批完成的关联报销单），供申请单预算校验与页面展示。
             List<Map<String, Object>> committed = committedBudgetDocuments(actor.organizationId(), doc.path("documentNo").asText());
             detail.put("budgetCommittedAmount", sumAmounts(committed));
-            detail.set("budgetCommittedDocuments", jsons.mapper().valueToTree(committed.stream().map(this::committedBudgetSummary).toList()));
+            detail.set("budgetCommittedDocuments", jsons.mapper().valueToTree(committed.stream().map(this::committedBudgetSummary).collect(Collectors.toList())));
             ObjectNode pendingSupplement = pendingBudgetSupplement(doc, type, id);
             if (pendingSupplement != null) detail.set("pendingBudgetSupplement", pendingSupplement);
         }
@@ -201,8 +206,8 @@ public class DocumentServiceImpl implements DocumentService {
         BigDecimal advancePaid = BigDecimal.ZERO;
         BigDecimal reimbursementPaid = BigDecimal.ZERO;
         BigDecimal reimbursementCommitted = BigDecimal.ZERO;
-        if (!preapprovalNo.isBlank()) {
-            for (Map<String, Object> row : mapper.projectPaymentAmounts(organizationId, List.of(preapprovalNo))) {
+        if (!Java8Compat.isBlank(preapprovalNo)) {
+            for (Map<String, Object> row : mapper.projectPaymentAmounts(organizationId, Java8Compat.listOf(preapprovalNo))) {
                 String documentType = stringValue(value(row, "documentType", "document_type"));
                 if ("ADVANCE".equals(documentType)) {
                     advancePaid = advancePaid.add(decimalValue(value(row, "paidAmount", "paid_amount")));
@@ -228,7 +233,7 @@ public class DocumentServiceImpl implements DocumentService {
         Map<String, Object> record = mapper.findById(type, id);
         requireDocumentReadAccess(type, id, record, actor);
         // 流程跟踪弹窗只用头信息、历史记录和审批步骤，不再组装 typed formData 和发票明细。
-        List<JsonNode> logs = mapper.approvalHistory(actor.organizationId(), type, id).stream().map(this::historyRow).toList();
+        List<JsonNode> logs = mapper.approvalHistory(actor.organizationId(), type, id).stream().map(this::historyRow).collect(Collectors.toList());
         Map<String, Object> tracking = approvals.tracking(actor.organizationId(), type, id, actor);
         ObjectNode result = jsons.mapper().createObjectNode();
         result.set("document", documentHeader(record, type));
@@ -275,7 +280,7 @@ public class DocumentServiceImpl implements DocumentService {
         JsonNode existing = lockDocument(type, id, actor);
         assertOwner(existing, actor);
         String status = existing.path("status").asText();
-        if (!List.of("DRAFT", "RETURNED").contains(status)) throw ApiException.conflict("当前状态不允许编辑");
+        if (!Java8Compat.listOf("DRAFT", "RETURNED").contains(status)) throw ApiException.conflict("当前状态不允许编辑");
         JsonNode formData = payload.path("formData");
         validateFormDataShape(formData);
         String formId = jsons.text(payload, "formId", existing.path("formId").asText());
@@ -320,7 +325,7 @@ public class DocumentServiceImpl implements DocumentService {
     @Override
     public void delete(String type, String id, Actor actor) {
         table(type); JsonNode existing = findRaw(type, id); assertOwner(existing, actor);
-        if (!List.of("DRAFT", "RETURNED").contains(existing.path("status").asText()))
+        if (!Java8Compat.listOf("DRAFT", "RETURNED").contains(existing.path("status").asText()))
             throw ApiException.conflict("只有草稿或已退回的申请单可以删除");
         mapper.softDelete(id);
         mapper.deleteInvoiceClaims(actor.organizationId(), type, id);
@@ -342,7 +347,7 @@ public class DocumentServiceImpl implements DocumentService {
         assertOwner(existing, actor);
         String id = existing.path("documentId").asText();
         String status = existing.path("status").asText();
-        if (!List.of("DRAFT", "RETURNED").contains(status)) throw ApiException.conflict("当前状态不能提交");
+        if (!Java8Compat.listOf("DRAFT", "RETURNED").contains(status)) throw ApiException.conflict("当前状态不能提交");
         String formId = existing.path("formId").asText();
         JsonNode form = configs.form(formId, existing.path("formVersionId").asLong(1));
         validateFormValues(formId, form, existing.path("formData"), true);
@@ -365,8 +370,8 @@ public class DocumentServiceImpl implements DocumentService {
         Map<String, Object> header = mapper.findById(type, id);
         ObjectNode submitted = existing.deepCopy();
         submitted.put("status", "PENDING_APPROVAL");
-        if (!options.path("needDetail").asBoolean(false) && submitted.path("formData") instanceof ObjectNode formData) {
-            removePaymentDetails(formData);
+        if (!options.path("needDetail").asBoolean(false) && submitted.path("formData") instanceof ObjectNode) {
+            removePaymentDetails((ObjectNode) submitted.path("formData"));
         }
         submitted.put("updatedAt", formatTimestamp(value(header, "updatedAt", "updated_at")));
         submitted.put("submittedAt", formatTimestamp(value(header, "submittedAt", "submitted_at")));
@@ -379,9 +384,9 @@ public class DocumentServiceImpl implements DocumentService {
     public JsonNode requestChange(String type, String id, JsonNode payload, Actor actor) {
         if (!"PREAPPROVAL".equals(type)) throw ApiException.badRequest("当前仅支持事前审批单变更");
         JsonNode existing = findRaw(type, id); assertOwner(existing, actor);
-        if (!List.of("APPROVED", "EFFECTIVE", "CHANGED").contains(existing.path("status").asText())) throw ApiException.conflict("只有已生效的事前审批单可以发起变更");
+        if (!Java8Compat.listOf("APPROVED", "EFFECTIVE", "CHANGED").contains(existing.path("status").asText())) throw ApiException.conflict("只有已生效的事前审批单可以发起变更");
         String reason = jsons.text(payload, "changeReason", "").trim();
-        if (reason.isBlank()) throw ApiException.badRequest("变更说明不能为空");
+        if (Java8Compat.isBlank(reason)) throw ApiException.badRequest("变更说明不能为空");
         JsonNode formData = payload.path("formData");
         validateFormDataShape(formData);
         String formId = jsons.text(payload, "formId", existing.path("formId").asText());
@@ -396,7 +401,7 @@ public class DocumentServiceImpl implements DocumentService {
         String accountSet = jsons.text(payload, "accountSetCode", existing.path("accountSetCode").asText());
         validateAccountSet(accountSet, actor);
         String changeType = jsons.text(payload, "changeType", "CHANGE").trim().toUpperCase();
-        if (!List.of("CHANGE", "BUDGET_SUPPLEMENT").contains(changeType)) throw ApiException.badRequest("不支持的变更类型");
+        if (!Java8Compat.listOf("CHANGE", "BUDGET_SUPPLEMENT").contains(changeType)) throw ApiException.badRequest("不支持的变更类型");
         BigDecimal newAmount = amountFor(formId, formData);
         if ("BUDGET_SUPPLEMENT".equals(changeType) && newAmount.compareTo(documentAmount(existing)) <= 0)
             throw ApiException.badRequest("立项补充申请金额必须大于原立项金额");
@@ -417,7 +422,7 @@ public class DocumentServiceImpl implements DocumentService {
         change.put("amount", newAmount);
         change.put("reason", reason);
         String supplementReason = jsons.text(payload, "supplementReason", "").trim();
-        change.put("supplementReason", supplementReason.isBlank() ? null : supplementReason);
+        change.put("supplementReason", Java8Compat.isBlank(supplementReason) ? null : supplementReason);
         change.put("actorId", actor.id());
         change.put("actorName", actor.name());
         mapper.markChangePending(reason, id);
@@ -433,7 +438,7 @@ public class DocumentServiceImpl implements DocumentService {
     /** 把变更后的 formData 拆成字段级明细。 */
     private void insertChangeFields(String changeId, JsonNode formData) {
         int order = 0;
-        var fields = formData.fields();
+        Iterator<Map.Entry<String, JsonNode>> fields = formData.fields();
         while (fields.hasNext()) {
             Map.Entry<String, JsonNode> entry = fields.next();
             JsonNode value = entry.getValue();
@@ -481,14 +486,14 @@ public class DocumentServiceImpl implements DocumentService {
         put(result, "formId", value(change, "formId", "form_id"));
         put(result, "businessTypeId", value(change, "businessTypeId", "business_type_id"));
         Object formVersion = value(change, "formVersionId", "form_version_id");
-        result.put("formVersionId", formVersion instanceof Number number ? number.longValue() : 1L);
+        result.put("formVersionId", formVersion instanceof Number ? ((Number) formVersion).longValue() : 1L);
         put(result, "summary", value(change, "summary", "summary"));
         put(result, "accountSetCode", value(change, "accountSetCode", "account_set_code"));
         put(result, "changeReason", value(change, "changeReason", "change_reason"));
         ObjectNode formData = result.putObject("formData");
         for (Map<String, Object> field : mapper.pendingChangeFields(changeId)) {
             String key = stringValue(value(field, "fieldKey", "field_key"));
-            if (key.isBlank()) continue;
+            if (Java8Compat.isBlank(key)) continue;
             formData.set(key, changeFieldValue(
                     stringValue(value(field, "valueType", "value_type")),
                     stringValue(value(field, "valueText", "value_text"))));
@@ -498,15 +503,18 @@ public class DocumentServiceImpl implements DocumentService {
 
     private JsonNode changeFieldValue(String type, String text) {
         if (text == null) return jsons.mapper().getNodeFactory().nullNode();
-        return switch (type == null ? "TEXT" : type) {
-            case "NUMBER" -> {
-                try { yield jsons.mapper().getNodeFactory().numberNode(new BigDecimal(text)); }
-                catch (NumberFormatException ignored) { yield jsons.mapper().getNodeFactory().textNode(text); }
-            }
-            case "BOOLEAN" -> jsons.mapper().getNodeFactory().booleanNode(Boolean.parseBoolean(text));
-            case "JSON" -> jsons.parse(text);
-            default -> jsons.mapper().getNodeFactory().textNode(text);
-        };
+        String valueType = type == null ? "TEXT" : type;
+        switch (valueType) {
+            case "NUMBER":
+                try { return jsons.mapper().getNodeFactory().numberNode(new BigDecimal(text)); }
+                catch (NumberFormatException ignored) { return jsons.mapper().getNodeFactory().textNode(text); }
+            case "BOOLEAN":
+                return jsons.mapper().getNodeFactory().booleanNode(Boolean.parseBoolean(text));
+            case "JSON":
+                return jsons.parse(text);
+            default:
+                return jsons.mapper().getNodeFactory().textNode(text);
+        }
     }
 
     @Transactional
@@ -526,8 +534,10 @@ public class DocumentServiceImpl implements DocumentService {
             JsonNode existing = findRaw(type, id);
             String organizationId = existing.path("organizationId").asText("1");
             Object headerAmount = value(pendingChange, "totalAmount", "total_amount");
-            BigDecimal amount = headerAmount instanceof Number number ? new BigDecimal(number.toString())
-                    : headerAmount instanceof BigDecimal decimal ? decimal : amountFor(formId, changeData);
+            BigDecimal amount;
+            if (headerAmount instanceof Number) amount = new BigDecimal(headerAmount.toString());
+            else if (headerAmount instanceof BigDecimal) amount = (BigDecimal) headerAmount;
+            else amount = amountFor(formId, changeData);
             String changeType = stringValue(value(pendingChange, "changeType", "change_type"));
             if ("BUDGET_SUPPLEMENT".equalsIgnoreCase(changeType)) {
                 // 预算补充审批通过：金额更新为补充后金额，并把本次补充申请表单信息依次追加到原事前审批单。
@@ -570,7 +580,7 @@ public class DocumentServiceImpl implements DocumentService {
         String requestedBy = stringValue(value(pendingChange, "requestedBy", "requested_by"));
         String requestedByName = stringValue(value(pendingChange, "requestedByName", "requested_by_name"));
         record.put("applicantId", requestedBy);
-        record.put("applicantName", requestedByName == null || requestedByName.isBlank() ? requestedBy : requestedByName);
+        record.put("applicantName", requestedByName == null || Java8Compat.isBlank(requestedByName) ? requestedBy : requestedByName);
         record.put("appliedAt", formatTimestamp(value(pendingChange, "requestedAt", "requested_at")));
         record.put("approvedAt", formatTimestamp(LocalDateTime.now()));
         record.put("status", "APPROVED");
@@ -580,14 +590,14 @@ public class DocumentServiceImpl implements DocumentService {
     /** 立项预算补充申请原因：优先取独立保存的补充事由，兼容旧记录从变更说明中提取。 */
     private String budgetSupplementReason(Map<String, Object> pendingChange, JsonNode change) {
         String stored = stringValue(value(pendingChange, "supplementReason", "supplement_reason"));
-        if (stored != null && !stored.isBlank()) return stored.trim();
+        if (stored != null && !Java8Compat.isBlank(stored)) return stored.trim();
         String reason = jsons.text(change, "changeReason", "").trim();
         String prefix = "立项预算补充申请：";
         if (reason.startsWith(prefix)) {
             String body = reason.substring(prefix.length());
             int marker = body.indexOf("；申请追加");
             if (marker >= 0) body = body.substring(0, marker);
-            if (!body.isBlank()) return body.trim();
+            if (!Java8Compat.isBlank(body)) return body.trim();
         }
         return reason;
     }
@@ -601,8 +611,10 @@ public class DocumentServiceImpl implements DocumentService {
         if (!"BUDGET_SUPPLEMENT".equalsIgnoreCase(changeType)) return null;
         JsonNode change = pendingChange(pendingChange);
         Object headerAmount = value(pendingChange, "totalAmount", "total_amount");
-        BigDecimal amountAfter = headerAmount instanceof Number number ? new BigDecimal(number.toString())
-                : headerAmount instanceof BigDecimal decimal ? decimal : BigDecimal.ZERO;
+        BigDecimal amountAfter;
+        if (headerAmount instanceof Number) amountAfter = new BigDecimal(headerAmount.toString());
+        else if (headerAmount instanceof BigDecimal) amountAfter = (BigDecimal) headerAmount;
+        else amountAfter = BigDecimal.ZERO;
         if (amountAfter.signum() <= 0) amountAfter = amountFor(jsons.text(change, "formId", type), change.path("formData"));
         JsonNode existingSupplements = document.path("formData").path("budgetSupplements");
         int sequence = existingSupplements.isArray() ? existingSupplements.size() + 1 : 1;
@@ -617,7 +629,7 @@ public class DocumentServiceImpl implements DocumentService {
         record.put("amountAfter", amountAfter);
         record.put("reason", budgetSupplementReason(pendingChange, change));
         record.put("applicantId", requestedBy);
-        record.put("applicantName", requestedByName == null || requestedByName.isBlank() ? requestedBy : requestedByName);
+        record.put("applicantName", requestedByName == null || Java8Compat.isBlank(requestedByName) ? requestedBy : requestedByName);
         record.put("appliedAt", formatTimestamp(value(pendingChange, "requestedAt", "requested_at")));
         record.put("status", "PENDING");
         return record;
@@ -625,7 +637,7 @@ public class DocumentServiceImpl implements DocumentService {
 
     /** 关联付款关闭时剔除所有新旧付款字段，避免隐藏字段继续写入或随单提交。 */
     private void removePaymentDetails(ObjectNode formData) {
-        for (String key : List.of("paymentDetails", "paymentRows", "paymentAmount", "payeeName", "payeeUnit", "bankName", "bankAccount")) {
+        for (String key : Java8Compat.listOf("paymentDetails", "paymentRows", "paymentAmount", "payeeName", "payeeUnit", "bankName", "bankAccount")) {
             formData.remove(key);
         }
     }
@@ -641,14 +653,14 @@ public class DocumentServiceImpl implements DocumentService {
         ScopeContext scopeContext = roleResolver.context(actor);
         boolean[] all = new boolean[]{false};
         Set<String> managedOrgIds = new HashSet<>(roleResolver.manageableOrgIds(scopeContext, actor, all));
-        List<String> allowedFormIds = formIds == null ? List.of() : formIds.stream()
-                .filter(id -> id != null && !id.isBlank()).distinct().limit(100).toList();
+        List<String> allowedFormIds = formIds == null ? Java8Compat.listOf() : formIds.stream()
+                .filter(id -> id != null && !Java8Compat.isBlank(id)).distinct().limit(100).collect(Collectors.toList());
         List<JsonNode> documents = rows(mapper.preapprovalOptions(actor.organizationId(), allowedFormIds), "PREAPPROVAL", false).stream()
                 .filter(document -> inManagementScope(document, scopeContext, managedOrgIds, all[0]))
-                .toList();
+                .collect(Collectors.toList());
         if (documents.isEmpty()) return documents;
         List<String> sourceNos = documents.stream().map(document -> document.path("documentNo").asText())
-                .filter(no -> !no.isBlank()).distinct().toList();
+                .filter(no -> !Java8Compat.isBlank(no)).distinct().collect(Collectors.toList());
         if (sourceNos.isEmpty()) return documents;
         Map<String, List<Map<String, Object>>> advancesBySource = new HashMap<>();
         mapper.projectAdvances(actor.organizationId(), null, sourceNos).forEach(advance ->
@@ -676,29 +688,30 @@ public class DocumentServiceImpl implements DocumentService {
         }
         Map<String, JsonNode> legacyForms = new HashMap<>();
         for (JsonNode document : documents) {
-            if (!(document instanceof ObjectNode item)) continue;
+            if (!(document instanceof ObjectNode)) continue;
+            ObjectNode item = (ObjectNode) document;
             String documentNo = document.path("documentNo").asText();
-            List<Map<String, Object>> advances = advancesBySource.getOrDefault(documentNo, List.of());
+            List<Map<String, Object>> advances = advancesBySource.getOrDefault(documentNo, Java8Compat.listOf());
             BigDecimal used = advances.stream().map(a -> decimalValue(value(a, "totalAmount", "total_amount"))).reduce(BigDecimal.ZERO, BigDecimal::add);
             BigDecimal limit = prepaymentLimit(document);
             item.put("advanceLimitAmount", limit);
             item.put("advanceAmount", used);
             item.put("advanceRemainingAmount", limit.subtract(used).max(BigDecimal.ZERO));
-            item.set("advanceDocuments", jsons.mapper().valueToTree(advances.stream().map(this::advanceSummary).toList()));
+            item.set("advanceDocuments", jsons.mapper().valueToTree(advances.stream().map(this::advanceSummary).collect(Collectors.toList())));
             // 立项额度占用：同一事前审批单下所有待审批或已审批完成的报销单金额合计。
-            List<Map<String, Object>> committedDocuments = committedBySource.getOrDefault(documentNo, List.of());
+            List<Map<String, Object>> committedDocuments = committedBySource.getOrDefault(documentNo, Java8Compat.listOf());
             BigDecimal committed = sumAmounts(committedDocuments);
             BigDecimal budgetLimit = documentAmount(document);
             item.put("budgetCommittedAmount", committed);
             item.put("budgetRemainingAmount", budgetLimit.subtract(committed).max(BigDecimal.ZERO));
-            item.set("budgetCommittedDocuments", jsons.mapper().valueToTree(committedDocuments.stream().map(this::committedBudgetSummary).toList()));
+            item.set("budgetCommittedDocuments", jsons.mapper().valueToTree(committedDocuments.stream().map(this::committedBudgetSummary).collect(Collectors.toList())));
             BigDecimal paidAdvances = paidAdvancesBySource.getOrDefault(documentNo, BigDecimal.ZERO);
-            Map<String, BigDecimal> paidByName = paidReimbursementsBySource.getOrDefault(documentNo, Map.of());
+            Map<String, BigDecimal> paidByName = paidReimbursementsBySource.getOrDefault(documentNo, Java8Compat.mapOf());
             BigDecimal paidTotal = paidByName.values().stream().reduce(paidAdvances, BigDecimal::add);
             item.put("paidAdvanceAmount", paidAdvances);
             item.put("projectPaidAmount", paidTotal);
             item.put("projectCommittedAmount", committed.add(used));
-            Map<String, BigDecimal> committedByName = committedReimbursementsBySource.getOrDefault(documentNo, Map.of());
+            Map<String, BigDecimal> committedByName = committedReimbursementsBySource.getOrDefault(documentNo, Java8Compat.mapOf());
             List<Map<String, Object>> specialtyBudgets = specialtyBudgets(document, paidByName, committedByName,
                     paidAdvances, used, legacyForms);
             item.set("specialtyBudgets", jsons.mapper().valueToTree(specialtyBudgets));
@@ -718,7 +731,7 @@ public class DocumentServiceImpl implements DocumentService {
         JsonNode selectedIds = formData.path("selectedFormGroupIds");
         JsonNode selectedNames = formData.path("selectedFormGroupNames");
         boolean hasSelection = !selectedIds.isEmpty() || !selectedNames.isEmpty();
-        if (!hasSelection && !List.of("engineering-preapproval", "rent-preapproval", "travel-preapproval").contains(formId)) return groups;
+        if (!hasSelection && !Java8Compat.listOf("engineering-preapproval", "rent-preapproval", "travel-preapproval").contains(formId)) return groups;
         long version = document.path("formVersionId").asLong(1);
         JsonNode form = legacyForms.computeIfAbsent(formId + ":" + version, ignored -> {
             try {
@@ -735,7 +748,7 @@ public class DocumentServiceImpl implements DocumentService {
             } else if (name.endsWith("专项")) {
                 for (JsonNode field : group.path("fields")) {
                     JsonNode stored = formData.path(field.path("key").asText());
-                    if (!stored.isMissingNode() && !stored.isNull() && !stored.asText("").isBlank()) {
+                    if (!stored.isMissingNode() && !stored.isNull() && !Java8Compat.isBlank(stored.asText(""))) {
                         groups.add(group);
                         break;
                     }
@@ -746,7 +759,7 @@ public class DocumentServiceImpl implements DocumentService {
     }
 
     private boolean containsText(JsonNode values, String sought) {
-        if (sought.isBlank()) return false;
+        if (Java8Compat.isBlank(sought)) return false;
         for (JsonNode value : values) if (sought.equals(value.asText())) return true;
         return false;
     }
@@ -760,7 +773,7 @@ public class DocumentServiceImpl implements DocumentService {
         List<Map<String, Object>> result = new ArrayList<>();
         for (JsonNode group : groups) {
             String name = group.path("name").asText("").trim();
-            if (name.isBlank()) continue;
+            if (Java8Compat.isBlank(name)) continue;
             boolean renovation = engineering && "硬装专项".equals(EngineeringSpecialties.title(group.path("id").asText(), name));
             BigDecimal budget = null;
             for (JsonNode field : group.path("fields")) {
@@ -811,7 +824,7 @@ public class DocumentServiceImpl implements DocumentService {
         long offset = (long) (safePage - 1) * safeSize;
         List<Map<String, Object>> records = mapper.pageProjectLedger(actor.organizationId(), preapprovalNo, projectName, department, applicant, status, safeSize, offset);
         long total = records.isEmpty() ? 0 : decimalValue(value(records.get(0), "totalCount", "total_count")).longValue();
-        List<JsonNode> rows = records.stream().map(this::projectLedgerRow).toList();
+        List<JsonNode> rows = records.stream().map(this::projectLedgerRow).collect(Collectors.toList());
         return new PageResult<>(safePage, safeSize, total, rows);
     }
 
@@ -821,8 +834,8 @@ public class DocumentServiceImpl implements DocumentService {
         if (record == null) throw ApiException.notFound("项目台账记录不存在");
         JsonNode document = row(record, "PREAPPROVAL");
         String formId = document.path("formId").asText();
-        if (formId.isBlank()) formId = document.path("businessTypeId").asText("PREAPPROVAL");
-        if (formId.isBlank()) formId = "PREAPPROVAL";
+        if (Java8Compat.isBlank(formId)) formId = document.path("businessTypeId").asText("PREAPPROVAL");
+        if (Java8Compat.isBlank(formId)) formId = "PREAPPROVAL";
         long storedFormVersionId = document.path("formVersionId").asLong(0L);
         Long formVersionId = storedFormVersionId > 0 ? storedFormVersionId : null;
         // Use the form definition version stored on this document, not the currently published version.
@@ -835,7 +848,7 @@ public class DocumentServiceImpl implements DocumentService {
         BigDecimal advanceAmount = advances.stream().map(a -> decimalValue(value(a, "totalAmount", "total_amount"))).reduce(BigDecimal.ZERO, BigDecimal::add);
         result.put("advanceLimitAmount", prepaymentLimit(document));
         result.put("advanceAmount", advanceAmount);
-        result.set("advanceDocuments", jsons.mapper().valueToTree(advances.stream().map(this::advanceSummary).toList()));
+        result.set("advanceDocuments", jsons.mapper().valueToTree(advances.stream().map(this::advanceSummary).collect(Collectors.toList())));
         ObjectNode pendingSupplement = pendingBudgetSupplement(document, "PREAPPROVAL", documentId);
         if (pendingSupplement != null) result.set("pendingBudgetSupplement", pendingSupplement);
         return result;
@@ -866,9 +879,9 @@ public class DocumentServiceImpl implements DocumentService {
         item.put("totalAmount", budget); item.put("formData", jsons.mapper().createObjectNode());
         item.put("advanceAmount", advanceAmount);
         Object formVersion = value(record, "formVersionId", "form_version_id");
-        item.put("formVersionId", formVersion instanceof Number number ? number.longValue() : 0L);
+        item.put("formVersionId", formVersion instanceof Number ? ((Number) formVersion).longValue() : 0L);
         BigDecimal remaining = budget.subtract(reimbursed).max(BigDecimal.ZERO);
-        item.put("projectName", name.isBlank() ? summary : name);
+        item.put("projectName", Java8Compat.isBlank(name) ? summary : name);
         item.put("projectType", stringValue(value(record, "documentTypeName", "document_type_name")));
         item.put("applicationAmount", budget); item.put("projectAmount", budget); item.put("reimbursedAmount", reimbursed);
         item.put("availableAmount", remaining);
@@ -878,8 +891,8 @@ public class DocumentServiceImpl implements DocumentService {
     }
 
     private BigDecimal decimalValue(Object value) {
-        if (value instanceof BigDecimal decimal) return decimal;
-        if (value instanceof Number number) return new BigDecimal(number.toString());
+        if (value instanceof BigDecimal) return (BigDecimal) value;
+        if (value instanceof Number) return new BigDecimal(value.toString());
         if (value == null) return BigDecimal.ZERO;
         try { return new BigDecimal(value.toString()); }
         catch (NumberFormatException ignored) { return BigDecimal.ZERO; }
@@ -941,7 +954,7 @@ public class DocumentServiceImpl implements DocumentService {
 
     /** 单条单据完整映射（含明细/付款/附件/扩展属性）。 */
     private JsonNode row(Map<String, Object> record, String type) {
-        return rows(List.of(record), type, true).get(0);
+        return rows(Java8Compat.listOf(record), type, true).get(0);
     }
 
     /**
@@ -949,7 +962,7 @@ public class DocumentServiceImpl implements DocumentService {
      * includeDetails=false 用于列表/选项，只加载业务字段，不组装明细、付款、附件等大字段。
      */
     private List<JsonNode> rows(List<Map<String, Object>> records, String fixedType, boolean includeDetails) {
-        if (records == null || records.isEmpty()) return List.of();
+        if (records == null || records.isEmpty()) return Java8Compat.listOf();
         Map<String, List<DocumentTypedStore.DocumentInput>> inputsByType = new LinkedHashMap<>();
         for (Map<String, Object> record : records) {
             String type = fixedType != null ? fixedType : stringValue(value(record, "documentType", "document_type"));
@@ -957,13 +970,13 @@ public class DocumentServiceImpl implements DocumentService {
             Object version = value(record, "formVersionId", "form_version_id");
             Object amount = value(record, "totalAmount", "total_amount");
             BigDecimal totalAmount = null;
-            if (amount instanceof BigDecimal decimal) totalAmount = decimal;
-            else if (amount instanceof Number number) totalAmount = new BigDecimal(number.toString());
+            if (amount instanceof BigDecimal) totalAmount = (BigDecimal) amount;
+            else if (amount instanceof Number) totalAmount = new BigDecimal(amount.toString());
             inputsByType.computeIfAbsent(type, ignored -> new ArrayList<>())
                     .add(new DocumentTypedStore.DocumentInput(id,
                             stringValue(value(record, "organizationId", "organization_id")),
                             stringValue(value(record, "formId", "form_id")),
-                            version instanceof Number number ? number.longValue() : 0L,
+                            version instanceof Number ? ((Number) version).longValue() : 0L,
                             stringValue(value(record, "summary", "summary")),
                             totalAmount,
                             stringValue(value(record, "department", "department")),
@@ -1003,8 +1016,8 @@ public class DocumentServiceImpl implements DocumentService {
         put(item, "department", value(record, "department", "department"));
         Object amount = value(record, "totalAmount", "total_amount");
         BigDecimal totalAmount = null;
-        if (amount instanceof BigDecimal decimal) totalAmount = decimal;
-        else if (amount instanceof Number number) totalAmount = new BigDecimal(number.toString());
+        if (amount instanceof BigDecimal) totalAmount = (BigDecimal) amount;
+        else if (amount instanceof Number) totalAmount = new BigDecimal(amount.toString());
         if (totalAmount != null) item.put("totalAmount", totalAmount);
         else item.putNull("totalAmount");
         Object changeRequest = value(record, "changeRequest", "change_request");
@@ -1019,7 +1032,7 @@ public class DocumentServiceImpl implements DocumentService {
         item.put("createdAt", formatTimestamp(created)); item.put("updatedAt", formatTimestamp(updated));
         Object submitted = value(record, "submittedAt", "submitted_at");
         if (submitted != null) item.put("submittedAt", formatTimestamp(submitted));
-        if (created instanceof java.util.Date date) item.put("createdAtMillis", date.getTime());
+        if (created instanceof java.util.Date) item.put("createdAtMillis", ((java.util.Date) created).getTime());
     }
 
     /** 单据头信息（主表字段 + 时间）；供流程跟踪等只需头信息的场景使用。 */
@@ -1035,8 +1048,9 @@ public class DocumentServiceImpl implements DocumentService {
         ObjectNode typedForm = assembled == null ? null : assembled.formData();
         if ("PREAPPROVAL".equals(type) && typedForm != null) {
             if (EngineeringSpecialties.FORM_ID.equals(item.path("formId").asText())) {
-                if (typedForm.path("selectedFormGroups") instanceof ArrayNode groups) EngineeringSpecialties.orderGroups(groups);
-                if (typedForm.path("selectedFormGroupNames") instanceof ArrayNode names) {
+                if (typedForm.path("selectedFormGroups") instanceof ArrayNode) EngineeringSpecialties.orderGroups((ArrayNode) typedForm.path("selectedFormGroups"));
+                if (typedForm.path("selectedFormGroupNames") instanceof ArrayNode) {
+                    ArrayNode names = (ArrayNode) typedForm.path("selectedFormGroupNames");
                     for (int index = 0; index < names.size(); index++) {
                         String name = EngineeringSpecialties.title(null, names.get(index).asText());
                         names.set(index, jsons.mapper().getNodeFactory().textNode(name));
@@ -1044,7 +1058,8 @@ public class DocumentServiceImpl implements DocumentService {
                 }
             }
             for (JsonNode group : typedForm.path("selectedFormGroups")) {
-                if (group instanceof ObjectNode snapshot) {
+                if (group instanceof ObjectNode) {
+                    ObjectNode snapshot = (ObjectNode) group;
                     snapshot.set("fields", separateSpecialtyAmountFields(snapshot.path("id").asText(), snapshot.path("fields")));
                 }
             }
@@ -1083,7 +1098,7 @@ public class DocumentServiceImpl implements DocumentService {
 
     /** 执行业务处理；关键参数：value。 */
     private String stringValue(Object value) {
-        if (value instanceof byte[] bytes) return new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+        if (value instanceof byte[]) return new String((byte[]) value, java.nio.charset.StandardCharsets.UTF_8);
         return value == null ? null : value.toString();
     }
 
@@ -1098,10 +1113,11 @@ public class DocumentServiceImpl implements DocumentService {
     /** 执行业务处理；关键参数：value、pattern。 */
     private String formatTimestamp(Object value, String pattern) {
         if (value == null) return null;
-        LocalDateTime dateTime = value instanceof java.sql.Timestamp timestamp ? timestamp.toLocalDateTime()
-                : value instanceof LocalDateTime localDateTime ? localDateTime
-                : value instanceof java.util.Date date ? LocalDateTime.ofInstant(date.toInstant(), java.time.ZoneId.systemDefault())
-                : LocalDateTime.parse(value.toString().replace(' ', 'T'));
+        LocalDateTime dateTime;
+        if (value instanceof java.sql.Timestamp) dateTime = ((java.sql.Timestamp) value).toLocalDateTime();
+        else if (value instanceof LocalDateTime) dateTime = (LocalDateTime) value;
+        else if (value instanceof java.util.Date) dateTime = LocalDateTime.ofInstant(((java.util.Date) value).toInstant(), java.time.ZoneId.systemDefault());
+        else dateTime = LocalDateTime.parse(value.toString().replace(' ', 'T'));
         return dateTime.format(DateTimeFormatter.ofPattern(pattern));
     }
 
@@ -1198,10 +1214,11 @@ public class DocumentServiceImpl implements DocumentService {
 
     /** 按表单配置校验字段类型、范围和长度；requireAll=true 时同时校验必填项（提交关卡）。 */
     private void validateFormValues(String formId, JsonNode form, JsonNode formData, boolean requireAll) {
-        if (!(formData instanceof ObjectNode values)) {
+        if (!(formData instanceof ObjectNode)) {
             if (requireAll) throw ApiException.badRequest("表单数据格式不正确");
             return;
         }
+        ObjectNode values = (ObjectNode) formData;
         Set<String> checked = new HashSet<>();
         JsonNode selection = values.path("selectedFormGroupIds");
         List<JsonNode> templates = new ArrayList<>();
@@ -1211,7 +1228,7 @@ public class DocumentServiceImpl implements DocumentService {
         JsonNode snapshots = values.path("selectedFormGroups");
         if (snapshots.isArray()) for (JsonNode snapshot : snapshots) {
             String snapshotId = snapshot.path("id").asText();
-            if (!snapshotId.isBlank()) {
+            if (!Java8Compat.isBlank(snapshotId)) {
                 // The submitted form snapshot is authoritative for this document; the template may
                 // have been renamed or edited after the applicant opened the form.
                 templates.removeIf(template -> snapshotId.equals(template.path("id").asText()));
@@ -1227,7 +1244,7 @@ public class DocumentServiceImpl implements DocumentService {
         if (selection.isArray() && !templates.isEmpty()) {
             Set<String> selectedIds = new HashSet<>();
             for (JsonNode id : selection) {
-                if (!id.isTextual() || id.asText().isBlank()) throw ApiException.badRequest("专项分组选择格式不正确");
+                if (!id.isTextual() || Java8Compat.isBlank(id.asText())) throw ApiException.badRequest("专项分组选择格式不正确");
                 selectedIds.add(id.asText());
             }
             if (requireAll && selectedIds.isEmpty()) throw ApiException.badRequest("请至少选择一个专项分组");
@@ -1250,7 +1267,7 @@ public class DocumentServiceImpl implements DocumentService {
                 for (int index = 0; index < groups.size(); index++) {
                     JsonNode group = groups.get(index);
                     String groupId = group.path("id").asText("");
-                    if (groupId.isBlank()) groupId = "group-" + index;
+                    if (Java8Compat.isBlank(groupId)) groupId = "group-" + index;
                     legacyIds.add(groupId);
                     String groupName = group.path("name").asText();
                     if (selectedIds.contains(groupId) && validNames.contains(groupName)) selectedNames.add(groupName);
@@ -1270,7 +1287,7 @@ public class DocumentServiceImpl implements DocumentService {
                 if (selectedNames.contains(group.path("name").asText())) continue;
                 for (JsonNode field : group.path("fields")) {
                     String key = field.path("key").asText("");
-                    if (!key.isBlank() && !isApplicationAmountKey(key)) inactiveFields.add(key);
+                    if (!Java8Compat.isBlank(key) && !isApplicationAmountKey(key)) inactiveFields.add(key);
                 }
             }
             checked.addAll(inactiveFields);
@@ -1330,10 +1347,10 @@ public class DocumentServiceImpl implements DocumentService {
         if (fields == null || fields.isMissingNode() || (!fields.isArray() && !fields.isObject())) return;
         for (JsonNode field : fields) {
             String key = field.path("key").asText("");
-            if (key.isBlank() || !checked.add(key)) continue;
+            if (Java8Compat.isBlank(key) || !checked.add(key)) continue;
             JsonNode value = formData.path(key);
             boolean empty = value.isMissingNode() || value.isNull() ||
-                    (value.isTextual() && value.asText().isBlank()) ||
+                    (value.isTextual() && Java8Compat.isBlank(value.asText())) ||
                     ((value.isArray() || value.isObject()) && value.isEmpty());
             if (empty) {
                 if (requireAll && field.path("required").asBoolean(false)) {
@@ -1343,13 +1360,13 @@ public class DocumentServiceImpl implements DocumentService {
             }
             String label = field.path("label").asText(key);
             switch (field.path("type").asText("text")) {
-                case "amount" -> validateAmountField(form, value, label);
-                case "number" -> validateNumberField(value, label);
-                case "select" -> validateSelectField(field, value, label);
-                case "date" -> validateDateField(value, label);
-                case "text" -> validateTextField(field, value, label, TEXT_MAX_LENGTH);
-                case "textarea" -> validateTextField(field, value, label, TEXTAREA_MAX_LENGTH);
-                default -> { }
+                case "amount": validateAmountField(form, value, label); break;
+                case "number": validateNumberField(value, label); break;
+                case "select": validateSelectField(field, value, label); break;
+                case "date": validateDateField(value, label); break;
+                case "text": validateTextField(field, value, label, TEXT_MAX_LENGTH); break;
+                case "textarea": validateTextField(field, value, label, TEXTAREA_MAX_LENGTH); break;
+                default: break;
             }
         }
     }
@@ -1432,7 +1449,7 @@ public class DocumentServiceImpl implements DocumentService {
 
     /** 校验账套存在且处于启用状态。 */
     private void validateAccountSet(String code, Actor actor) {
-        if (code == null || code.isBlank()) throw ApiException.badRequest("账套不能为空");
+        if (code == null || Java8Compat.isBlank(code)) throw ApiException.badRequest("账套不能为空");
         boolean exists = accountSetService.existsEnabledAccount(code, actor);
         if (!exists) throw ApiException.badRequest("账套不存在或已停用：" + code);
     }
@@ -1448,7 +1465,7 @@ public class DocumentServiceImpl implements DocumentService {
         if (!rows.isArray()) return;
         for (JsonNode row : rows) {
             JsonNode amount = row.path("amount");
-            if (amount.isMissingNode() || amount.isNull() || (amount.isTextual() && amount.asText().isBlank())) continue;
+            if (amount.isMissingNode() || amount.isNull() || (amount.isTextual() && Java8Compat.isBlank(amount.asText()))) continue;
             BigDecimal value = decimalFieldValue(amount, "发票明细金额");
             if (value.signum() < 0) throw ApiException.badRequest("发票明细金额不能为负数");
             if (value.scale() > 2) throw ApiException.badRequest("发票明细金额最多保留两位小数");
@@ -1489,7 +1506,7 @@ public class DocumentServiceImpl implements DocumentService {
     /** 执行业务处理；关键参数：document、formData、label、fallbackKey。 */
     private String configuredText(JsonNode document, JsonNode formData, String label, String fallbackKey) {
         JsonNode value = valueForConfiguredLabel(document, formData, label);
-        return value == null || value.isNull() || value.asText().isBlank() ? jsons.text(formData, fallbackKey, "—") : value.asText();
+        return value == null || value.isNull() || Java8Compat.isBlank(value.asText()) ? jsons.text(formData, fallbackKey, "—") : value.asText();
     }
 
     /** 执行业务处理；关键参数：document、formData、label、fallbackKey、fallback。 */
@@ -1524,7 +1541,7 @@ public class DocumentServiceImpl implements DocumentService {
         if (!other.path("requirePreapproval").asBoolean(false)) return;
 
         String preapprovalNo = jsons.text(document.path("formData"), "sourcePreapprovalId", "");
-        if (preapprovalNo.isBlank()) throw ApiException.badRequest("请选择已生效的关联事前审批单");
+        if (Java8Compat.isBlank(preapprovalNo)) throw ApiException.badRequest("请选择已生效的关联事前审批单");
         Map<String, Object> source = mapper.findByDocumentNo("PREAPPROVAL", preapprovalNo, document.path("organizationId").asText("1"));
         if (source == null) throw ApiException.notFound("未找到对应单据");
         JsonNode sourceDocument = row(source, "PREAPPROVAL");
@@ -1548,11 +1565,11 @@ public class DocumentServiceImpl implements DocumentService {
         }
         if (!allowed) throw ApiException.badRequest("关联的事前审批类型不符合当前表单配置");
         String sourceStatus = sourceDocument.path("status").asText("");
-        if (sourceStatus.isBlank()) sourceStatus = stringValue(value(source, "status", "status"));
+        if (Java8Compat.isBlank(sourceStatus)) sourceStatus = stringValue(value(source, "status", "status"));
         if (sourceStatus == null) sourceStatus = "";
         if ("CHANGE_PENDING".equals(sourceStatus) && other.path("projectBudgetControl").asBoolean(false))
             throw ApiException.conflict("关联立项的补充审批处理中，请待审批通过后再提交本单");
-        if (!List.of("EFFECTIVE", "CHANGED", "APPROVED").contains(sourceStatus))
+        if (!Java8Compat.listOf("EFFECTIVE", "CHANGED", "APPROVED").contains(sourceStatus))
             throw ApiException.badRequest("请选择已生效的关联事前审批单");
         if (checkInvoice && "REIMBURSEMENT".equals(document.path("documentType").asText())) {
             validateInvoiceBudgetSpecialties(sourceDocument, invoiceRows(document.path("formData")));
@@ -1580,7 +1597,7 @@ public class DocumentServiceImpl implements DocumentService {
         // 锁定原事前审批单，串行化同一立项下的并发提交，避免多张报销单同时占用额度导致超额。
         mapper.lockPreapprovalByNo(organizationId, preapprovalNo);
         Object total = value(source, "totalAmount", "total_amount");
-        BigDecimal limit = total instanceof Number number ? new BigDecimal(number.toString()) : BigDecimal.ZERO;
+        BigDecimal limit = total instanceof Number ? new BigDecimal(total.toString()) : BigDecimal.ZERO;
         if (limit.signum() <= 0) limit = extractAmount(sourceDocument.path("formData"));
         BigDecimal applied = document.path("totalAmount").decimalValue();
         if (checkInvoice) {
@@ -1622,15 +1639,15 @@ public class DocumentServiceImpl implements DocumentService {
     private void validateRequiredPreapprovalSelection(String documentType, JsonNode options, JsonNode formData) {
         if ("PREAPPROVAL".equals(documentType) || !options.path("requirePreapproval").asBoolean(false)) return;
         String selected = jsons.text(formData, "sourcePreapprovalId", "").trim();
-        if (selected.isBlank()) {
+        if (Java8Compat.isBlank(selected)) {
             throw ApiException.badRequest("已开启关联事前审批，请至少选择一项关联事前审批单");
         }
     }
 
     /** 事前审批单下已占用的关联报销单（待审批、已通过及后续付款/记账状态），按提交时间排序。 */
     private List<Map<String, Object>> committedBudgetDocuments(String organizationId, String preapprovalNo) {
-        if (preapprovalNo == null || preapprovalNo.isBlank()) return List.of();
-        return mapper.budgetCommittedReimbursements(organizationId, List.of(preapprovalNo));
+        if (preapprovalNo == null || Java8Compat.isBlank(preapprovalNo)) return Java8Compat.listOf();
+        return mapper.budgetCommittedReimbursements(organizationId, Java8Compat.listOf(preapprovalNo));
     }
 
     private BigDecimal sumAmounts(List<Map<String, Object>> rows) {
@@ -1658,7 +1675,7 @@ public class DocumentServiceImpl implements DocumentService {
         JsonNode formData = preapproval.path("formData");
         String formId = preapproval.path("formId").asText(preapproval.path("businessTypeId").asText(""));
         if ("engineering-preapproval".equals(formId)) {
-            BigDecimal selectedHardBudget = specialtyBudgets(preapproval, Map.of(), Map.of(), BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal selectedHardBudget = specialtyBudgets(preapproval, Java8Compat.mapOf(), Java8Compat.mapOf(), BigDecimal.ZERO, BigDecimal.ZERO,
                     new HashMap<>()).stream()
                     .filter(item -> Boolean.TRUE.equals(item.get("renovation")))
                     .map(item -> (BigDecimal) item.get("budgetAmount"))

@@ -3,6 +3,8 @@
  */
 package com.crown.expense.service.approval.workflow;
 
+
+import com.crown.expense.common.Java8Compat;
 import com.crown.expense.service.approval.ApprovalRoleResolver;
 import com.crown.expense.service.approval.ApprovalRoleResolver.ScopeContext;
 import com.crown.expense.service.approval.ApprovalService;
@@ -110,7 +112,7 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
         documents.table(type);
         String taskId = body.path("taskId").asText("");
         String action = body.path("actionCode").asText("").toUpperCase();
-        if (!List.of("APPROVE", "RETURN").contains(action)) throw ApiException.badRequest("不支持的审批操作");
+        if (!Java8Compat.listOf("APPROVE", "RETURN").contains(action)) throw ApiException.badRequest("不支持的审批操作");
         Map<String, Object> state = queries.findTask(taskId, type, id, actor.organizationId());
         if (state == null) throw ApiException.notFound("审批任务不存在");
         String instanceId = string(state, "instanceId", "instance_id");
@@ -128,7 +130,7 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
         if (!canHandle(task, actor, documentDepartmentId)) throw new ApiException(HttpStatus.FORBIDDEN, "当前用户无权处理此审批任务");
         log.info("审批操作 action={} taskId={} nodeName={} type={} documentId={} actor={}", action, taskId, task.nodeName(), type, id, actor.id());
         String opinion = body.path("opinion").asText("").trim();
-        if ("RETURN".equals(action) && opinion.isBlank()) throw ApiException.badRequest("退回必须填写审批意见");
+        if ("RETURN".equals(action) && Java8Compat.isBlank(opinion)) throw ApiException.badRequest("退回必须填写审批意见");
         List<ApprovalStep> steps = queries.steps(task.instanceId());
         if (steps.isEmpty()) throw ApiException.conflict("审批流程步骤快照不存在");
         ApprovalStep currentStep = findStep(steps, task.stepIndex());
@@ -146,7 +148,7 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
                 && requiresCashierPayment(type, documents.findRaw(type, id))) {
             // 已在途的旧实例没有出纳步骤，在最后一个业务审批完成时补入。
             nextStep = cashierPaymentStep(nextIndex);
-            queries.replaceSteps(task.instanceId(), List.of(nextStep));
+            queries.replaceSteps(task.instanceId(), Java8Compat.listOf(nextStep));
         }
         if (approvesStep && nextStep != null) {
             resolveStepRoles(type, id, nextStep, actor);
@@ -236,8 +238,8 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
                 step.setNodeType("APPROVER");
                 String roleName = node.path("role").asText("");
                 String roleKey = node.path("roleKey").asText(roleName);
-                if (roleName.isBlank()) roleName = roleKey;
-                if (roleKey.isBlank()) throw ApiException.conflict("审批节点未配置角色：" + step.getNodeName());
+                if (Java8Compat.isBlank(roleName)) roleName = roleKey;
+                if (Java8Compat.isBlank(roleKey)) throw ApiException.conflict("审批节点未配置角色：" + step.getNodeName());
                 step.setSelectedRoleKey(roleKey);
                 step.setSelectedRoleName(roleName);
                 step.getRoles().add(new ApprovalStep.Role(roleKey, roleName, "APPROVER", 0));
@@ -250,9 +252,9 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
                     int index = 0;
                     for (int i = 0; i < signRoles.size(); i++) {
                         String roleName = signRoles.get(i).asText("");
-                        if (roleName.isBlank()) continue;
+                        if (Java8Compat.isBlank(roleName)) continue;
                         String roleKey = i < signRoleKeys.size() ? signRoleKeys.get(i).asText(roleName) : roleName;
-                        if (roleKey.isBlank()) roleKey = roleName;
+                        if (Java8Compat.isBlank(roleKey)) roleKey = roleName;
                         step.getRoles().add(new ApprovalStep.Role(roleKey, roleName, "SIGN", index++));
                     }
                 }
@@ -264,7 +266,7 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
                 step.setConditionMatched(matched);
                 String roleName = node.path(matched ? "yesRole" : "noRole").asText("");
                 String roleKey = node.path(matched ? "yesRoleKey" : "noRoleKey").asText(roleName);
-                if (roleName.isBlank()) roleName = roleKey;
+                if (Java8Compat.isBlank(roleName)) roleName = roleKey;
                 step.setSelectedRoleKey(roleKey);
                 step.setSelectedRoleName(roleName);
                 step.getRoles().add(new ApprovalStep.Role(roleKey, roleName, matched ? "YES" : "NO", 0));
@@ -292,13 +294,13 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
     /** 条件字段取值：金额/部门/账套固定字段优先，其余取表单值。 */
     private String actualValue(String field, JsonNode document) {
         JsonNode form = document.path("formData");
-        return switch (field) {
-            case "金额" -> document.path("totalAmount").asText("0");
-            case "所属部门" -> document.path("department").asText("");
-            case "账套" -> document.path("accountSetCode").asText("");
-            case "费用类型" -> form.path("feeType").asText(form.path("businessTypeName").asText(""));
-            default -> form.path(field).asText("");
-        };
+        switch (field) {
+            case "金额": return document.path("totalAmount").asText("0");
+            case "所属部门": return document.path("department").asText("");
+            case "账套": return document.path("accountSetCode").asText("");
+            case "费用类型": return form.path("feeType").asText(form.path("businessTypeName").asText(""));
+            default: return form.path(field).asText("");
+        }
     }
 
     /** 把条件节点中的每条判断落成快照，便于审计。 */
@@ -368,9 +370,9 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
         List<Role> resolved = new ArrayList<>();
         List<String> unavailableRoleNames = new ArrayList<>();
         for (ApprovalStep.Role role : stepRoles) {
-            String roleKey = role.getRoleKey() == null || role.getRoleKey().isBlank() ? role.getRoleName() : role.getRoleKey();
-            String roleName = role.getRoleName() == null || role.getRoleName().isBlank() ? roleKey : role.getRoleName();
-            if (roleKey == null || roleKey.isBlank())
+            String roleKey = role.getRoleKey() == null || Java8Compat.isBlank(role.getRoleKey()) ? role.getRoleName() : role.getRoleKey();
+            String roleName = role.getRoleName() == null || Java8Compat.isBlank(role.getRoleName()) ? roleKey : role.getRoleName();
+            if (roleKey == null || Java8Compat.isBlank(roleKey))
                 throw ApiException.conflict("审批节点没有设置处理角色：" + step.getNodeName());
             Role configured = CASHIER_PAYMENT_NODE.equals(step.getNodeKey())
                     ? roleRows.stream().filter(candidate -> !Boolean.FALSE.equals(candidate.getEnabled())
@@ -381,7 +383,7 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
                 throw ApiException.conflict("下一环节“" + step.getNodeName() + "”配置的角色“" + roleName
                         + "”不存在或已停用，请先在角色管理中配置" + departmentText + "对应的“" + roleName + "”角色");
             }
-            String displayName = configured.getName() == null || configured.getName().isBlank() ? roleName : configured.getName();
+            String displayName = configured.getName() == null || Java8Compat.isBlank(configured.getName()) ? roleName : configured.getName();
             boolean hasCandidate = !roleResolver.activeMembers(configured).isEmpty()
                     && roleResolver.hasScopedCandidate(context, documentDepartmentId,
                             configured.getId(), configured.getName(), configured.getCode());
@@ -413,9 +415,9 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
 
     /** 单据所属部门/门店名称；无法匹配时返回 null。 */
     private String departmentName(ScopeContext context, String documentDepartmentId) {
-        if (context == null || documentDepartmentId == null || documentDepartmentId.isBlank()) return null;
+        if (context == null || documentDepartmentId == null || Java8Compat.isBlank(documentDepartmentId)) return null;
         Department department = context.getDepartmentById().get(documentDepartmentId.trim());
-        if (department == null || department.getName() == null || department.getName().isBlank()) return null;
+        if (department == null || department.getName() == null || Java8Compat.isBlank(department.getName())) return null;
         return department.getName().trim();
     }
 
@@ -440,9 +442,9 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
 
     /** 角色池任务：当前操作者必须是任务角色下的在职成员，且其管理范围覆盖单据所属部门/门店；无角色的历史直派任务仍按处理人校验。 */
     private boolean canHandle(TaskState task, Actor actor, String documentDepartmentId) {
-        if (actor == null || actor.id() == null || actor.id().isBlank()) return false;
+        if (actor == null || actor.id() == null || Java8Compat.isBlank(actor.id())) return false;
         String assignedRole = task.assignedRole();
-        if (assignedRole != null && !assignedRole.isBlank()) {
+        if (assignedRole != null && !Java8Compat.isBlank(assignedRole)) {
             return roleResolver.hasScopedMember(roleResolver.context(actor), actor, documentDepartmentId, assignedRole);
         }
         return task.assignedUserId() != null
@@ -494,10 +496,50 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
     /** 执行业务处理；关键参数：String、map、camel、snake。 */
     private Number number(Map<String, Object> map, String camel, String snake) {
         Object found = value(map, camel, snake);
-        return found instanceof Number number ? number : null;
+        return found instanceof Number ? (Number) found : null;
     }
 
     /** 审批任务运行态快照。 */
-    private record TaskState(String taskId, String instanceId, int stepIndex, String nodeName, String assignedUserId,
-                             String assignedRole, String status, String instanceStatus, int currentStep) { }
+    private static final class TaskState {
+        private final String taskId;
+        private final String instanceId;
+        private final int stepIndex;
+        private final String nodeName;
+        private final String assignedUserId;
+        private final String assignedRole;
+        private final String status;
+        private final String instanceStatus;
+        private final int currentStep;
+
+        private TaskState(String taskId, String instanceId, int stepIndex, String nodeName, String assignedUserId,
+                          String assignedRole, String status, String instanceStatus, int currentStep) {
+            this.taskId = taskId;
+            this.instanceId = instanceId;
+            this.stepIndex = stepIndex;
+            this.nodeName = nodeName;
+            this.assignedUserId = assignedUserId;
+            this.assignedRole = assignedRole;
+            this.status = status;
+            this.instanceStatus = instanceStatus;
+            this.currentStep = currentStep;
+        }
+
+        private String taskId() { return taskId; }
+
+        private String instanceId() { return instanceId; }
+
+        private int stepIndex() { return stepIndex; }
+
+        private String nodeName() { return nodeName; }
+
+        private String assignedUserId() { return assignedUserId; }
+
+        private String assignedRole() { return assignedRole; }
+
+        private String status() { return status; }
+
+        private String instanceStatus() { return instanceStatus; }
+
+        private int currentStep() { return currentStep; }
+    }
 }

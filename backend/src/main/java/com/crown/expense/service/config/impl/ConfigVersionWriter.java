@@ -5,6 +5,8 @@
  */
 package com.crown.expense.service.config.impl;
 
+
+import com.crown.expense.common.Java8Compat;
 import com.crown.expense.common.ApiException;
 import com.crown.expense.common.Jsons;
 import com.crown.expense.dao.config.ConfigMapper;
@@ -156,7 +158,7 @@ public class ConfigVersionWriter {
                     Map<String, Object> conditionRow = new LinkedHashMap<>();
                     conditionRow.put("flowNodeId", nodeId.longValue());
                     conditionRow.put("fieldCode", fieldCode);
-                    conditionRow.put("fieldLabelSnapshot", fieldLabel.isBlank() ? ConfigCodes.fieldLabel(fieldCode, null) : fieldLabel);
+                    conditionRow.put("fieldLabelSnapshot", Java8Compat.isBlank(fieldLabel) ? ConfigCodes.fieldLabel(fieldCode, null) : fieldLabel);
                     conditionRow.put("operatorCode", ConfigCodes.operatorCode(jsons.text(condition, "operator", "")));
                     conditionRow.put("compareValue", jsons.text(condition, "value", ""));
                     conditionRow.put("valueType", ConfigCodes.valueType(fieldCode, condition.path("value").asText(null)));
@@ -169,7 +171,7 @@ public class ConfigVersionWriter {
 
     private void writeRole(Long nodeId, String assignmentType, String roleName, int sortOrder,
                            Map<String, String> roleKeys) {
-        if (roleName == null || roleName.isBlank()) return;
+        if (roleName == null || Java8Compat.isBlank(roleName)) return;
         String roleKey = roleKeys.getOrDefault(roleName, roleName);
         if (!roleKeys.containsValue(roleKey)) {
             throw ApiException.badRequest("审批角色不存在或已停用：" + roleName);
@@ -223,7 +225,7 @@ public class ConfigVersionWriter {
     }
 
     private BigDecimal decimalOrNull(JsonNode value) {
-        if (value == null || value.isMissingNode() || value.isNull() || value.asText().isBlank()) return null;
+        if (value == null || value.isMissingNode() || value.isNull() || Java8Compat.isBlank(value.asText())) return null;
         try { return new BigDecimal(value.asText().replace(",", "")); }
         catch (NumberFormatException ignored) { return null; }
     }

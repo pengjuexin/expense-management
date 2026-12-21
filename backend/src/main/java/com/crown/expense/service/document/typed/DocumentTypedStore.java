@@ -7,6 +7,10 @@
  */
 package com.crown.expense.service.document.typed;
 
+
+
+import java.util.stream.Collectors;
+import com.crown.expense.common.Java8Compat;
 import com.crown.expense.common.Jsons;
 import com.crown.expense.dao.document.DocumentTypedMapper;
 import com.crown.expense.service.config.ConfigService;
@@ -22,6 +26,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,11 +39,11 @@ public class DocumentTypedStore {
     private static final DateTimeFormatter ISO_DATE = DateTimeFormatter.ISO_LOCAL_DATE;
     private static final int ATTRIBUTE_MAX_LENGTH = 4000;
 
-    private static final Set<String> HEADER_KEYS = Set.of("summary", "amount", "department", "businessTypeName");
-    private static final Set<String> PAYMENT_HEADER_KEYS = Set.of("payeeName", "payeeUnit", "bankName", "bankAccount", "paymentAmount");
-    private static final Set<String> ITEM_KEYS = Set.of("expenseItems", "invoiceItems");
-    private static final Set<String> PAYMENT_KEYS = Set.of("paymentDetails", "paymentRows");
-    private static final Set<String> PERIOD_KEYS = Set.of(
+    private static final Set<String> HEADER_KEYS = Java8Compat.setOf("summary", "amount", "department", "businessTypeName");
+    private static final Set<String> PAYMENT_HEADER_KEYS = Java8Compat.setOf("payeeName", "payeeUnit", "bankName", "bankAccount", "paymentAmount");
+    private static final Set<String> ITEM_KEYS = Java8Compat.setOf("expenseItems", "invoiceItems");
+    private static final Set<String> PAYMENT_KEYS = Java8Compat.setOf("paymentDetails", "paymentRows");
+    private static final Set<String> PERIOD_KEYS = Java8Compat.setOf(
             "servicePeriod", "advertisingDates", "insurancePeriod", "labourDates", "trainingDates",
             "travelDates", "licensePeriod", "constructionPeriod", "settlementPeriod", "expensePeriod",
             "socialPeriod", "dormDates", "softwarePeriod");
@@ -73,7 +78,7 @@ public class DocumentTypedStore {
         String paymentCollectionKey = null;
         int attributeOrder = 0;
 
-        var fields = formData.fields();
+        Iterator<Map.Entry<String, JsonNode>> fields = formData.fields();
         while (fields.hasNext()) {
             Map.Entry<String, JsonNode> entry = fields.next();
             String key = entry.getKey();
@@ -104,7 +109,7 @@ public class DocumentTypedStore {
         // 兼容只有 payeeUnit/payeeName/bankAccount 而没有 paymentDetails 的旧表单。
         if (paymentDetailsEnabled && payments.isEmpty()) {
             String payee = jsons.text(formData, "payeeUnit", jsons.text(formData, "payeeName", ""));
-            if (!payee.isBlank()) {
+            if (!Java8Compat.isBlank(payee)) {
                 payments.add(payment(type, id, organizationId, 0, formData));
                 paymentCollectionKey = "paymentDetails";
             }
@@ -131,12 +136,58 @@ public class DocumentTypedStore {
     }
 
     /** 批量组装单据时需要透传的单据头信息。 */
-    public record DocumentInput(String id, String organizationId, String formId, long formVersion,
-                                String summary, BigDecimal amount, String department, String documentTypeName) {
+    public static final class DocumentInput {
+        private final String id;
+        private final String organizationId;
+        private final String formId;
+        private final long formVersion;
+        private final String summary;
+        private final BigDecimal amount;
+        private final String department;
+        private final String documentTypeName;
+
+        public DocumentInput(String id, String organizationId, String formId, long formVersion,
+                             String summary, BigDecimal amount, String department, String documentTypeName) {
+            this.id = id;
+            this.organizationId = organizationId;
+            this.formId = formId;
+            this.formVersion = formVersion;
+            this.summary = summary;
+            this.amount = amount;
+            this.department = department;
+            this.documentTypeName = documentTypeName;
+        }
+
+        public String id() { return id; }
+
+        public String organizationId() { return organizationId; }
+
+        public String formId() { return formId; }
+
+        public long formVersion() { return formVersion; }
+
+        public String summary() { return summary; }
+
+        public BigDecimal amount() { return amount; }
+
+        public String department() { return department; }
+
+        public String documentTypeName() { return documentTypeName; }
     }
 
     /** 单据 typed 数据：前端原有 formData 与业务字段 DTO。 */
-    public record AssembledDocument(ObjectNode formData, ObjectNode business) {
+    public static final class AssembledDocument {
+        private final ObjectNode formData;
+        private final ObjectNode business;
+
+        public AssembledDocument(ObjectNode formData, ObjectNode business) {
+            this.formData = formData;
+            this.business = business;
+        }
+
+        public ObjectNode formData() { return formData; }
+
+        public ObjectNode business() { return business; }
     }
 
     /**
@@ -144,10 +195,10 @@ public class DocumentTypedStore {
      * includeDetails=false 时只读取业务字段和扩展属性（列表/选项场景），不加载明细、付款和附件。
      */
     public Map<String, AssembledDocument> assembleBatch(String type, List<DocumentInput> inputs, boolean includeDetails) {
-        if (inputs == null || inputs.isEmpty()) return Map.of();
+        if (inputs == null || inputs.isEmpty()) return Java8Compat.mapOf();
         List<String> ids = inputs.stream().map(DocumentInput::id)
-                .filter(id -> id != null && !id.isBlank()).distinct().toList();
-        if (ids.isEmpty()) return Map.of();
+                .filter(id -> id != null && !Java8Compat.isBlank(id)).distinct().collect(Collectors.toList());
+        if (ids.isEmpty()) return Java8Compat.mapOf();
 
         Map<String, Map<String, Object>> businessById = new HashMap<>();
         for (Map<String, Object> row : safeList(mapper.selectBusinessBatch(type, ids))) {
@@ -171,10 +222,10 @@ public class DocumentTypedStore {
             String id = input.id();
             if (id == null || result.containsKey(id)) continue;
             Map<String, Object> business = businessById.get(id);
-            List<Map<String, Object>> items = itemsById.getOrDefault(id, List.of());
-            List<Map<String, Object>> payments = paymentsById.getOrDefault(id, List.of());
-            List<Map<String, Object>> attachments = attachmentsById.getOrDefault(id, List.of());
-            List<Map<String, Object>> attributes = attributesById.getOrDefault(id, List.of());
+            List<Map<String, Object>> items = itemsById.getOrDefault(id, Java8Compat.listOf());
+            List<Map<String, Object>> payments = paymentsById.getOrDefault(id, Java8Compat.listOf());
+            List<Map<String, Object>> attachments = attachmentsById.getOrDefault(id, Java8Compat.listOf());
+            List<Map<String, Object>> attributes = attributesById.getOrDefault(id, Java8Compat.listOf());
             boolean hasTyped = business != null || !items.isEmpty() || !payments.isEmpty()
                     || !attachments.isEmpty() || !attributes.isEmpty();
             ObjectNode formData = hasTyped
@@ -222,11 +273,11 @@ public class DocumentTypedStore {
         }
 
         String itemKey = business == null ? null : string(value(business, "itemCollectionKey", "item_collection_key"));
-        if (itemKey == null || itemKey.isBlank()) itemKey = items.isEmpty() ? null : "expenseItems";
+        if (itemKey == null || Java8Compat.isBlank(itemKey)) itemKey = items.isEmpty() ? null : "expenseItems";
         if (itemKey != null && !items.isEmpty()) formData.set(itemKey, itemArray(items));
 
         String paymentKey = business == null ? null : string(value(business, "paymentCollectionKey", "payment_collection_key"));
-        if (paymentKey == null || paymentKey.isBlank()) paymentKey = payments.isEmpty() ? null : "paymentDetails";
+        if (paymentKey == null || Java8Compat.isBlank(paymentKey)) paymentKey = payments.isEmpty() ? null : "paymentDetails";
         if (paymentKey != null && !payments.isEmpty()) {
             formData.set(paymentKey, paymentArray(payments));
             Map<String, Object> first = payments.get(0);
@@ -267,11 +318,11 @@ public class DocumentTypedStore {
                     || "createdAt".equals(key) || "updatedAt".equals(key)) continue;
             Object value = entry.getValue();
             if (value == null) continue;
-            if (value instanceof BigDecimal decimal) result.put(key, decimal);
-            else if (value instanceof Integer integer) result.put(key, integer);
-            else if (value instanceof Long longValue) result.put(key, longValue);
-            else if (value instanceof Number number) result.put(key, number.doubleValue());
-            else if (value instanceof Boolean flag) result.put(key, flag);
+            if (value instanceof BigDecimal) result.put(key, (BigDecimal) value);
+            else if (value instanceof Integer) result.put(key, (Integer) value);
+            else if (value instanceof Long) result.put(key, (Long) value);
+            else if (value instanceof Number) result.put(key, ((Number) value).doubleValue());
+            else if (value instanceof Boolean) result.put(key, (Boolean) value);
             else if (value instanceof java.sql.Date || value instanceof LocalDate) {
                 String text = dateText(value);
                 if (text != null) result.put(key, text);
@@ -281,7 +332,7 @@ public class DocumentTypedStore {
     }
 
     private List<Map<String, Object>> safeList(List<Map<String, Object>> rows) {
-        return rows == null ? List.of() : rows;
+        return rows == null ? Java8Compat.listOf() : rows;
     }
 
     private void groupByDocument(List<Map<String, Object>> rows, Map<String, List<Map<String, Object>>> target) {
@@ -341,7 +392,7 @@ public class DocumentTypedStore {
     }
 
     private FormShape formShape(String formId, long formVersion) {
-        if (formId == null || formId.isBlank()) return FormShape.EMPTY;
+        if (formId == null || Java8Compat.isBlank(formId)) return FormShape.EMPTY;
         String cacheKey = formId + "#" + formVersion;
         FormShape cached = formShapeCache.get(cacheKey);
         if (cached != null) return cached;
@@ -365,19 +416,26 @@ public class DocumentTypedStore {
         if (!fields.isArray()) return;
         for (JsonNode field : fields) {
             String key = field.path("key").asText("");
-            if (key.isBlank() || keys.contains(key)) continue;
+            if (Java8Compat.isBlank(key) || keys.contains(key)) continue;
             keys.add(key);
         }
     }
 
-    private record FormShape(List<String> keys) {
-        private static final FormShape EMPTY = new FormShape(List.of());
+    private static final class FormShape {
+        private static final FormShape EMPTY = new FormShape(Java8Compat.<String>listOf());
+        private final List<String> keys;
+
+        private FormShape(List<String> keys) {
+            this.keys = keys;
+        }
+
+        private List<String> keys() { return keys; }
     }
 
     private List<String> fieldNames(JsonNode formData) {
         List<String> result = new ArrayList<>();
-        var fields = formData.fields();
-        while (fields.hasNext()) result.add(fields.next().getKey());
+        Iterator<String> fields = formData.fieldNames();
+        while (fields.hasNext()) result.add(fields.next());
         return result;
     }
 
@@ -385,7 +443,7 @@ public class DocumentTypedStore {
         if (value == null || value.isNull()) return true;
         String raw = value.asText("");
         switch (column) {
-            case "businessStartDate" -> {
+            case "businessStartDate": {
                 if (PERIOD_KEYS.contains(key)) {
                     business.put("periodText", raw);
                     String[] range = splitPeriod(raw);
@@ -398,44 +456,57 @@ public class DocumentTypedStore {
                 }
                 return true;
             }
-            case "businessEndDate" -> {
+            case "businessEndDate": {
                 String date = normalizeDate(raw);
                 if (date == null) return false;
                 business.put("businessEndDate", date);
                 return true;
             }
-            case "expenseStartDate", "expenseEndDate", "expectedReturnDate", "expectedPaymentDate", "receiptDate" -> {
+            case "expenseStartDate":
+            case "expenseEndDate":
+            case "expectedReturnDate":
+            case "expectedPaymentDate":
+            case "receiptDate": {
                 String date = normalizeDate(raw);
                 if (date == null) return false;
                 business.put(column, date);
                 return true;
             }
-            case "taxRate" -> {
+            case "taxRate": {
                 business.put("taxRateText", raw);
                 BigDecimal rate = percentage(raw);
                 if (rate == null) return false;
                 business.put("taxRate", rate);
                 return true;
             }
-            case "quantity", "areaSqm", "unitPrice", "estimatedTaxInclusiveAmount", "offsetAmount",
-                    "rechargeAmount", "retentionAmount", "monthlyRent", "monthlyPropertyFee",
-                    "depositAmount", "prepaymentAmount" -> {
+            case "quantity":
+            case "areaSqm":
+            case "unitPrice":
+            case "estimatedTaxInclusiveAmount":
+            case "offsetAmount":
+            case "rechargeAmount":
+            case "retentionAmount":
+            case "monthlyRent":
+            case "monthlyPropertyFee":
+            case "depositAmount":
+            case "prepaymentAmount": {
                 BigDecimal number = numeric(raw);
                 if (number == null) return false;
                 business.put(column, number);
                 return true;
             }
-            case "invoiceCount", "headcount" -> {
+            case "invoiceCount":
+            case "headcount": {
                 BigDecimal number = numeric(raw);
                 if (number == null) return false;
                 business.put(column, number.intValue());
                 return true;
             }
-            case "invoiceRequired" -> {
+            case "invoiceRequired": {
                 business.put(column, booleanValue(raw));
                 return true;
             }
-            default -> {
+            default: {
                 business.put(column, raw);
                 return true;
             }
@@ -446,7 +517,7 @@ public class DocumentTypedStore {
         if (business == null) return null;
         if ("businessStartDate".equals(column) && PERIOD_KEYS.contains(key)) {
             Object period = value(business, "periodText", "period_text");
-            if (period != null && !period.toString().isBlank()) return jsons.mapper().getNodeFactory().textNode(period.toString());
+            if (period != null && !Java8Compat.isBlank(period.toString())) return jsons.mapper().getNodeFactory().textNode(period.toString());
             String start = dateText(value(business, "businessStartDate", "business_start_date"));
             String end = dateText(value(business, "businessEndDate", "business_end_date"));
             if (start == null && end == null) return null;
@@ -459,9 +530,10 @@ public class DocumentTypedStore {
             return jsons.mapper().getNodeFactory().textNode(text == null ? formatPercent(raw) : text.toString());
         }
         if ("invoiceRequired".equals(column)) {
-            boolean flag = raw instanceof Boolean value ? value
-                    : raw instanceof Number number ? number.intValue() != 0
-                    : booleanValue(raw.toString());
+            boolean flag;
+            if (raw instanceof Boolean) flag = (Boolean) raw;
+            else if (raw instanceof Number) flag = ((Number) raw).intValue() != 0;
+            else flag = booleanValue(raw.toString());
             return jsons.mapper().getNodeFactory().booleanNode(flag);
         }
         if ("estimatedTaxInclusiveAmount".equals(column) || "quantity".equals(column)
@@ -503,7 +575,7 @@ public class DocumentTypedStore {
             item.put("projectName", nullable(text(row, "projectName")));
             item.put("supplierName", nullable(text(row, "supplierName")));
             String occurredAt = text(row, "occurredAt");
-            if (!occurredAt.isBlank()) {
+            if (!Java8Compat.isBlank(occurredAt)) {
                 item.put("occurredPeriodText", occurredAt);
                 String[] range = splitPeriod(occurredAt);
                 item.put("occurredStartDate", range[0]);
@@ -551,15 +623,15 @@ public class DocumentTypedStore {
         payment.put("documentId", id);
         payment.put("lineNo", lineNo);
         String payee = text(row, "payeeUnit");
-        if (payee.isBlank()) payee = text(row, "payeeName");
+        if (Java8Compat.isBlank(payee)) payee = text(row, "payeeName");
         payment.put("payeeName", payee);
         payment.put("bankName", nullable(text(row, "bankName")));
         payment.put("bankAccount", nullable(text(row, "bankAccount")));
         String amount = text(row, "amount");
-        if (amount.isBlank()) amount = text(row, "paymentAmount");
+        if (Java8Compat.isBlank(amount)) amount = text(row, "paymentAmount");
         payment.put("amount", numericOrZero(amount));
         String invoiceRequired = text(row, "invoiceRequired");
-        payment.put("invoiceRequired", !invoiceRequired.isBlank() && booleanValue(invoiceRequired));
+        payment.put("invoiceRequired", !Java8Compat.isBlank(invoiceRequired) && booleanValue(invoiceRequired));
         payment.put("invoiceCount", integer(text(row, "invoiceCount")));
         payment.put("memo", nullable(text(row, "memo")));
         return payment;
@@ -567,9 +639,9 @@ public class DocumentTypedStore {
 
     private boolean isAttachment(JsonNode value) {
         if (value == null || value.isNull()) return false;
-        if (value.isObject() && !text(value, "attachmentId").isBlank()) return true;
+        if (value.isObject() && !Java8Compat.isBlank(text(value, "attachmentId"))) return true;
         if (value.isArray()) {
-            for (JsonNode row : value) if (!row.isObject() || text(row, "attachmentId").isBlank()) return false;
+            for (JsonNode row : value) if (!row.isObject() || Java8Compat.isBlank(text(row, "attachmentId"))) return false;
             return !value.isEmpty();
         }
         return false;
@@ -594,7 +666,7 @@ public class DocumentTypedStore {
         attachment.put("fieldCode", fieldKey);
         attachment.put("attachmentId", text(row, "attachmentId"));
         String name = text(row, "name");
-        if (name.isBlank()) name = text(row, "fileName");
+        if (Java8Compat.isBlank(name)) name = text(row, "fileName");
         attachment.put("originalName", nullable(name));
         attachment.put("sortOrder", order);
         return attachment;
@@ -628,16 +700,20 @@ public class DocumentTypedStore {
         String type = string(attribute.get("valueType"));
         String text = string(attribute.get("valueText"));
         if (text == null) return jsons.mapper().getNodeFactory().nullNode();
-        return switch (type == null ? "TEXT" : type.toUpperCase()) {
-            case "NUMBER" -> {
+        String valueType = type == null ? "TEXT" : type.toUpperCase();
+        switch (valueType) {
+            case "NUMBER": {
                 BigDecimal decimal = numeric(text);
-                yield decimal == null ? jsons.mapper().getNodeFactory().nullNode()
+                return decimal == null ? jsons.mapper().getNodeFactory().nullNode()
                         : jsons.mapper().getNodeFactory().numberNode(decimal);
             }
-            case "BOOLEAN" -> jsons.mapper().getNodeFactory().booleanNode(Boolean.parseBoolean(text));
-            case "JSON" -> jsons.parse(text);
-            default -> jsons.mapper().getNodeFactory().textNode(text);
-        };
+            case "BOOLEAN":
+                return jsons.mapper().getNodeFactory().booleanNode(Boolean.parseBoolean(text));
+            case "JSON":
+                return jsons.parse(text);
+            default:
+                return jsons.mapper().getNodeFactory().textNode(text);
+        }
     }
 
     private ArrayNode itemArray(List<Map<String, Object>> items) {
@@ -705,19 +781,19 @@ public class DocumentTypedStore {
         node.put("attachmentId", id);
         node.put("id", id);
         putIfPresent(node, "name", attachment.get("originalName"));
-        if (!id.isBlank()) node.put("url", "/api/attachments/" + id);
+        if (!Java8Compat.isBlank(id)) node.put("url", "/api/attachments/" + id);
         return node;
     }
 
     private void putIfPresent(ObjectNode node, String field, Object value) {
         if (value == null) return;
-        if (value instanceof BigDecimal decimal) node.put(field, decimal);
-        else if (value instanceof Number number) node.put(field, decimal(number));
-        else if (value instanceof Boolean bool) node.put(field, bool);
+        if (value instanceof BigDecimal) node.put(field, (BigDecimal) value);
+        else if (value instanceof Number) node.put(field, decimal(value));
+        else if (value instanceof Boolean) node.put(field, (Boolean) value);
         else if (value instanceof java.sql.Date || value instanceof LocalDate || value instanceof java.util.Date) {
             String text = dateText(value);
             if (text != null) node.put(field, text);
-        } else if (!value.toString().isBlank()) node.put(field, value.toString());
+        } else if (!Java8Compat.isBlank(value.toString())) node.put(field, value.toString());
     }
 
     private Object value(Map<String, Object> map, String camel, String snake) {
@@ -747,7 +823,7 @@ public class DocumentTypedStore {
     }
 
     private String nullable(String value) {
-        return value == null || value.isBlank() ? null : value;
+        return value == null || Java8Compat.isBlank(value) ? null : value;
     }
 
     private String truncate(String value) {
@@ -756,7 +832,7 @@ public class DocumentTypedStore {
     }
 
     private String normalizeDate(String value) {
-        if (value == null || value.isBlank()) return null;
+        if (value == null || Java8Compat.isBlank(value)) return null;
         String text = value.trim();
         try {
             return LocalDate.parse(text, ISO_DATE).toString();
@@ -770,17 +846,17 @@ public class DocumentTypedStore {
 
     private String dateText(Object value) {
         if (value == null) return null;
-        if (value instanceof java.sql.Date date) return date.toLocalDate().toString();
-        if (value instanceof LocalDate date) return date.toString();
-        if (value instanceof java.sql.Timestamp timestamp) return timestamp.toLocalDateTime().toLocalDate().toString();
-        if (value instanceof java.util.Date date) return date.toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString();
+        if (value instanceof java.sql.Date) return ((java.sql.Date) value).toLocalDate().toString();
+        if (value instanceof LocalDate) return ((LocalDate) value).toString();
+        if (value instanceof java.sql.Timestamp) return ((java.sql.Timestamp) value).toLocalDateTime().toLocalDate().toString();
+        if (value instanceof java.util.Date) return ((java.util.Date) value).toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString();
         String text = value.toString();
         return text.length() >= 10 ? text.substring(0, 10) : text;
     }
 
     private String[] splitPeriod(String value) {
         if (value == null) return new String[]{null, null};
-        for (String separator : List.of(" ~ ", "~", " 至 ", "至", " - ", "—")) {
+        for (String separator : Java8Compat.listOf(" ~ ", "~", " 至 ", "至", " - ", "—")) {
             int index = value.indexOf(separator);
             if (index > 0) {
                 String start = normalizeDate(value.substring(0, index).trim());
@@ -792,7 +868,7 @@ public class DocumentTypedStore {
     }
 
     private BigDecimal numeric(String value) {
-        if (value == null || value.isBlank()) return null;
+        if (value == null || Java8Compat.isBlank(value)) return null;
         try {
             return new BigDecimal(value.replace(",", "").replace("%", "").trim());
         } catch (NumberFormatException exception) {
@@ -812,8 +888,8 @@ public class DocumentTypedStore {
 
     private BigDecimal decimal(Object value) {
         if (value == null) return null;
-        if (value instanceof BigDecimal decimal) return decimal;
-        if (value instanceof Number number) return new BigDecimal(number.toString());
+        if (value instanceof BigDecimal) return (BigDecimal) value;
+        if (value instanceof Number) return new BigDecimal(value.toString());
         return numeric(value.toString());
     }
 

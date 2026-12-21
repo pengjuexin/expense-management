@@ -7,10 +7,11 @@ import com.crown.expense.common.ApiEnvelope;
 import com.crown.expense.common.ApiException;
 import com.crown.expense.pojo.resource.Role;
 import com.crown.expense.pojo.resource.RoleMember;
+import com.crown.expense.security.Actor;
 import com.crown.expense.security.ActorProvider;
 import com.crown.expense.service.resource.RoleService;
 import com.fasterxml.jackson.databind.JsonNode;
-import jakarta.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -40,7 +41,7 @@ public class RoleAction {
     public ApiEnvelope<?> roles(@RequestParam(required = false) Integer pageNum, @RequestParam(required = false) Integer pageSize,
                                 @RequestParam(required = false) String keyword, @RequestParam(required = false) String status,
                                 HttpServletRequest request) {
-        var actor = actors.current(request);
+        Actor actor = actors.current(request);
         return ApiEnvelope.ok(roleService.page(pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize, keyword, status, actor));
     }
 

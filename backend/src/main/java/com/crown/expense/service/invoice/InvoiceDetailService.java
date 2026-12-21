@@ -3,6 +3,8 @@
  */
 package com.crown.expense.service.invoice;
 
+
+import com.crown.expense.common.Java8Compat;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import java.math.BigDecimal;
@@ -19,19 +21,115 @@ public interface InvoiceDetailService {
     DateTimeFormatter COMPACT_DATE = DateTimeFormatter.BASIC_ISO_DATE;
 
     /** 发票业务字段，发票号码统一使用大写判重。 */
-    record InvoiceRow(String invoiceType, String invoiceCode, String invoiceNo, String taxRate, String invoiceDate,
-                      BigDecimal amount, BigDecimal taxAmount, BigDecimal netAmount, String checkCode) {
+    final class InvoiceRow {
+        private final String invoiceType;
+        private final String invoiceCode;
+        private final String invoiceNo;
+        private final String taxRate;
+        private final String invoiceDate;
+        private final BigDecimal amount;
+        private final BigDecimal taxAmount;
+        private final BigDecimal netAmount;
+        private final String checkCode;
+
+        public InvoiceRow(String invoiceType, String invoiceCode, String invoiceNo, String taxRate, String invoiceDate,
+                          BigDecimal amount, BigDecimal taxAmount, BigDecimal netAmount, String checkCode) {
+            this.invoiceType = invoiceType;
+            this.invoiceCode = invoiceCode;
+            this.invoiceNo = invoiceNo;
+            this.taxRate = taxRate;
+            this.invoiceDate = invoiceDate;
+            this.amount = amount;
+            this.taxAmount = taxAmount;
+            this.netAmount = netAmount;
+            this.checkCode = checkCode;
+        }
+
+        public String invoiceType() { return invoiceType; }
+
+        public String invoiceCode() { return invoiceCode; }
+
+        public String invoiceNo() { return invoiceNo; }
+
+        public String taxRate() { return taxRate; }
+
+        public String invoiceDate() { return invoiceDate; }
+
+        public BigDecimal amount() { return amount; }
+
+        public BigDecimal taxAmount() { return taxAmount; }
+
+        public BigDecimal netAmount() { return netAmount; }
+
+        public String checkCode() { return checkCode; }
+
         public boolean empty() {
             return blank(invoiceCode) && blank(invoiceNo) && amount == null && blank(invoiceDate);
         }
 
-        private static boolean blank(String value) { return value == null || value.isBlank(); }
+        private static boolean blank(String value) { return value == null || Java8Compat.isBlank(value); }
     }
 
     /** 发票明细及查验结果。 */
-    record InvoiceDetail(String invoiceDetailId, String invoiceType, String invoiceCode, String invoiceNo, String taxRate,
-                         String invoiceDate, BigDecimal amount, BigDecimal taxAmount, BigDecimal netAmount,
-                         String checkCode, String verifyStatus, String verifyMessage, String verifiedAt) {
+    final class InvoiceDetail {
+        private final String invoiceDetailId;
+        private final String invoiceType;
+        private final String invoiceCode;
+        private final String invoiceNo;
+        private final String taxRate;
+        private final String invoiceDate;
+        private final BigDecimal amount;
+        private final BigDecimal taxAmount;
+        private final BigDecimal netAmount;
+        private final String checkCode;
+        private final String verifyStatus;
+        private final String verifyMessage;
+        private final String verifiedAt;
+
+        public InvoiceDetail(String invoiceDetailId, String invoiceType, String invoiceCode, String invoiceNo, String taxRate,
+                             String invoiceDate, BigDecimal amount, BigDecimal taxAmount, BigDecimal netAmount,
+                             String checkCode, String verifyStatus, String verifyMessage, String verifiedAt) {
+            this.invoiceDetailId = invoiceDetailId;
+            this.invoiceType = invoiceType;
+            this.invoiceCode = invoiceCode;
+            this.invoiceNo = invoiceNo;
+            this.taxRate = taxRate;
+            this.invoiceDate = invoiceDate;
+            this.amount = amount;
+            this.taxAmount = taxAmount;
+            this.netAmount = netAmount;
+            this.checkCode = checkCode;
+            this.verifyStatus = verifyStatus;
+            this.verifyMessage = verifyMessage;
+            this.verifiedAt = verifiedAt;
+        }
+
+        public String invoiceDetailId() { return invoiceDetailId; }
+
+        public String invoiceType() { return invoiceType; }
+
+        public String invoiceCode() { return invoiceCode; }
+
+        public String invoiceNo() { return invoiceNo; }
+
+        public String taxRate() { return taxRate; }
+
+        public String invoiceDate() { return invoiceDate; }
+
+        public BigDecimal amount() { return amount; }
+
+        public BigDecimal taxAmount() { return taxAmount; }
+
+        public BigDecimal netAmount() { return netAmount; }
+
+        public String checkCode() { return checkCode; }
+
+        public String verifyStatus() { return verifyStatus; }
+
+        public String verifyMessage() { return verifyMessage; }
+
+        public String verifiedAt() { return verifiedAt; }
+
         public boolean passed() { return "PASSED".equals(verifyStatus); }
     }
 
@@ -89,7 +187,7 @@ public interface InvoiceDetailService {
     }
 
     static String normalizeDate(String value) {
-        if (value == null || value.isBlank()) return "";
+        if (value == null || Java8Compat.isBlank(value)) return "";
         String raw = value.trim().replace('/', '-').replace('.', '-');
         if (Pattern.matches("\\d{8}", raw)) {
             try {
@@ -105,30 +203,30 @@ public interface InvoiceDetailService {
         }
     }
 
-    private static boolean decimalEquals(BigDecimal left, BigDecimal right) {
+    static boolean decimalEquals(BigDecimal left, BigDecimal right) {
         if (left == null || right == null) return left == null && right == null;
         return left.compareTo(right) == 0;
     }
 
-    private static String text(JsonNode node, String... fields) {
+    static String text(JsonNode node, String... fields) {
         if (node == null) return "";
         for (String field : fields) {
             JsonNode value = node.get(field);
             if (value != null && !value.isNull()) {
                 String text = value.asText("").trim();
-                if (!text.isBlank()) return text;
+                if (!Java8Compat.isBlank(text)) return text;
             }
         }
         return "";
     }
 
-    private static BigDecimal decimal(JsonNode node, String... fields) {
+    static BigDecimal decimal(JsonNode node, String... fields) {
         if (node == null) return null;
         for (String field : fields) {
             JsonNode value = node.get(field);
             if (value == null || value.isNull()) continue;
             String text = value.asText("").replace(",", "").replace("%", "").trim();
-            if (text.isBlank()) continue;
+            if (Java8Compat.isBlank(text)) continue;
             try {
                 return new BigDecimal(text);
             } catch (NumberFormatException ignored) {

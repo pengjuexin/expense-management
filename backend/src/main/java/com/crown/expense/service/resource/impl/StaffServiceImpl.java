@@ -3,6 +3,8 @@
  */
 package com.crown.expense.service.resource.impl;
 
+
+import com.crown.expense.common.Java8Compat;
 import com.crown.expense.common.PageResult;
 import com.crown.expense.dao.resource.StaffMapper;
 import com.crown.expense.pojo.resource.Staff;
@@ -47,7 +49,7 @@ public class StaffServiceImpl implements StaffService {
     public Staff getCurrent(Actor actor) {
         Staff byId = mapper.selectOne(actor.organizationId(), actor.id());
         if (byId != null) return byId;
-        if (actor.name() == null || actor.name().isBlank()) return null;
+        if (actor.name() == null || Java8Compat.isBlank(actor.name())) return null;
         List<Staff> nameMatches = mapper.selectByExactName(actor.organizationId(), actor.name());
         return nameMatches.size() == 1 ? nameMatches.get(0) : null;
     }
@@ -55,12 +57,12 @@ public class StaffServiceImpl implements StaffService {
     @Override
     public Map<String, Object> sync(Actor actor) {
         List<Staff> rows = list(actor);
-        return Map.of("items", rows, "staffCount", rows.size(), "source", "local-database");
+        return Java8Compat.mapOf("items", rows, "staffCount", rows.size(), "source", "local-database");
     }
 
     /** 空字符串过滤条件转为 null，表示不限制。 */
     private static String filterValue(String value) {
-        if (value == null || value.isBlank()) return null;
+        if (value == null || Java8Compat.isBlank(value)) return null;
         return value.trim();
     }
 }

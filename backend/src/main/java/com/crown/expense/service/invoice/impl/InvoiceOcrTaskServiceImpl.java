@@ -3,6 +3,10 @@
  */
 package com.crown.expense.service.invoice.impl;
 
+
+
+import java.util.stream.Collectors;
+import com.crown.expense.common.Java8Compat;
 import com.crown.expense.common.ApiException;
 import com.crown.expense.common.Jsons;
 import com.crown.expense.dao.invoice.InvoiceOcrTaskMapper;
@@ -47,7 +51,7 @@ public class InvoiceOcrTaskServiceImpl implements InvoiceOcrTaskService {
 
     @Override
     public List<JsonNode> results(String organizationId, List<String> attachmentIds) {
-        if (attachmentIds == null || attachmentIds.isEmpty()) return List.of();
+        if (attachmentIds == null || attachmentIds.isEmpty()) return Java8Compat.listOf();
         List<JsonNode> results = new ArrayList<>();
         for (Map<String, Object> row : mapper.byAttachments(organizationId, attachmentIds)) {
             ObjectNode node = jsons.mapper().createObjectNode();
@@ -68,12 +72,12 @@ public class InvoiceOcrTaskServiceImpl implements InvoiceOcrTaskService {
     @Override
     public List<JsonNode> refresh(String organizationId, List<String> attachmentIds) {
         List<String> ids = normalizeAttachmentIds(attachmentIds);
-        if (ids.isEmpty()) return List.of();
+        if (ids.isEmpty()) return Java8Compat.listOf();
         List<Map<String, Object>> claimed = new ArrayList<>();
         for (Map<String, Object> row : mapper.byAttachments(organizationId, ids)) {
             if (!"SUBMITTED".equalsIgnoreCase(string(row, "status"))) continue;
             String taskId = string(row, "ocrTaskId");
-            if (taskId.isBlank()) continue;
+            if (Java8Compat.isBlank(taskId)) continue;
             if (mapper.claimForQuery(taskId, organizationId, POLL_DELAY_SECONDS) == 1) claimed.add(row);
         }
         if (!claimed.isEmpty()) queryClaimed(claimed);
@@ -84,9 +88,9 @@ public class InvoiceOcrTaskServiceImpl implements InvoiceOcrTaskService {
     private void queryClaimed(List<Map<String, Object>> claimed) {
         List<String> attachmentIds = claimed.stream()
                 .map((row) -> string(row, "attachmentId"))
-                .filter((attachmentId) -> !attachmentId.isBlank())
+                .filter((attachmentId) -> !Java8Compat.isBlank(attachmentId))
                 .distinct()
-                .toList();
+                .collect(Collectors.toList());
         if (attachmentIds.isEmpty()) return;
         Map<String, InvoiceOcrGateway.OcrResult> outcomes = new LinkedHashMap<>();
         String error = null;
@@ -107,7 +111,7 @@ public class InvoiceOcrTaskServiceImpl implements InvoiceOcrTaskService {
             InvoiceOcrGateway.OcrResult outcome = outcomes.get(string(row, "attachmentId"));
             if (outcome == null || !outcome.completed()) continue;
             String status = "FAILED".equalsIgnoreCase(outcome.status()) ? "FAILED" : "PASSED";
-            List<JsonNode> items = outcome.items() == null ? List.of() : outcome.items();
+            List<JsonNode> items = outcome.items() == null ? Java8Compat.listOf() : outcome.items();
             String resultJson = items.isEmpty() ? null : jsons.write(items);
             mapper.complete(taskId, status, resultJson, truncate(outcome.message()));
         }
@@ -115,12 +119,12 @@ public class InvoiceOcrTaskServiceImpl implements InvoiceOcrTaskService {
 
     /** 去重、去空并限制单次批量大小，避免一次请求放大外部 OCR 调用。 */
     private List<String> normalizeAttachmentIds(List<String> attachmentIds) {
-        if (attachmentIds == null) return List.of();
+        if (attachmentIds == null) return Java8Compat.listOf();
         List<String> ids = attachmentIds.stream()
-                .filter((id) -> id != null && !id.isBlank())
+                .filter((id) -> id != null && !Java8Compat.isBlank(id))
                 .map(String::trim)
                 .distinct()
-                .toList();
+                .collect(Collectors.toList());
         if (ids.size() > MAX_BATCH_SIZE) {
             throw ApiException.badRequest("单次最多查询" + MAX_BATCH_SIZE + "张发票");
         }
@@ -134,7 +138,7 @@ public class InvoiceOcrTaskServiceImpl implements InvoiceOcrTaskService {
     }
 
     private ArrayNode parseItems(String resultJson) {
-        if (resultJson == null || resultJson.isBlank()) return jsons.mapper().createArrayNode();
+        if (resultJson == null || Java8Compat.isBlank(resultJson)) return jsons.mapper().createArrayNode();
         try {
             JsonNode items = jsons.parse(resultJson);
             return items.isArray() ? (ArrayNode) items : jsons.mapper().createArrayNode();
@@ -150,7 +154,7 @@ public class InvoiceOcrTaskServiceImpl implements InvoiceOcrTaskService {
 
     private long number(Map<String, Object> row, String key) {
         Object value = row.get(key);
-        return value instanceof Number number ? Math.max(0L, number.longValue()) : 0L;
+        return value instanceof Number ? Math.max(0L, ((Number) value).longValue()) : 0L;
     }
 
     private String truncate(String value) {

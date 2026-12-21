@@ -3,6 +3,10 @@
  */
 package com.crown.expense.service.resource.impl;
 
+
+
+import java.util.stream.Collectors;
+import com.crown.expense.common.Java8Compat;
 import com.crown.expense.common.PageResult;
 import com.crown.expense.common.ApiException;
 import com.crown.expense.dao.resource.ManagedProjectMapper;
@@ -45,7 +49,7 @@ public class ManagedProjectServiceImpl implements ManagedProjectService {
 
     /** 空字符串过滤条件转为 null，表示不限制。 */
     private static String filterValue(String value) {
-        if (value == null || value.isBlank()) return null;
+        if (value == null || Java8Compat.isBlank(value)) return null;
         return value.trim();
     }
 
@@ -58,7 +62,7 @@ public class ManagedProjectServiceImpl implements ManagedProjectService {
     public ManagedProject save(String id, ManagedProject body, Actor actor) {
         ManagedProject project = body == null ? new ManagedProject() : body;
         String requested = id != null ? id : project.getId();
-        project.setId(requested == null || requested.isBlank() ? UUID.randomUUID().toString() : requested);
+        project.setId(requested == null || Java8Compat.isBlank(requested) ? UUID.randomUUID().toString() : requested);
         project.setCode(emptyIfNull(project.getCode()));
         project.setName(emptyIfNull(project.getName()));
         project.setOrganization(emptyIfNull(project.getOrganization()));
@@ -76,7 +80,7 @@ public class ManagedProjectServiceImpl implements ManagedProjectService {
         if (projects == null || projects.isEmpty()) return 0;
         Set<String> codes = new HashSet<>();
         for (ManagedProject project : projects) {
-            project.setId(project.getId() == null || project.getId().isBlank() ? UUID.randomUUID().toString() : project.getId());
+            project.setId(project.getId() == null || Java8Compat.isBlank(project.getId()) ? UUID.randomUUID().toString() : project.getId());
             project.setCode(emptyIfNull(project.getCode()).trim());
             project.setName(emptyIfNull(project.getName()).trim());
             project.setOrganization(emptyIfNull(project.getOrganization()).trim());
@@ -86,7 +90,7 @@ public class ManagedProjectServiceImpl implements ManagedProjectService {
         int imported = 0;
         for (int start = 0; start < projects.size(); start += 250) {
             List<ManagedProject> batch = projects.subList(start, Math.min(start + 250, projects.size()));
-            List<String> existing = mapper.findExistingCodes(actor.organizationId(), batch.stream().map(ManagedProject::getCode).toList());
+            List<String> existing = mapper.findExistingCodes(actor.organizationId(), batch.stream().map(ManagedProject::getCode).collect(Collectors.toList()));
             if (!existing.isEmpty()) throw ApiException.conflict("项目编码已存在：" + existing.get(0));
             imported += mapper.upsertBatch(batch, actor.organizationId(), actor.id());
         }

@@ -1,8 +1,10 @@
 /** Built-in field keys for standard document columns. */
 package com.crown.expense.service.document.typed;
 
+
+import com.crown.expense.common.Java8Compat;
+import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 public final class BusinessFieldAliases {
@@ -23,64 +25,64 @@ public final class BusinessFieldAliases {
         map("projectName", "projectName");
         map("projectType", "projectType");
 
-        for (String key : List.of("advertisingProject", "serviceItem", "repairObject", "softwareName",
+        for (String key : Java8Compat.listOf("advertisingProject", "serviceItem", "repairObject", "softwareName",
                 "trainingTopic", "expenseItem", "rewardProject", "purchaseItems", "insuredItem",
                 "renovationProject", "recruitmentPosition", "propertyItem")) {
             map(key, "businessObject");
         }
-        for (String key : List.of("expenseDescription", "repairDescription", "serviceDescription",
+        for (String key : Java8Compat.listOf("expenseDescription", "repairDescription", "serviceDescription",
                 "labourContent", "advertisingContent", "trainingAudience", "airconModel")) {
             map(key, "businessContent");
         }
-        for (String key : List.of("partner", "serviceProvider", "repairProvider", "supplier", "lessor",
+        for (String key : Java8Compat.listOf("partner", "serviceProvider", "repairProvider", "supplier", "lessor",
                 "insuranceCompany", "labourProvider", "constructionProvider", "advertisingPartner",
                 "softwareProvider", "trainingProvider", "dormLessor", "propertyLessor",
                 "airconInstallationUnit", "insuranceProvider")) {
             map(key, "counterpartyName");
         }
-        for (String key : List.of("contractNo", "advertisingContractNo", "labourContractNo")) {
+        for (String key : Java8Compat.listOf("contractNo", "advertisingContractNo", "labourContractNo")) {
             map(key, "contractNo");
         }
         map("feeType", "feeType");
         map("expenseStartDate", "expenseStartDate");
         map("expenseEndDate", "expenseEndDate");
-        for (String key : List.of(
+        for (String key : Java8Compat.listOf(
                 "servicePeriod", "advertisingDates", "insurancePeriod", "labourDates", "trainingDates",
                 "travelDates", "licensePeriod", "constructionPeriod", "settlementPeriod", "expensePeriod",
                 "socialPeriod", "dormDates", "softwarePeriod")) {
             map(key, "businessStartDate");
         }
-        for (String key : List.of("siteStartDate", "renovationStartDate", "rentStartDate")) {
+        for (String key : Java8Compat.listOf("siteStartDate", "renovationStartDate", "rentStartDate")) {
             map(key, "businessStartDate");
         }
         map("completionDate", "businessEndDate");
 
-        for (String key : List.of("serviceStore", "address", "rentAddress", "dormAddress", "propertyAddress")) {
+        for (String key : Java8Compat.listOf("serviceStore", "address", "rentAddress", "dormAddress", "propertyAddress")) {
             map(key, "address");
         }
-        for (String key : List.of("advertisingChannel", "recruitmentChannel", "transportMode", "travelMode",
+        for (String key : Java8Compat.listOf("advertisingChannel", "recruitmentChannel", "transportMode", "travelMode",
                 "employmentType", "paymentType", "applicationType")) {
             map(key, "channel");
         }
-        for (String key : List.of("airconQuantity", "staffCount", "labourCount", "onboardCount",
+        for (String key : Java8Compat.listOf("airconQuantity", "staffCount", "labourCount", "onboardCount",
                 "attendeeCount", "mealCount", "rewardCount", "trainingCount", "softwareAccountCount",
                 "dormCount", "actualUsage")) {
             map(key, "quantity");
         }
-        for (String key : List.of("projectArea", "area", "rentArea")) map(key, "areaSqm");
+        for (String key : Java8Compat.listOf("projectArea", "area", "rentArea")) map(key, "areaSqm");
 
-        for (String key : List.of("advertisingEstimate", "auditEstimate", "renovationEstimate",
+        for (String key : Java8Compat.listOf("advertisingEstimate", "auditEstimate", "renovationEstimate",
                 "propertyEstimate", "travelEstimate", "trainingEstimate", "labourEstimate",
                 "softwareEstimate", "insuranceEstimate", "dormEstimate", "airconEstimatedAmount",
                 "estimate")) {
             map(key, "estimatedTaxInclusiveAmount");
         }
-        for (String key : List.of("advertisingTaxRate", "auditTaxRate", "renovationTaxRate",
+        for (String key : Java8Compat.listOf("advertisingTaxRate", "auditTaxRate", "renovationTaxRate",
                 "propertyTaxRate", "airconTaxRate", "rentTaxRate", "insuranceTaxRate", "labourTaxRate",
                 "softwareTaxRate", "trainingTaxRate", "taxRate")) {
             map(key, "taxRate");
         }
-        for (String key : List.of("advertisingInvoiceType", "auditInvoiceType", "renovationInvoiceType",
+        for (String key : Java8Compat.listOf("advertisingInvoiceType", "auditInvoiceType", "renovationInvoiceType",
                 "propertyInvoiceType", "airconInvoiceType", "rentInvoiceType", "insuranceInvoiceType",
                 "labourInvoiceType", "softwareInvoiceType", "trainingInvoiceType", "invoiceType")) {
             map(key, "invoiceType");
@@ -93,7 +95,7 @@ public final class BusinessFieldAliases {
         map("vehiclePlate", "vehiclePlate");
         map("fuelCard", "fuelCardNo");
         map("fuelCardNo", "fuelCardNo");
-        for (String key : List.of("reimburser", "employeeName", "borrowerName", "rewardRecipients", "receiver")) {
+        for (String key : Java8Compat.listOf("reimburser", "employeeName", "borrowerName", "rewardRecipients", "receiver")) {
             map(key, "relatedPersonName");
         }
         map("position", "relatedPersonPosition");
@@ -137,6 +139,6 @@ public final class BusinessFieldAliases {
 
     /** 全部兼容别名，供启动回填和测试使用。 */
     public static Map<String, String> all() {
-        return Map.copyOf(FORM_FIELD_TO_BUSINESS_FIELD);
+        return Collections.unmodifiableMap(new LinkedHashMap<>(FORM_FIELD_TO_BUSINESS_FIELD));
     }
 }

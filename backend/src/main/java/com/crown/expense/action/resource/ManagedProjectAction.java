@@ -3,11 +3,14 @@
  */
 package com.crown.expense.action.resource;
 
+
+import com.crown.expense.common.Java8Compat;
 import com.crown.expense.common.ApiEnvelope;
 import com.crown.expense.pojo.resource.ManagedProject;
+import com.crown.expense.security.Actor;
 import com.crown.expense.security.ActorProvider;
 import com.crown.expense.service.resource.ManagedProjectService;
-import jakarta.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -35,7 +38,7 @@ public class ManagedProjectAction {
                                    @RequestParam(required = false) String code, @RequestParam(required = false) String name,
                                    @RequestParam(required = false) String organization, @RequestParam(required = false) String manager,
                                    HttpServletRequest request) {
-        var actor = actors.current(request);
+        Actor actor = actors.current(request);
         return ApiEnvelope.ok(projectService.page(pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize,
                 code, name, organization, manager, actor));
     }
@@ -53,7 +56,7 @@ public class ManagedProjectAction {
 
     @PostMapping("/settings/projects/batch")
     public ApiEnvelope<?> importProjects(@RequestBody List<ManagedProject> projects, HttpServletRequest request) {
-        return ApiEnvelope.ok(java.util.Map.of("imported", projectService.importBatch(projects, actors.current(request))));
+        return ApiEnvelope.ok(Java8Compat.mapOf("imported", projectService.importBatch(projects, actors.current(request))));
     }
 
     @PutMapping("/settings/projects/{id}")

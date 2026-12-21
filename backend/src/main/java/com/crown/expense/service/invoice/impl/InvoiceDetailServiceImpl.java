@@ -3,6 +3,10 @@
  */
 package com.crown.expense.service.invoice.impl;
 
+
+
+import java.util.stream.Collectors;
+import com.crown.expense.common.Java8Compat;
 import com.crown.expense.common.ApiException;
 import com.crown.expense.common.Jsons;
 import com.crown.expense.dao.invoice.InvoiceDetailMapper;
@@ -35,17 +39,17 @@ public class InvoiceDetailServiceImpl implements InvoiceDetailService {
 
     @Override
     public List<InvoiceDetail> byDocument(String organizationId, String type, String documentId) {
-        return mapper.byDocument(organizationId, type, documentId).stream().map(this::detail).toList();
+        return mapper.byDocument(organizationId, type, documentId).stream().map(this::detail).collect(Collectors.toList());
     }
 
     @Override
     public List<JsonNode> detailsJson(String organizationId, String type, String documentId) {
-        return byDocument(organizationId, type, documentId).stream().map(this::json).toList();
+        return byDocument(organizationId, type, documentId).stream().map(this::json).collect(Collectors.toList());
     }
 
     @Override
     public InvoiceDetail findByDocumentAndInvoiceNo(String organizationId, String type, String documentId, String invoiceNo) {
-        if (documentId == null || documentId.isBlank() || invoiceNo == null || invoiceNo.isBlank()) return null;
+        if (documentId == null || Java8Compat.isBlank(documentId) || invoiceNo == null || Java8Compat.isBlank(invoiceNo)) return null;
         Map<String, Object> row = mapper.findByDocumentAndInvoiceNo(organizationId, type, documentId,
                 InvoiceDetailService.normalizeInvoiceNo(invoiceNo));
         return row == null ? null : detail(row);
@@ -53,7 +57,7 @@ public class InvoiceDetailServiceImpl implements InvoiceDetailService {
 
     @Override
     public InvoiceDetail findPassedByInvoiceNo(String organizationId, String invoiceNo, String documentId) {
-        if (invoiceNo == null || invoiceNo.isBlank()) return null;
+        if (invoiceNo == null || Java8Compat.isBlank(invoiceNo)) return null;
         Map<String, Object> row = mapper.passedByInvoiceNo(organizationId,
                 InvoiceDetailService.normalizeInvoiceNo(invoiceNo), documentId);
         return row == null ? null : detail(row);
@@ -115,14 +119,14 @@ public class InvoiceDetailServiceImpl implements InvoiceDetailService {
     @Override
     public String activeWorkflowConflict(String organizationId, String invoiceNo, String documentId) {
         String normalized = InvoiceDetailService.normalizeInvoiceNo(invoiceNo);
-        if (normalized.isBlank()) return null;
+        if (Java8Compat.isBlank(normalized)) return null;
         Map<String, Object> owner = mapper.activeWorkflowByInvoiceNo(organizationId, normalized, documentId);
         if (owner == null) return null;
         String documentNo = string(owner, "documentNo", "document_no");
         String status = string(owner, "status", "status");
         String statusLabel = "PENDING_APPROVAL".equalsIgnoreCase(status) ? "正在审批" : "审批完成";
         return "发票号码“" + normalized + "”已在" + statusLabel + "的单据"
-                + (documentNo.isBlank() ? "" : "“" + documentNo + "”") + "中使用，不能重复提交";
+                + (Java8Compat.isBlank(documentNo) ? "" : "“" + documentNo + "”") + "中使用，不能重复提交";
     }
 
     @Override
@@ -131,7 +135,7 @@ public class InvoiceDetailServiceImpl implements InvoiceDetailService {
         Set<String> seen = new LinkedHashSet<>();
         for (JsonNode node : invoiceRows) {
             String invoiceNo = InvoiceDetailService.row(node).invoiceNo();
-            if (invoiceNo.isBlank()) continue;
+            if (Java8Compat.isBlank(invoiceNo)) continue;
             if (!seen.add(invoiceNo)) throw ApiException.badRequest("单据内发票号码重复：" + invoiceNo);
             String conflict = activeWorkflowConflict(organizationId, invoiceNo, documentId);
             if (conflict != null) throw ApiException.conflict(conflict);
@@ -157,7 +161,7 @@ public class InvoiceDetailServiceImpl implements InvoiceDetailService {
         Set<String> seen = new LinkedHashSet<>();
         for (InvoiceRow row : rows) {
             String invoiceNo = InvoiceDetailService.normalizeInvoiceNo(row.invoiceNo());
-            if (invoiceNo.isBlank()) throw ApiException.conflict("请补全发票号码");
+            if (Java8Compat.isBlank(invoiceNo)) throw ApiException.conflict("请补全发票号码");
             if (!seen.add(invoiceNo)) throw ApiException.conflict("单据内发票号码重复：" + invoiceNo);
             InvoiceDetail detail = details.get(invoiceNo);
             if (detail == null) throw ApiException.conflict("发票尚未查验，不能提交审核：" + invoiceNo);
@@ -165,7 +169,7 @@ public class InvoiceDetailServiceImpl implements InvoiceDetailService {
                 throw ApiException.conflict("发票尚未查验或信息已变更，请重新查验：" + invoiceNo);
             }
             if (!detail.passed()) {
-                String reason = detail.verifyMessage() == null || detail.verifyMessage().isBlank()
+                String reason = detail.verifyMessage() == null || Java8Compat.isBlank(detail.verifyMessage())
                         ? "" : "（" + detail.verifyMessage() + "）";
                 throw ApiException.conflict("发票查验未通过，不能提交审核：" + invoiceNo + reason);
             }
@@ -185,7 +189,7 @@ public class InvoiceDetailServiceImpl implements InvoiceDetailService {
             InvoiceRow row = InvoiceDetailService.row(node);
             if (row.empty()) continue;
             String invoiceNo = InvoiceDetailService.normalizeInvoiceNo(row.invoiceNo());
-            if (!invoiceNo.isBlank()) result.put(invoiceNo, row);
+            if (!Java8Compat.isBlank(invoiceNo)) result.put(invoiceNo, row);
         }
         return result;
     }
@@ -256,10 +260,10 @@ public class InvoiceDetailServiceImpl implements InvoiceDetailService {
         for (String key : keys) {
             Object value = row.get(key);
             if (value == null) continue;
-            if (value instanceof BigDecimal decimal) return decimal;
-            if (value instanceof Number number) return new BigDecimal(number.toString());
+            if (value instanceof BigDecimal) return (BigDecimal) value;
+            if (value instanceof Number) return new BigDecimal(value.toString());
             String text = value.toString().replace(",", "").trim();
-            if (text.isBlank()) continue;
+            if (Java8Compat.isBlank(text)) continue;
             try {
                 return new BigDecimal(text);
             } catch (NumberFormatException ignored) {
@@ -269,7 +273,7 @@ public class InvoiceDetailServiceImpl implements InvoiceDetailService {
         return null;
     }
 
-    private String blankToNull(String value) { return value == null || value.isBlank() ? null : value; }
+    private String blankToNull(String value) { return value == null || Java8Compat.isBlank(value) ? null : value; }
 
     private String truncate(String value) {
         if (value == null) return null;

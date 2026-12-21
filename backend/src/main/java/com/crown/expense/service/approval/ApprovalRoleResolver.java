@@ -3,6 +3,8 @@
  */
 package com.crown.expense.service.approval;
 
+
+import com.crown.expense.common.Java8Compat;
 import com.crown.expense.dao.approval.ApprovalMapper;
 import com.crown.expense.pojo.approval.ApprovalStep;
 import com.crown.expense.pojo.approval.RoleTaskScope;
@@ -51,7 +53,7 @@ public class ApprovalRoleResolver {
         List<Role> roles = roleService.list(actor);
         Map<String, Staff> staffById = new HashMap<>();
         for (Staff staff : staffService.list(actor)) {
-            if (staff != null && staff.getId() != null && !staff.getId().isBlank()) {
+            if (staff != null && staff.getId() != null && !Java8Compat.isBlank(staff.getId())) {
                 staffById.put(staff.getId().trim(), staff);
             }
         }
@@ -60,11 +62,11 @@ public class ApprovalRoleResolver {
         Map<String, List<String>> childrenByParent = new HashMap<>();
         if (departments != null) {
             for (Department department : departments) {
-                if (department == null || department.getId() == null || department.getId().isBlank()) continue;
+                if (department == null || department.getId() == null || Java8Compat.isBlank(department.getId())) continue;
                 String id = department.getId().trim();
                 departmentById.put(id, department);
                 String parentId = department.getParentId();
-                if (parentId != null && !parentId.isBlank()) {
+                if (parentId != null && !Java8Compat.isBlank(parentId)) {
                     childrenByParent.computeIfAbsent(parentId.trim(), ignored -> new ArrayList<>()).add(id);
                 }
             }
@@ -76,14 +78,14 @@ public class ApprovalRoleResolver {
     public String documentDepartmentId(String organizationId, String type, String documentId) {
         if (organizationId == null || type == null || documentId == null) return null;
         String id = approvalMapper.selectDocumentDepartmentId(organizationId, type, documentId);
-        return id == null || id.isBlank() ? null : id.trim();
+        return id == null || Java8Compat.isBlank(id) ? null : id.trim();
     }
 
     /** 离职或停用的成员不参与审批。 */
     public boolean isActiveMember(RoleMember member) {
         if (member == null) return false;
         String status = member.getStatus();
-        if (status == null || status.isBlank()) return true;
+        if (status == null || Java8Compat.isBlank(status)) return true;
         String trimmed = status.trim();
         String normalized = trimmed.toLowerCase();
         return !("0".equals(normalized) || "离职".equals(trimmed)
@@ -92,7 +94,7 @@ public class ApprovalRoleResolver {
 
     /** 配置中的角色标识、名称或编码是否与角色匹配。 */
     public boolean matches(Role role, String value) {
-        if (role == null || value == null || value.isBlank()) return false;
+        if (role == null || value == null || Java8Compat.isBlank(value)) return false;
         String target = value.trim();
         return target.equals(role.getId()) || target.equals(role.getName()) || target.equals(role.getCode());
     }
@@ -150,9 +152,9 @@ public class ApprovalRoleResolver {
     public String staffOrgId(ScopeContext context, RoleMember member) {
         if (context == null || member == null) return null;
         for (String candidate : new String[]{member.getStaffId(), member.getUserId()}) {
-            if (candidate == null || candidate.isBlank()) continue;
+            if (candidate == null || Java8Compat.isBlank(candidate)) continue;
             Staff staff = context.staffById.get(candidate.trim());
-            if (staff != null && staff.getOrgId() != null && !staff.getOrgId().isBlank()) {
+            if (staff != null && staff.getOrgId() != null && !Java8Compat.isBlank(staff.getOrgId())) {
                 return staff.getOrgId().trim();
             }
         }
@@ -164,7 +166,7 @@ public class ApprovalRoleResolver {
         List<String> result = new ArrayList<>();
         if (member == null) return result;
         RoleMemberScope scope = member.getScope();
-        String type = scope == null || scope.getType() == null || scope.getType().isBlank()
+        String type = scope == null || scope.getType() == null || Java8Compat.isBlank(scope.getType())
                 ? "department" : scope.getType().trim().toLowerCase();
         if ("organization".equals(type)) {
             if (all != null && all.length > 0) all[0] = true;
@@ -173,7 +175,7 @@ public class ApprovalRoleResolver {
         if ("selected".equals(type)) {
             if (scope.getDepartments() != null) {
                 for (String id : scope.getDepartments()) {
-                    if (id != null && !id.isBlank() && !result.contains(id.trim())) result.add(id.trim());
+                    if (id != null && !Java8Compat.isBlank(id) && !result.contains(id.trim())) result.add(id.trim());
                 }
             }
             return result;
@@ -185,7 +187,7 @@ public class ApprovalRoleResolver {
                 roots.add(staffOrg);
             } else if (scope.getDepartments() != null) {
                 for (String id : scope.getDepartments()) {
-                    if (id != null && !id.isBlank()) roots.add(id.trim());
+                    if (id != null && !Java8Compat.isBlank(id)) roots.add(id.trim());
                 }
             }
             LinkedHashSet<String> seen = new LinkedHashSet<>();
@@ -193,7 +195,7 @@ public class ApprovalRoleResolver {
             while (!queue.isEmpty()) {
                 String id = queue.poll();
                 if (id == null || !seen.add(id)) continue;
-                if (context != null) queue.addAll(context.childrenByParent.getOrDefault(id, List.of()));
+                if (context != null) queue.addAll(context.childrenByParent.getOrDefault(id, Java8Compat.listOf()));
             }
             result.addAll(seen);
             return result;
@@ -203,7 +205,7 @@ public class ApprovalRoleResolver {
             result.add(staffOrg);
         } else if (scope.getDepartments() != null) {
             for (String id : scope.getDepartments()) {
-                if (id != null && !id.isBlank() && !result.contains(id.trim())) result.add(id.trim());
+                if (id != null && !Java8Compat.isBlank(id) && !result.contains(id.trim())) result.add(id.trim());
             }
         }
         return result;
@@ -213,10 +215,10 @@ public class ApprovalRoleResolver {
     public boolean scopeCovers(ScopeContext context, RoleMember member, String documentDepartmentId) {
         if (member == null) return false;
         RoleMemberScope scope = member.getScope();
-        String type = scope == null || scope.getType() == null || scope.getType().isBlank()
+        String type = scope == null || scope.getType() == null || Java8Compat.isBlank(scope.getType())
                 ? "department" : scope.getType().trim().toLowerCase();
         if ("organization".equals(type)) return true;
-        if (documentDepartmentId == null || documentDepartmentId.isBlank()) return false;
+        if (documentDepartmentId == null || Java8Compat.isBlank(documentDepartmentId)) return false;
         return scopeOrgIds(context, member, null).contains(documentDepartmentId.trim());
     }
 
@@ -224,13 +226,13 @@ public class ApprovalRoleResolver {
      * 可能使用不同的 userId / staffId，这里按员工标识闭包合并，保证多角色范围全部生效。
      */
     public Set<String> personIdentifiers(ScopeContext context, Actor actor) {
-        return personIdentifiers(context == null ? List.of() : context.getRoles(), actor == null ? null : actor.id());
+        return personIdentifiers(context == null ? Java8Compat.listOf() : context.getRoles(), actor == null ? null : actor.id());
     }
 
     /** 按角色成员记录计算某身份标识对应的同一人员全部标识（含传入标识本身）。 */
     public Set<String> personIdentifiers(List<Role> roles, String actorId) {
         Set<String> identifiers = new LinkedHashSet<>();
-        if (actorId == null || actorId.isBlank()) return identifiers;
+        if (actorId == null || Java8Compat.isBlank(actorId)) return identifiers;
         identifiers.add(actorId.trim());
         if (roles == null) return identifiers;
         boolean changed = true;
@@ -252,13 +254,13 @@ public class ApprovalRoleResolver {
     }
 
     private boolean addIdentifier(Set<String> identifiers, String value) {
-        return value != null && !value.isBlank() && identifiers.add(value.trim());
+        return value != null && !Java8Compat.isBlank(value) && identifiers.add(value.trim());
     }
 
     /** 当前操作者按自身各角色归属可审批的任务范围，供待办列表 SQL 动态过滤；多角色范围合并生效。 */
     public List<RoleTaskScope> taskScopes(ScopeContext context, Actor actor) {
         List<RoleTaskScope> result = new ArrayList<>();
-        if (context == null || actor == null || actor.id() == null || actor.id().isBlank()) return result;
+        if (context == null || actor == null || actor.id() == null || Java8Compat.isBlank(actor.id())) return result;
         Set<String> actorIds = personIdentifiers(context, actor);
         for (Role role : context.roles) {
             if (Boolean.FALSE.equals(role.getEnabled()) || role.getMembers() == null) continue;
@@ -275,7 +277,7 @@ public class ApprovalRoleResolver {
             }
             if (!matched) continue;
             if (all) {
-                result.add(new RoleTaskScope(role.getId(), role.getName(), role.getCode(), true, List.of()));
+                result.add(new RoleTaskScope(role.getId(), role.getName(), role.getCode(), true, Java8Compat.listOf()));
             } else if (!orgIds.isEmpty()) {
                 result.add(new RoleTaskScope(role.getId(), role.getName(), role.getCode(), false, new ArrayList<>(orgIds)));
             }
@@ -348,7 +350,7 @@ public class ApprovalRoleResolver {
 
     /** 当前操作者是否属于配置角色且在管理范围内覆盖单据部门；同一人员的多个角色标识统一匹配。 */
     public boolean hasScopedMember(ScopeContext context, Actor actor, String documentDepartmentId, String... keys) {
-        if (context == null || actor == null || actor.id() == null || actor.id().isBlank()) return false;
+        if (context == null || actor == null || actor.id() == null || Java8Compat.isBlank(actor.id())) return false;
         Set<String> actorIds = personIdentifiers(context, actor);
         for (Role role : matchingRoles(context.roles, keys)) {
             for (RoleMember member : activeMembers(role)) {
@@ -367,7 +369,7 @@ public class ApprovalRoleResolver {
     public String memberIdentity(RoleMember member) {
         if (member == null) return null;
         for (String value : new String[]{member.getStaffId(), member.getUserId()}) {
-            if (value != null && !value.isBlank()) return value.trim();
+            if (value != null && !Java8Compat.isBlank(value)) return value.trim();
         }
         return null;
     }
@@ -376,7 +378,7 @@ public class ApprovalRoleResolver {
     public String memberName(RoleMember member) {
         if (member == null) return null;
         String name = member.getName();
-        if (name != null && !name.isBlank()) return name;
+        if (name != null && !Java8Compat.isBlank(name)) return name;
         return memberIdentity(member);
     }
 
@@ -411,7 +413,7 @@ public class ApprovalRoleResolver {
 
     /** 当前操作者是否为配置角色下的在职成员。 */
     public boolean isMemberOfRole(List<Role> roles, Actor actor, String... keys) {
-        if (actor == null || actor.id() == null || actor.id().isBlank()) return false;
+        if (actor == null || actor.id() == null || Java8Compat.isBlank(actor.id())) return false;
         Set<String> actorIds = personIdentifiers(roles, actor.id());
         for (RoleMember member : activeMembersForRoles(roles, keys)) {
             if (matchesActor(member, actorIds)) return true;
@@ -431,7 +433,7 @@ public class ApprovalRoleResolver {
 
     /** 成员的用户标识、成员标识或员工标识任一与操作者一致即视为同一人。 */
     public boolean matchesActor(RoleMember member, String actorId) {
-        if (member == null || actorId == null || actorId.isBlank()) return false;
+        if (member == null || actorId == null || Java8Compat.isBlank(actorId)) return false;
         String id = actorId.trim();
         return id.equals(trim(member.getUserId())) || id.equals(trim(member.getStaffId()));
     }
@@ -439,7 +441,7 @@ public class ApprovalRoleResolver {
     /** 任务角色列可能保存角色标识或历史角色名称，统一解析为角色展示名。 */
     public String roleDisplayName(List<Role> roles, String fallback, String... keys) {
         for (Role role : matchingRoles(roles, keys)) {
-            if (role.getName() != null && !role.getName().isBlank()) return role.getName();
+            if (role.getName() != null && !Java8Compat.isBlank(role.getName())) return role.getName();
         }
         return fallback;
     }
@@ -457,10 +459,10 @@ public class ApprovalRoleResolver {
 
         public ScopeContext(List<Role> roles, Map<String, Staff> staffById,
                             Map<String, Department> departmentById, Map<String, List<String>> childrenByParent) {
-            this.roles = roles == null ? List.of() : roles;
-            this.staffById = staffById == null ? Map.of() : staffById;
-            this.departmentById = departmentById == null ? Map.of() : departmentById;
-            this.childrenByParent = childrenByParent == null ? Map.of() : childrenByParent;
+            this.roles = roles == null ? Java8Compat.listOf() : roles;
+            this.staffById = staffById == null ? Java8Compat.mapOf() : staffById;
+            this.departmentById = departmentById == null ? Java8Compat.mapOf() : departmentById;
+            this.childrenByParent = childrenByParent == null ? Java8Compat.mapOf() : childrenByParent;
         }
 
         public List<Role> getRoles() { return roles; }

@@ -1,5 +1,9 @@
 package com.crown.expense.service.resource.impl;
 
+
+
+import java.util.stream.Collectors;
+import com.crown.expense.common.Java8Compat;
 import com.crown.expense.common.ApiException;
 import com.crown.expense.dao.resource.AccountSetMapper;
 import com.crown.expense.pojo.resource.AccountSet;
@@ -24,8 +28,8 @@ import java.util.UUID;
  */
 @Service
 public class AccountSetServiceImpl implements AccountSetService {
-    private static final Set<String> DEPARTMENT_FEE_CATEGORIES = Set.of("管理部门", "销售部门", "制造部门");
-    private static final Map<String, String> PAYMENT_SUBJECT_NAMES = Map.of(
+    private static final Set<String> DEPARTMENT_FEE_CATEGORIES = Java8Compat.setOf("管理部门", "销售部门", "制造部门");
+    private static final Map<String, String> PAYMENT_SUBJECT_NAMES = Java8Compat.mapOf(
             "100201", "基本账户", "100202", "一般账户", "100203", "其他账户");
     private final AccountSetMapper mapper;
 
@@ -86,8 +90,8 @@ public class AccountSetServiceImpl implements AccountSetService {
         List<AccountSet> accounts = orgs.stream()
                 .filter(org -> isAccountSet(org, byId))
                 .map(this::toAccountSet)
-                .toList();
-        return Map.of("accounts", accounts, "departments", departments(orgs, byId));
+                .collect(Collectors.toList());
+        return Java8Compat.mapOf("accounts", accounts, "departments", departments(orgs, byId));
     }
 
     private List<Department> departments(List<Department> orgs, Map<String, Department> byId) {
@@ -259,7 +263,7 @@ public class AccountSetServiceImpl implements AccountSetService {
         List<AccountSet> accounts = new ArrayList<>();
         for (Department node : accountNodes) {
             AccountSet account = toAccountSet(node);
-            account.setDepartments(buildTree(grouped.getOrDefault(node.getId(), List.of())));
+            account.setDepartments(buildTree(grouped.getOrDefault(node.getId(), Java8Compat.listOf())));
             accounts.add(account);
         }
         return accounts;

@@ -3,6 +3,10 @@
  */
 package com.crown.expense.service.resource.impl;
 
+
+
+import java.util.stream.Collectors;
+import com.crown.expense.common.Java8Compat;
 import com.crown.expense.common.PageResult;
 import com.crown.expense.common.ApiException;
 import com.crown.expense.pojo.resource.Supplier;
@@ -47,7 +51,7 @@ public class SupplierServiceImpl implements SupplierService {
 
     /** 空字符串过滤条件转为 null，表示不限制。 */
     private static String filterValue(String value) {
-        if (value == null || value.isBlank()) return null;
+        if (value == null || Java8Compat.isBlank(value)) return null;
         return value.trim();
     }
 
@@ -60,7 +64,7 @@ public class SupplierServiceImpl implements SupplierService {
     public Supplier save(String id, Supplier body, Actor actor) {
         Supplier supplier = body == null ? new Supplier() : body;
         String requested = id != null ? id : supplier.getId();
-        supplier.setId(requested == null || requested.isBlank() ? UUID.randomUUID().toString() : requested);
+        supplier.setId(requested == null || Java8Compat.isBlank(requested) ? UUID.randomUUID().toString() : requested);
         supplier.setCode(emptyIfNull(supplier.getCode()));
         supplier.setName(emptyIfNull(supplier.getName()));
         supplier.setShortName(emptyIfNull(supplier.getShortName()));
@@ -82,7 +86,7 @@ public class SupplierServiceImpl implements SupplierService {
         if (suppliers == null || suppliers.isEmpty()) return 0;
         Set<String> codes = new HashSet<>();
         for (Supplier supplier : suppliers) {
-            supplier.setId(supplier.getId() == null || supplier.getId().isBlank() ? UUID.randomUUID().toString() : supplier.getId());
+            supplier.setId(supplier.getId() == null || Java8Compat.isBlank(supplier.getId()) ? UUID.randomUUID().toString() : supplier.getId());
             supplier.setCode(emptyIfNull(supplier.getCode()).trim());
             supplier.setName(emptyIfNull(supplier.getName()).trim());
             supplier.setShortName(emptyIfNull(supplier.getShortName()).trim());
@@ -96,7 +100,7 @@ public class SupplierServiceImpl implements SupplierService {
         int imported = 0;
         for (int start = 0; start < suppliers.size(); start += 250) {
             List<Supplier> batch = suppliers.subList(start, Math.min(start + 250, suppliers.size()));
-            List<String> existing = mapper.findExistingCodes(actor.organizationId(), batch.stream().map(Supplier::getCode).toList());
+            List<String> existing = mapper.findExistingCodes(actor.organizationId(), batch.stream().map(Supplier::getCode).collect(Collectors.toList()));
             if (!existing.isEmpty()) throw ApiException.conflict("供应商编码已存在：" + existing.get(0));
             imported += mapper.upsertBatch(batch, actor.organizationId(), actor.id());
         }

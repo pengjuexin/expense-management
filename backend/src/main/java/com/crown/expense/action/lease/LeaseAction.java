@@ -5,10 +5,11 @@ package com.crown.expense.action.lease;
 
 import com.crown.expense.service.lease.LeaseService;
 import com.crown.expense.common.ApiEnvelope;
+import com.crown.expense.security.Actor;
 import com.crown.expense.security.ActorProvider;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
-import jakarta.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
@@ -33,7 +34,7 @@ public class LeaseAction {
                                @RequestParam(required = false) String status,
                                @RequestParam(required = false) String range,
                                HttpServletRequest request) {
-        var actor = actors.current(request);
+        Actor actor = actors.current(request);
         return ApiEnvelope.ok(leaseService.page(pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize,
                 store, lessor, invoice, contractNo, status, range, actor));
     }

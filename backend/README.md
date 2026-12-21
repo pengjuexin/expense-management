@@ -46,11 +46,11 @@ POST /api/documents/{type}/{id}/submit
 
 迁移期间按业务域逐步移动，HTTP 路径、请求/响应结构、事务语义和组织隔离行为保持兼容；每个域完成后执行编译和现有接口行为核对。
 
-按当前 React 前端 `src/services/api.js` 提供接口，目标数据库为 OceanBase MySQL 模式。项目使用 Java 17、Gradle、Spring Boot 3.5 和 MyBatis；没有引入 JumpBase/BBIP 私有依赖，身份认证和外部集成通过适配点接入。
+按当前 React 前端 `src/services/api.js` 提供接口，目标数据库为 OceanBase MySQL 模式。项目使用 Java 8、Gradle 5.2.1、Spring Boot 2.2.13 和 MyBatis 2.1.4；没有引入 JumpBase/BBIP 私有依赖，身份认证和外部集成通过适配点接入。
 
 ## 本地运行
 
-准备 Java 17、Gradle 8.14.3，以及 OceanBase MySQL 租户。先创建并切换到业务库，再使用 OceanBase/MySQL 客户端执行以下建表和种子 SQL：
+准备 OpenJDK 1.8（需将 JAVA_HOME 指向 JDK 8）、Gradle 5.2.1（项目自带 Gradle Wrapper），以及 OceanBase MySQL 租户。先创建并切换到业务库，再使用 OceanBase/MySQL 客户端执行以下建表和种子 SQL：
 
 ```text
 ../sql/schema-oceanbase-mysql.sql

@@ -10,7 +10,7 @@ import com.crown.expense.common.ApiException;
 import com.crown.expense.security.Actor;
 import com.crown.expense.security.ActorProvider;
 import com.fasterxml.jackson.databind.JsonNode;
-import jakarta.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -83,7 +83,13 @@ public class FinanceAction {
     /** 执行业务处理；关键参数：id、request。 */
     public ResponseEntity<Resource> download(@PathVariable String id, HttpServletRequest request) {
         AttachmentService.Download attachment = attachments.download(id, actors.current(request));
-        return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + java.net.URLEncoder.encode(attachment.name(), java.nio.charset.StandardCharsets.UTF_8))
+        String encodedName;
+        try {
+            encodedName = java.net.URLEncoder.encode(attachment.name(), java.nio.charset.StandardCharsets.UTF_8.name());
+        } catch (java.io.UnsupportedEncodingException ignored) {
+            encodedName = attachment.name();
+        }
+        return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + encodedName)
                 .contentType(MediaType.parseMediaType(attachment.contentType())).body(new FileSystemResource(attachment.file()));
     }
 

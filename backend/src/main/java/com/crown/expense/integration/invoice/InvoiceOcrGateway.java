@@ -14,5 +14,29 @@ public interface InvoiceOcrGateway {
      */
     List<OcrResult> query(List<String> attachmentIds);
 
-    record OcrResult(String attachmentId, boolean completed, String status, String message, List<JsonNode> items) { }
+    final class OcrResult {
+        private final String attachmentId;
+        private final boolean completed;
+        private final String status;
+        private final String message;
+        private final List<JsonNode> items;
+
+        public OcrResult(String attachmentId, boolean completed, String status, String message, List<JsonNode> items) {
+            this.attachmentId = attachmentId;
+            this.completed = completed;
+            this.status = status;
+            this.message = message;
+            this.items = items;
+        }
+
+        public String attachmentId() { return attachmentId; }
+
+        public boolean completed() { return completed; }
+
+        public String status() { return status; }
+
+        public String message() { return message; }
+
+        public List<JsonNode> items() { return items; }
+    }
 }

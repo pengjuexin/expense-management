@@ -3,6 +3,10 @@
  */
 package com.crown.expense.service.finance.impl;
 
+
+
+import java.util.stream.Collectors;
+import com.crown.expense.common.Java8Compat;
 import com.crown.expense.dao.finance.FinanceMapper;
 import com.crown.expense.integration.finance.U9VoucherGateway;
 import com.crown.expense.integration.invoice.InvoiceVerifyGateway;
@@ -48,19 +52,19 @@ public class FinanceServiceImpl implements FinanceService {
     @Value("${app.finance.payment.mock:false}")
     private boolean mockPaymentEnabled;
     /** 发票类型编码，与前端下拉框及税局查验口径保持一致。 */
-    private static final Set<String> INVOICE_TYPES = Set.of(
+    private static final Set<String> INVOICE_TYPES = Java8Compat.setOf(
             "01", "02", "03", "04", "11", "14", "15", "61", "72", "83");
     /** 这些发票类型必须填写金额(含税)和不含税金额。 */
-    private static final Set<String> NET_AMOUNT_REQUIRED_TYPES = Set.of("01", "03", "15");
+    private static final Set<String> NET_AMOUNT_REQUIRED_TYPES = Java8Compat.setOf("01", "03", "15");
     /** 这些发票类型的查验金额(je)取不含税金额，其余类型取金额(含税)。 */
-    private static final Set<String> NET_AMOUNT_VERIFY_TYPES = Set.of("01", "03");
+    private static final Set<String> NET_AMOUNT_VERIFY_TYPES = Java8Compat.setOf("01", "03");
     /** 这些发票类型必须填写 6 位校验码。 */
-    private static final Set<String> CHECK_CODE_REQUIRED_TYPES = Set.of("04", "11", "14");
+    private static final Set<String> CHECK_CODE_REQUIRED_TYPES = Java8Compat.setOf("04", "11", "14");
     /** 这些发票不单独生成进项税分录，税额计入费用分录。 */
-    private static final Set<String> INPUT_TAX_EXCLUDED_TYPES = Set.of("02", "04", "11", "15");
+    private static final Set<String> INPUT_TAX_EXCLUDED_TYPES = Java8Compat.setOf("02", "04", "11", "15");
     private static final String ENGINEERING_EXPENSE_CASH_FLOW = "处置固定资产、无形资产和其他长期资产所收回的现金净额";
     private static final String OPERATING_EXPENSE_CASH_FLOW = "支付其他与经营活动有关的现金";
-    private static final Map<String, String> PAYMENT_SUBJECT_NAMES = Map.of(
+    private static final Map<String, String> PAYMENT_SUBJECT_NAMES = Java8Compat.mapOf(
             "100201", "基本账户", "100202", "一般账户", "100203", "其他账户");
     private final FinanceMapper mapper;
     private final Jsons jsons;
@@ -94,7 +98,7 @@ public class FinanceServiceImpl implements FinanceService {
     /** 执行业务处理；关键参数：actor。 */
     @Override
     public List<JsonNode> vouchers(Actor actor) {
-        return mapper.vouchers(actor.organizationId()).stream().map(this::voucherFromRecord).map(row -> (JsonNode) row).toList();
+        return mapper.vouchers(actor.organizationId()).stream().map(this::voucherFromRecord).map(row -> (JsonNode) row).collect(Collectors.toList());
     }
 
     /** 按页读取凭证列表。 */
@@ -112,7 +116,7 @@ public class FinanceServiceImpl implements FinanceService {
             row.put("canSimulatePayment", cashierCanSimulatePayment
                     && "UNPAID".equalsIgnoreCase(text(record.get("paymentStatus"))));
             return (JsonNode) row;
-        }).toList();
+        }).collect(Collectors.toList());
         return new PageResult<>(safePage, safeSize, total, rows);
     }
 
@@ -238,7 +242,7 @@ public class FinanceServiceImpl implements FinanceService {
         if (!invoice.isObject() || invoice.size() == 0) throw ApiException.badRequest("请提供一张发票");
         String documentId = jsons.text(body, "documentId", "").trim();
         String documentType = jsons.text(body, "documentType", "REIMBURSEMENT").trim().toUpperCase();
-        if (!documentId.isBlank()) documents.assertCanVerifyInvoices(documentType, documentId, actor);
+        if (!Java8Compat.isBlank(documentId)) documents.assertCanVerifyInvoices(documentType, documentId, actor);
         return verifyInvoiceRow(documentType, documentId, invoice, actor);
     }
 
@@ -248,18 +252,18 @@ public class FinanceServiceImpl implements FinanceService {
         String documentId = jsons.text(body, "documentId", "").trim();
         String type = jsons.text(body, "documentType", "REIMBURSEMENT").trim().toUpperCase();
         JsonNode invoices = body.path("invoices");
-        if (documentId.isBlank() || !invoices.isArray() || invoices.isEmpty() || invoices.size() > 20) {
+        if (Java8Compat.isBlank(documentId) || !invoices.isArray() || invoices.isEmpty() || invoices.size() > 20) {
             throw ApiException.badRequest("批量查验需要单据 ID，每批支持 1 至 20 张发票");
         }
         Set<String> numbers = new java.util.HashSet<>();
         for (JsonNode invoice : invoices) {
             if (!invoice.isObject() || invoice.isEmpty()) throw ApiException.badRequest("发票信息不能为空");
             String number = InvoiceDetailService.row(invoice).invoiceNo();
-            if (!number.isBlank() && !numbers.add(number)) throw ApiException.badRequest("批次内发票号码重复：" + number);
+            if (!Java8Compat.isBlank(number) && !numbers.add(number)) throw ApiException.badRequest("批次内发票号码重复：" + number);
         }
         documents.assertCanVerifyInvoices(type, documentId, actor);
         ObjectNode response = jsons.mapper().createObjectNode();
-        var results = response.putArray("results");
+        ArrayNode results = response.putArray("results");
         for (JsonNode invoice : invoices) {
             results.add(verifyInvoiceRow(type, documentId, invoice, actor));
         }
@@ -276,7 +280,7 @@ public class FinanceServiceImpl implements FinanceService {
             // 同编号发票已在其他审批中或审批完成的单据中使用时，不允许再次写入/查验。
             error = invoiceDetails.activeWorkflowConflict(actor.organizationId(), row.invoiceNo(), documentId);
         }
-        if (error == null && !documentId.isBlank()) {
+        if (error == null && !Java8Compat.isBlank(documentId)) {
             InvoiceDetailService.InvoiceDetail own = invoiceDetails.findByDocumentAndInvoiceNo(
                     actor.organizationId(), documentType, documentId, row.invoiceNo());
             if (own != null && own.passed() && InvoiceDetailService.sameInvoice(own, row)) {
@@ -304,11 +308,11 @@ public class FinanceServiceImpl implements FinanceService {
             InvoiceVerifyGateway.Outcome outcome = invoiceGateway.verify(new InvoiceVerifyGateway.InvoiceQuery(
                     row.invoiceCode(), row.invoiceNo(), row.invoiceDate(), verifyAmount, row.checkCode()));
             valid = outcome != null && outcome.passed();
-            message = outcome == null || outcome.message() == null || outcome.message().isBlank()
+            message = outcome == null || outcome.message() == null || Java8Compat.isBlank(outcome.message())
                     ? (valid ? "查验通过" : "未获取到查验结果") : outcome.message();
         }
 
-        if (!documentId.isBlank() && !reused && !row.invoiceNo().isBlank()) {
+        if (!Java8Compat.isBlank(documentId) && !reused && !Java8Compat.isBlank(row.invoiceNo())) {
             invoiceDetails.upsertVerification(actor.organizationId(), documentType, documentId, row,
                     valid ? "PASSED" : "FAILED", message);
         }
@@ -325,14 +329,14 @@ public class FinanceServiceImpl implements FinanceService {
     /** 校验单张发票的必填要素、长度、日期格式和金额精度。 */
     private String validateInvoiceRow(InvoiceDetailService.InvoiceRow row) {
         if (!INVOICE_TYPES.contains(row.invoiceType())) return "请选择有效的发票类型";
-        if (row.invoiceCode().isBlank()) return "发票代码不能为空";
+        if (Java8Compat.isBlank(row.invoiceCode())) return "发票代码不能为空";
         if (row.invoiceCode().length() > 32) return "发票代码长度不能超过32个字符";
-        if (row.invoiceNo().isBlank()) return "发票号码不能为空";
+        if (Java8Compat.isBlank(row.invoiceNo())) return "发票号码不能为空";
         if (row.invoiceNo().length() > 64) return "发票号码长度不能超过64个字符";
-        if (row.taxRate().isBlank()) return "税率不能为空";
+        if (Java8Compat.isBlank(row.taxRate())) return "税率不能为空";
         if (row.taxRate().length() > 32) return "税率长度不能超过32个字符";
         if (row.checkCode().length() > 64) return "校验码长度不能超过64个字符";
-        if (row.invoiceDate().isBlank()) return "开票日期不能为空";
+        if (Java8Compat.isBlank(row.invoiceDate())) return "开票日期不能为空";
         try {
             LocalDate.parse(row.invoiceDate());
         } catch (DateTimeParseException exception) {
@@ -347,7 +351,7 @@ public class FinanceServiceImpl implements FinanceService {
             if (netError != null) return netError;
         }
         if (CHECK_CODE_REQUIRED_TYPES.contains(row.invoiceType())) {
-            if (row.checkCode().isBlank()) return "校验码不能为空";
+            if (Java8Compat.isBlank(row.checkCode())) return "校验码不能为空";
             if (!row.checkCode().matches("\\d{6}")) return "校验码应为 6 位数字";
         }
         return null;
@@ -365,7 +369,7 @@ public class FinanceServiceImpl implements FinanceService {
     @Override
     public JsonNode recognizeInvoice(JsonNode body, Actor actor) {
         String attachmentId = jsons.text(body, "attachmentId", "").trim();
-        if (attachmentId.isBlank()) throw ApiException.badRequest("发票附件不能为空");
+        if (Java8Compat.isBlank(attachmentId)) throw ApiException.badRequest("发票附件不能为空");
         ocrTasks.submit(actor.organizationId(), attachmentId);
         ObjectNode result = jsons.mapper().createObjectNode();
         result.put("attachmentId", attachmentId);
@@ -398,7 +402,7 @@ public class FinanceServiceImpl implements FinanceService {
         List<String> attachmentIds = new ArrayList<>();
         for (JsonNode idNode : jsons.array(body.path("attachmentIds"))) {
             String attachmentId = idNode.asText("").trim();
-            if (!attachmentId.isBlank()) attachmentIds.add(attachmentId);
+            if (!Java8Compat.isBlank(attachmentId)) attachmentIds.add(attachmentId);
         }
         return attachmentIds;
     }
@@ -413,7 +417,7 @@ public class FinanceServiceImpl implements FinanceService {
         Map<String, String> numbers = new LinkedHashMap<>();
         for (JsonNode invoice : rows) {
             String invoiceNo = jsons.text(invoice, "invoiceNo", "").trim();
-            if (invoiceNo.isBlank()) continue;
+            if (Java8Compat.isBlank(invoiceNo)) continue;
             String normalized = InvoiceDetailService.normalizeInvoiceNo(invoiceNo);
             if (numbers.putIfAbsent(normalized, invoiceNo) != null) {
                 throw ApiException.conflict("单据内发票号码重复：" + invoiceNo);
@@ -459,7 +463,7 @@ public class FinanceServiceImpl implements FinanceService {
         String departmentName = formData.path("department").asText(document.path("department").asText(""));
         List<Department> departmentRows = accountSets.departments(actor);
         Department department;
-        if (!departmentId.isBlank()) {
+        if (!Java8Compat.isBlank(departmentId)) {
             Department selectedDepartment = departmentRows.stream()
                     .filter(item -> departmentId.equals(item.getId()))
                     .filter(item -> accountSetCode.equals(item.getAccountSetCode()))
@@ -477,10 +481,10 @@ public class FinanceServiceImpl implements FinanceService {
             // 兼容尚未保存 departmentId 的历史单据。
             List<Department> legacyMatches = departmentRows.stream()
                     .filter(item -> departmentName.equals(item.getName()))
-                    .filter(item -> accountSetCode.isBlank() || accountSetCode.equals(item.getAccountSetCode()))
+                    .filter(item -> Java8Compat.isBlank(accountSetCode) || accountSetCode.equals(item.getAccountSetCode()))
                     .filter(item -> departmentRows.stream()
                             .noneMatch(child -> item.getId().equals(child.getParentId())))
-                    .toList();
+                    .collect(Collectors.toList());
             if (legacyMatches.size() > 1) {
                 throw ApiException.badRequest("历史单据的所属部门无法唯一确定，请核对账套和部门");
             }
@@ -492,17 +496,17 @@ public class FinanceServiceImpl implements FinanceService {
                 ? departmentName : departmentFullPath(departmentRows, department);
 
         String applicantId = document.path("applicantId").asText("");
-        Staff applicantStaff = applicantId.isBlank() ? null : staffService.get(applicantId, actor);
+        Staff applicantStaff = Java8Compat.isBlank(applicantId) ? null : staffService.get(applicantId, actor);
         if (applicantStaff == null) {
             String applicantName = document.path("applicantName").asText("");
-            if (!applicantName.isBlank()) {
+            if (!Java8Compat.isBlank(applicantName)) {
                 List<Staff> matches = staffService.list(actor).stream()
                         .filter(item -> applicantName.equals(item.getName()))
-                        .toList();
+                        .collect(Collectors.toList());
                 if (matches.size() == 1) applicantStaff = matches.get(0);
             }
         }
-        if (applicantStaff == null && (applicantId.isBlank()
+        if (applicantStaff == null && (Java8Compat.isBlank(applicantId)
                 || roleResolver.actorIds(roleResolver.context(actor), actor).contains(applicantId))) {
             applicantStaff = staffService.getCurrent(actor);
         }
@@ -534,8 +538,8 @@ public class FinanceServiceImpl implements FinanceService {
             paymentSubjectName = text(paymentMethod.get("subjectName"));
             paymentChannelName = text(paymentMethod.get("paymentChannelName"));
             paymentAuxiliaryAccount = text(paymentMethod.get("auxiliaryAccount"));
-            if (!PAYMENT_SUBJECT_NAMES.containsKey(paymentSubjectCode) || paymentChannelName.isBlank()
-                    || paymentAuxiliaryAccount.isBlank()) {
+            if (!PAYMENT_SUBJECT_NAMES.containsKey(paymentSubjectCode) || Java8Compat.isBlank(paymentChannelName)
+                    || Java8Compat.isBlank(paymentAuxiliaryAccount)) {
                 throw ApiException.badRequest("当前账套配置的支付方式信息不完整，请先完善银行名称/支付途径和支付账号");
             }
         }
@@ -585,7 +589,7 @@ public class FinanceServiceImpl implements FinanceService {
                         formData.path("summary").asText(""), document.path("summary").asText(""));
                 String projectName = firstNonBlank(expense.path("feeType").asText(""),
                         expense.path("projectName").asText(""));
-                String lineSummary = projectName.isBlank() || baseSummary.isBlank()
+                String lineSummary = Java8Compat.isBlank(projectName) || Java8Compat.isBlank(baseSummary)
                         ? firstNonBlank(baseSummary, projectName)
                         : baseSummary + "-" + projectName;
 
@@ -722,8 +726,8 @@ public class FinanceServiceImpl implements FinanceService {
 
     private JsonNode jsonValue(Object value) {
         if (value == null) return null;
-        if (value instanceof JsonNode node) return node;
-        if (value instanceof byte[] bytes) return jsons.parse(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
+        if (value instanceof JsonNode) return (JsonNode) value;
+        if (value instanceof byte[]) return jsons.parse(new String((byte[]) value, java.nio.charset.StandardCharsets.UTF_8));
         return jsons.parse(value.toString());
     }
 
@@ -732,13 +736,13 @@ public class FinanceServiceImpl implements FinanceService {
     }
 
     private int integer(Object value) {
-        if (value instanceof Number number) return number.intValue();
+        if (value instanceof Number) return ((Number) value).intValue();
         try { return Integer.parseInt(text(value)); } catch (NumberFormatException ignored) { return 0; }
     }
 
     private boolean booleanValue(Object value) {
-        if (value instanceof Boolean bool) return bool;
-        if (value instanceof Number number) return number.intValue() != 0;
+        if (value instanceof Boolean) return (Boolean) value;
+        if (value instanceof Number) return ((Number) value).intValue() != 0;
         return "1".equals(value) || "true".equalsIgnoreCase(text(value));
     }
 
@@ -746,7 +750,7 @@ public class FinanceServiceImpl implements FinanceService {
         JsonNode value = node.path(field);
         if (value.isNumber()) return value.decimalValue();
         String text = value.asText("").trim();
-        if (text.isBlank()) return BigDecimal.ZERO;
+        if (Java8Compat.isBlank(text)) return BigDecimal.ZERO;
         try { return new BigDecimal(text); } catch (NumberFormatException ignored) { return BigDecimal.ZERO; }
     }
 
@@ -755,7 +759,7 @@ public class FinanceServiceImpl implements FinanceService {
             target.put(field, BigDecimal.ZERO);
             return;
         }
-        try { target.put(field, value instanceof BigDecimal decimal ? decimal : new BigDecimal(value.toString())); }
+        try { target.put(field, value instanceof BigDecimal ? (BigDecimal) value : new BigDecimal(value.toString())); }
         catch (NumberFormatException ignored) { target.put(field, BigDecimal.ZERO); }
     }
 
@@ -774,7 +778,7 @@ public class FinanceServiceImpl implements FinanceService {
     }
 
     private JsonNode selectAccountMapping(JsonNode mappings, String departmentCategory) {
-        if (departmentCategory == null || departmentCategory.isBlank()) {
+        if (departmentCategory == null || Java8Compat.isBlank(departmentCategory)) {
             throw ApiException.badRequest("单据所属部门未配置部门费用分类，无法匹配科目映射");
         }
         List<JsonNode> candidates = new ArrayList<>();
@@ -799,7 +803,7 @@ public class FinanceServiceImpl implements FinanceService {
         Set<String> visited = new java.util.HashSet<>();
         Department current = leaf;
         while (current != null && current.getId() != null && visited.add(current.getId())) {
-            if (current.getName() != null && !current.getName().isBlank()) {
+            if (current.getName() != null && !Java8Compat.isBlank(current.getName())) {
                 hierarchy.add(current.getName().trim());
             }
             current = current.getParentId() == null ? null : departmentsById.get(current.getParentId());
@@ -807,7 +811,7 @@ public class FinanceServiceImpl implements FinanceService {
         java.util.Collections.reverse(hierarchy);
 
         String accountSetName = leaf.getAccountSetName();
-        if (accountSetName != null && !accountSetName.isBlank()
+        if (accountSetName != null && !Java8Compat.isBlank(accountSetName)
                 && (hierarchy.isEmpty() || !accountSetName.trim().equals(hierarchy.get(0)))) {
             hierarchy.add(0, accountSetName.trim());
         }
@@ -819,7 +823,7 @@ public class FinanceServiceImpl implements FinanceService {
                                    String employeeStaffId, String supplierCode, String projectCode, String bankAccount,
                                    String businessPersonStaffId, String summary, BigDecimal debit, BigDecimal credit) {
         String baseCode = mapping.path("subjectCode").asText("");
-        if (baseCode.isBlank()) throw ApiException.badRequest("科目映射缺少科目代码，无法生成凭证");
+        if (Java8Compat.isBlank(baseCode)) throw ApiException.badRequest("科目映射缺少科目代码，无法生成凭证");
         boolean supplier = hasAuxiliary(mapping, "供应商");
         boolean department = hasAuxiliary(mapping, "部门");
         boolean employee = hasAuxiliary(mapping, "员工") || hasAuxiliary(mapping, "个人");
@@ -896,7 +900,7 @@ public class FinanceServiceImpl implements FinanceService {
                 rentInvoiceForm.path("prepaymentDocumentNo").asText(""),
                 rentInvoiceForm.path("prepayDocumentNo").asText(""),
                 rentInvoiceForm.path("relatedAdvanceDocumentNo").asText(""));
-        if (advanceNo.isBlank()) throw ApiException.badRequest("租金回票缺少关联的租金预付款单");
+        if (Java8Compat.isBlank(advanceNo)) throw ApiException.badRequest("租金回票缺少关联的租金预付款单");
 
         JsonNode advance = documents.findByDocumentNo("ADVANCE", advanceNo, actor.organizationId());
         String advanceNodeId = firstNonBlank(advance.path("businessTypeId").asText(""),
@@ -905,7 +909,7 @@ public class FinanceServiceImpl implements FinanceService {
             throw ApiException.badRequest("关联单据不是租金预付款申请单");
         }
         String advanceId = firstNonBlank(advance.path("documentId").asText(""), advance.path("id").asText(""));
-        if (advanceId.isBlank()) throw ApiException.badRequest("未找到关联租金预付款单的单据编号");
+        if (Java8Compat.isBlank(advanceId)) throw ApiException.badRequest("未找到关联租金预付款单的单据编号");
 
         for (Map<String, Object> voucher : mapper.voucherForDocument(actor.organizationId(), "ADVANCE", advanceId)) {
             JsonNode entries = jsonValue(voucher.get("entriesJson"));
@@ -944,7 +948,7 @@ public class FinanceServiceImpl implements FinanceService {
     }
 
     private BigDecimal decimalTaxRate(String value) {
-        if (value == null || value.isBlank()) return BigDecimal.ZERO;
+        if (value == null || Java8Compat.isBlank(value)) return BigDecimal.ZERO;
         try {
             BigDecimal rate = new BigDecimal(value.replace("%", "").trim());
             if (rate.signum() <= 0) return BigDecimal.ZERO;
@@ -960,9 +964,9 @@ public class FinanceServiceImpl implements FinanceService {
         String safeChannelName = paymentChannelName == null ? "" : paymentChannelName.trim();
         String auxiliaryName = bankAuxiliaryName(subjectCode, safeChannelName, safeBankAccount);
         String subject = "银行存款┆" + subjectName
-                + (auxiliaryName.isBlank() ? "" : "｜" + auxiliaryName);
+                + (Java8Compat.isBlank(auxiliaryName) ? "" : "｜" + auxiliaryName);
         String code = accountCombinationCode(subjectCode, "0", "0", "0", "0",
-                safeBankAccount.isBlank() ? "0" : safeBankAccount, "0");
+                Java8Compat.isBlank(safeBankAccount) ? "0" : safeBankAccount, "0");
         ObjectNode line = jsons.mapper().createObjectNode();
         line.put("summary", summary);
         line.put("subject", subject);
@@ -981,12 +985,12 @@ public class FinanceServiceImpl implements FinanceService {
         String channel = paymentChannelName == null ? "" : paymentChannelName.trim();
         String value = account == null ? "" : account.trim();
         String suffix = lastFourDigits(value);
-        return switch (subjectCode) {
-            case "100201" -> channel + "基本户" + suffix;
-            case "100202" -> channel + suffix;
-            case "100203" -> value.matches("\\d+") ? channel + suffix : channel;
-            default -> channel + suffix;
-        };
+        switch (subjectCode) {
+            case "100201": return channel + "基本户" + suffix;
+            case "100202": return channel + suffix;
+            case "100203": return value.matches("\\d+") ? channel + suffix : channel;
+            default: return channel + suffix;
+        }
     }
 
     private String lastFourDigits(String value) {
@@ -1035,7 +1039,7 @@ public class FinanceServiceImpl implements FinanceService {
     }
 
     private String requireAuxiliary(String value, String label) {
-        if (value == null || value.isBlank()) throw ApiException.badRequest("缺少" + label + "辅助核算信息，无法生成凭证");
+        if (value == null || Java8Compat.isBlank(value)) throw ApiException.badRequest("缺少" + label + "辅助核算信息，无法生成凭证");
         return value.trim();
     }
 
@@ -1044,7 +1048,7 @@ public class FinanceServiceImpl implements FinanceService {
     }
 
     private String firstNonBlank(String... values) {
-        for (String value : values) if (value != null && !value.isBlank()) return value.trim();
+        for (String value : values) if (value != null && !Java8Compat.isBlank(value)) return value.trim();
         return "";
     }
 
@@ -1053,7 +1057,7 @@ public class FinanceServiceImpl implements FinanceService {
         Map<String, List<JsonNode>> pairs = new HashMap<>();
         for (JsonNode line : lines) {
             String pairId = line.path("wireFeePairId").asText("");
-            if (!line.path("wireFee").asBoolean(false) || pairId.isBlank()) continue;
+            if (!line.path("wireFee").asBoolean(false) || Java8Compat.isBlank(pairId)) continue;
             pairs.computeIfAbsent(pairId, ignored -> new ArrayList<>()).add(line);
         }
         return !pairs.isEmpty() && pairs.values().stream().allMatch(pair -> {
@@ -1068,7 +1072,7 @@ public class FinanceServiceImpl implements FinanceService {
     private boolean hasWireFeeLines(JsonNode lines) {
         if (lines == null || !lines.isArray()) return false;
         for (JsonNode line : lines) {
-            if (line.path("wireFee").asBoolean(false) || !line.path("wireFeePairId").asText("").isBlank()) return true;
+            if (line.path("wireFee").asBoolean(false) || !Java8Compat.isBlank(line.path("wireFeePairId").asText(""))) return true;
         }
         return false;
     }
@@ -1081,9 +1085,9 @@ public class FinanceServiceImpl implements FinanceService {
 
     private BigDecimal lineAmount(JsonNode line, String field, String fallback) {
         JsonNode value = line.path(field);
-        if (value.isMissingNode() || value.isNull() || value.asText().isBlank()) value = line.path(fallback);
+        if (value.isMissingNode() || value.isNull() || Java8Compat.isBlank(value.asText())) value = line.path(fallback);
         String text = value.asText("0").replace(",", "").trim();
-        if (text.isBlank()) return BigDecimal.ZERO;
+        if (Java8Compat.isBlank(text)) return BigDecimal.ZERO;
         try {
             return new BigDecimal(text);
         } catch (NumberFormatException ignored) {
@@ -1094,11 +1098,11 @@ public class FinanceServiceImpl implements FinanceService {
     /** 执行业务处理；关键参数：status。 */
     private String statusLabel(String status, String paymentStatus) {
         if ("UNPAID".equalsIgnoreCase(paymentStatus)) return "未付款";
-        return switch (status) {
-            case "PUSHED", "SUCCESS", "COMPLETED" -> "已推送";
-            case "FAILED", "PUSH_FAILED", "ERROR" -> "推送失败";
-            case "GENERATED", "PENDING" -> "PAID".equalsIgnoreCase(paymentStatus) ? "已付款" : "已生成";
-            default -> status;
-        };
+        switch (status) {
+            case "PUSHED": case "SUCCESS": case "COMPLETED": return "已推送";
+            case "FAILED": case "PUSH_FAILED": case "ERROR": return "推送失败";
+            case "GENERATED": case "PENDING": return "PAID".equalsIgnoreCase(paymentStatus) ? "已付款" : "已生成";
+            default: return status;
+        }
     }
 }

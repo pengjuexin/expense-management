@@ -3,12 +3,14 @@
  */
 package com.crown.expense.action.config;
 
+
+import com.crown.expense.common.Java8Compat;
 import com.crown.expense.service.config.ConfigService;
 import com.crown.expense.common.ApiEnvelope;
 import com.crown.expense.security.Actor;
 import com.crown.expense.security.ActorProvider;
 import com.fasterxml.jackson.databind.JsonNode;
-import jakarta.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
@@ -65,7 +67,7 @@ public class ConfigAction {
     /** 执行业务处理；关键参数：request。 */
     public ApiEnvelope<Map<String, Long>> activateCatalog(HttpServletRequest request) {
         Actor actor = actors.current(request);
-        return ApiEnvelope.ok(Map.of("versionId", configService.activateCatalog(actor)));
+        return ApiEnvelope.ok(Java8Compat.mapOf("versionId", configService.activateCatalog(actor)));
     }
 
     @PostMapping("/config/forms/{formId}/account-mappings")
@@ -124,12 +126,12 @@ public class ConfigAction {
     @PostMapping("/admin/config/forms/{key}/publish")
     /** 执行业务处理；关键参数：key、body、request。 */
     public ApiEnvelope<Map<String, Long>> publishForm(@PathVariable String key, @RequestBody JsonNode body, HttpServletRequest request) {
-        return ApiEnvelope.ok(Map.of("versionId", configService.publish("form", key, body, actors.current(request))));
+        return ApiEnvelope.ok(Java8Compat.mapOf("versionId", configService.publish("form", key, body, actors.current(request))));
     }
 
     @PostMapping("/admin/config/flows/{key}/publish")
     /** 执行业务处理；关键参数：key、body、request。 */
     public ApiEnvelope<Map<String, Long>> publishFlow(@PathVariable String key, @RequestBody JsonNode body, HttpServletRequest request) {
-        return ApiEnvelope.ok(Map.of("versionId", configService.publish("flow", key, body, actors.current(request))));
+        return ApiEnvelope.ok(Java8Compat.mapOf("versionId", configService.publish("flow", key, body, actors.current(request))));
     }
 }

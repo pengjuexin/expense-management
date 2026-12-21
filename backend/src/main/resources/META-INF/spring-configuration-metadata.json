@@ -119,6 +119,11 @@
       "name": "app.invoice.verify.ca-dll-path",
       "type": "java.lang.String",
       "description": "CA 标准加密动态库路径。"
+    },
+    {
+      "name": "app.finance.payment.mock",
+      "type": "java.lang.Boolean",
+      "description": "是否使用本地模拟付款。"
     }
   ]
 }

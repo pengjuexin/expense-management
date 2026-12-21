@@ -3,11 +3,16 @@
  */
 package com.crown.expense.action.resource;
 
+
+
+import java.util.stream.Collectors;
+import com.crown.expense.common.Java8Compat;
 import com.crown.expense.common.ApiEnvelope;
 import com.crown.expense.pojo.resource.Staff;
+import com.crown.expense.security.Actor;
 import com.crown.expense.security.ActorProvider;
 import com.crown.expense.service.resource.StaffService;
-import jakarta.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -32,7 +37,7 @@ public class StaffAction {
                                 @RequestParam(required = false) String department,
                                 @RequestParam(required = false) String departmentIds,
                                 HttpServletRequest request) {
-        var actor = actors.current(request);
+        Actor actor = actors.current(request);
         return ApiEnvelope.ok(staffService.page(pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize, keyword, status, department,
                 splitValues(departmentIds), actor));
     }
@@ -53,7 +58,7 @@ public class StaffAction {
     }
 
     private java.util.List<String> splitValues(String value) {
-        if (value == null || value.isBlank()) return java.util.List.of();
-        return java.util.Arrays.stream(value.split(",")).map(String::trim).filter(item -> !item.isEmpty()).toList();
+        if (value == null || Java8Compat.isBlank(value)) return Java8Compat.listOf();
+        return java.util.Arrays.stream(value.split(",")).map(String::trim).filter(item -> !item.isEmpty()).collect(Collectors.toList());
     }
 }

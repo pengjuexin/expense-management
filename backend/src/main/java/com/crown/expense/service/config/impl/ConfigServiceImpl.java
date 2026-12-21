@@ -6,6 +6,8 @@
  */
 package com.crown.expense.service.config.impl;
 
+
+import com.crown.expense.common.Java8Compat;
 import com.crown.expense.common.ApiException;
 import com.crown.expense.common.EngineeringSpecialties;
 import com.crown.expense.common.Jsons;
@@ -31,7 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class ConfigServiceImpl implements ConfigService {
-    private static final Map<String, Integer> CATALOG_ROOT_ORDER = Map.of(
+    private static final Map<String, Integer> CATALOG_ROOT_ORDER = Java8Compat.mapOf(
             "REIMBURSEMENT", 0,
             "PREAPPROVAL", 1,
             "ADVANCE", 2,
@@ -60,7 +62,7 @@ public class ConfigServiceImpl implements ConfigService {
     @Override
     public JsonNode applicationCatalog() {
         // 申请单选项需要按科目映射的部门费用分类筛选，这里一并返回映射数据。
-        return buildCatalog(catalogNodes(), mapper.selectAccountMappings(), List.of());
+        return buildCatalog(catalogNodes(), mapper.selectAccountMappings(), Java8Compat.listOf());
     }
 
     @Override
@@ -68,8 +70,8 @@ public class ConfigServiceImpl implements ConfigService {
         Map<String, Object> row = mapper.selectCatalogConfigNode(nodeId);
         if (row == null) return null;
         List<Map<String, Object>> allowed = includePreapprovalTypes && bool(row.get("require_preapproval"))
-                ? mapper.selectNodePreapprovalForms(nodeId) : List.of();
-        return buildCatalog(List.of(row), List.of(), allowed).get(0).path("other");
+                ? mapper.selectNodePreapprovalForms(nodeId) : Java8Compat.listOf();
+        return buildCatalog(Java8Compat.listOf(row), Java8Compat.listOf(), allowed).get(0).path("other");
     }
 
     @Override
@@ -80,8 +82,8 @@ public class ConfigServiceImpl implements ConfigService {
             throw ApiException.notFound("表单不存在或已停用");
         }
         List<Map<String, Object>> allowed = bool(row.get("require_preapproval"))
-                ? mapper.selectNodePreapprovalForms(nodeId) : List.of();
-        JsonNode node = buildCatalog(List.of(row), mapper.selectNodeAccountMappings(nodeId), allowed).get(0);
+                ? mapper.selectNodePreapprovalForms(nodeId) : Java8Compat.listOf();
+        JsonNode node = buildCatalog(Java8Compat.listOf(row), mapper.selectNodeAccountMappings(nodeId), allowed).get(0);
         ObjectNode result = jsons.mapper().createObjectNode();
         result.set("node", node);
         result.set("form", activeForm(nodeId, nodeConfiguration(nodeId, "form_config_id", row)));
@@ -108,7 +110,7 @@ public class ConfigServiceImpl implements ConfigService {
     @Override
     @Transactional
     public void renameCatalogNode(String nodeId, String nodeName, Actor actor) {
-        if (nodeName == null || nodeName.isBlank()) throw ApiException.badRequest("名称不能为空");
+        if (nodeName == null || Java8Compat.isBlank(nodeName)) throw ApiException.badRequest("名称不能为空");
         if (mapper.catalogNodeExists(nodeId) == 0) throw ApiException.notFound("菜单或表单节点不存在");
         mapper.updateCatalogNodeName(nodeId, nodeName.trim());
     }
@@ -199,7 +201,7 @@ public class ConfigServiceImpl implements ConfigService {
     private void validateMappingDimension(String formId, String mappingId, JsonNode mapping) {
         String departmentCategory = mapping.path("departmentFeeCategory")
                 .asText(mapping.path("departmentCategory").asText("")).trim();
-        if (departmentCategory.isBlank()) throw ApiException.badRequest("请选择部门费用分类");
+        if (Java8Compat.isBlank(departmentCategory)) throw ApiException.badRequest("请选择部门费用分类");
         for (Map<String, Object> existing : mapper.selectNodeAccountMappings(formId)) {
             if (mappingId != null && mappingId.equals(value(existing, "mapping_id"))) continue;
             if (departmentCategory.equals(value(existing, "department_fee_category"))) {
@@ -209,7 +211,7 @@ public class ConfigServiceImpl implements ConfigService {
     }
 
     private ObjectNode normalizedMapping(JsonNode mapping, String mappingId, String formName) {
-        if (mappingId == null || mappingId.isBlank()) throw ApiException.badRequest("科目映射标识不能为空");
+        if (mappingId == null || Java8Compat.isBlank(mappingId)) throw ApiException.badRequest("科目映射标识不能为空");
         ObjectNode saved = jsons.object(mapping);
         saved.put("id", mappingId);
         saved.put("feeType", formName);
@@ -275,7 +277,7 @@ public class ConfigServiceImpl implements ConfigService {
         if (!preapprovalIds.isArray()) preapprovalIds = source.path("preapprovalFormIds");
         for (int i = 0; preapprovalIds.isArray() && i < preapprovalIds.size(); i++) {
             String formId = preapprovalIds.get(i).asText("");
-            if (!formId.isBlank()) preapprovalLinks.add(new PreapprovalLink(id, formId, i));
+            if (!Java8Compat.isBlank(formId)) preapprovalLinks.add(new PreapprovalLink(id, formId, i));
         }
 
         if ("FORM".equals(row.get("nodeKind"))) {
@@ -290,7 +292,23 @@ public class ConfigServiceImpl implements ConfigService {
         }
     }
 
-    private record PreapprovalLink(String nodeId, String preapprovalNodeId, int sortOrder) { }
+    private static final class PreapprovalLink {
+        private final String nodeId;
+        private final String preapprovalNodeId;
+        private final int sortOrder;
+
+        private PreapprovalLink(String nodeId, String preapprovalNodeId, int sortOrder) {
+            this.nodeId = nodeId;
+            this.preapprovalNodeId = preapprovalNodeId;
+            this.sortOrder = sortOrder;
+        }
+
+        private String nodeId() { return nodeId; }
+
+        private String preapprovalNodeId() { return preapprovalNodeId; }
+
+        private int sortOrder() { return sortOrder; }
+    }
 
     private Map<String, Object> mappingRow(JsonNode source, String formId, int order) {
         JsonNode auxiliary = source.path("auxiliaryAccounting").isArray()
@@ -587,7 +605,7 @@ public class ConfigServiceImpl implements ConfigService {
         if (dictionary != null) item.put("dictionary", dictionary);
         if (bool(field.get("showWhenLinked"))) item.put("showWhenLinked", true);
         Object maxLength = field.get("maxLength");
-        if (maxLength instanceof Number number) item.put("maxLength", number.intValue());
+        if (maxLength instanceof Number) item.put("maxLength", ((Number) maxLength).intValue());
         BigDecimal minValue = decimalValue(field.get("minValue"));
         if (minValue != null) item.put("minValue", minValue);
         BigDecimal maxValue = decimalValue(field.get("maxValue"));
@@ -628,7 +646,7 @@ public class ConfigServiceImpl implements ConfigService {
             item.put("id", value(node, "nodeKey"));
             item.put("name", value(node, "nodeName"));
             item.put("type", type);
-            List<Map<String, Object>> roles = rolesByNode.getOrDefault(nodeId, List.of());
+            List<Map<String, Object>> roles = rolesByNode.getOrDefault(nodeId, Java8Compat.listOf());
             if ("approver".equals(type)) {
                 Map<String, Object> role = firstRole(roles, "APPROVER");
                 if (role != null) {
@@ -662,7 +680,7 @@ public class ConfigServiceImpl implements ConfigService {
                     item.put("noRoleKey", value(no, "roleKey"));
                 }
                 ArrayNode conditionArray = item.putArray("conditions");
-                for (Map<String, Object> condition : conditionsByNode.getOrDefault(nodeId, List.of())) {
+                for (Map<String, Object> condition : conditionsByNode.getOrDefault(nodeId, Java8Compat.listOf())) {
                     ObjectNode conditionItem = conditionArray.addObject();
                     conditionItem.put("field", ConfigCodes.fieldLabel(value(condition, "fieldCode"), value(condition, "fieldLabelSnapshot")));
                     conditionItem.put("operator", ConfigCodes.operatorLabel(value(condition, "operatorCode")));
@@ -704,13 +722,13 @@ public class ConfigServiceImpl implements ConfigService {
     private ConfigResolution nodeConfiguration(String key, String versionColumn, Map<String, Object> node) {
         if (node == null) return new ConfigResolution(null, key);
         String family = string(node, "document_family");
-        return new ConfigResolution(longValue(node.get(versionColumn)), family == null || family.isBlank() ? key : family);
+        return new ConfigResolution(longValue(node.get(versionColumn)), family == null || Java8Compat.isBlank(family) ? key : family);
     }
 
     @Override
     public List<JsonNode> templates() {
         List<Map<String, Object>> headers = mapper.selectFormTemplates();
-        if (headers.isEmpty()) return List.of();
+        if (headers.isEmpty()) return Java8Compat.listOf();
         Map<String, ArrayNode> fieldsByTemplate = new HashMap<>();
         for (Map<String, Object> field : mapper.selectFormTemplateFields()) {
             ObjectNode item = jsons.mapper().createObjectNode();
@@ -755,7 +773,7 @@ public class ConfigServiceImpl implements ConfigService {
         for (Map<String, Object> row : rows) {
             String code = String.valueOf(row.get("code"));
             String subjectFullName = value(row, "subjectFullName");
-            String name = subjectFullName == null || subjectFullName.isBlank()
+            String name = subjectFullName == null || Java8Compat.isBlank(subjectFullName)
                     ? String.valueOf(row.get("name")) : subjectFullName;
             ObjectNode subject = result.addObject();
             subject.put("code", code);
@@ -775,8 +793,33 @@ public class ConfigServiceImpl implements ConfigService {
         return result;
     }
 
-    private record Match(JsonNode node, List<JsonNode> ancestors) { }
-    private record ConfigResolution(Long versionId, String family) { }
+    private static final class Match {
+        private final JsonNode node;
+        private final List<JsonNode> ancestors;
+
+        private Match(JsonNode node, List<JsonNode> ancestors) {
+            this.node = node;
+            this.ancestors = ancestors;
+        }
+
+        private JsonNode node() { return node; }
+
+        private List<JsonNode> ancestors() { return ancestors; }
+    }
+
+    private static final class ConfigResolution {
+        private final Long versionId;
+        private final String family;
+
+        private ConfigResolution(Long versionId, String family) {
+            this.versionId = versionId;
+            this.family = family;
+        }
+
+        private Long versionId() { return versionId; }
+
+        private String family() { return family; }
+    }
 
     private Match find(JsonNode nodes, String id, List<JsonNode> ancestors) {
         if (nodes == null || !nodes.isArray()) return null;
@@ -805,29 +848,29 @@ public class ConfigServiceImpl implements ConfigService {
 
     private Long longValue(Object value) {
         if (value == null) return null;
-        if (value instanceof Number number) return number.longValue();
+        if (value instanceof Number) return ((Number) value).longValue();
         try { return Long.valueOf(value.toString()); } catch (NumberFormatException ignored) { return null; }
     }
 
     private boolean bool(Object value) {
-        if (value instanceof Boolean b) return b;
-        if (value instanceof Number number) return number.intValue() != 0;
+        if (value instanceof Boolean) return (Boolean) value;
+        if (value instanceof Number) return ((Number) value).intValue() != 0;
         return value != null && ("1".equals(value.toString()) || "true".equalsIgnoreCase(value.toString()));
     }
 
     private int number(Object value, int fallback) {
-        return value instanceof Number n ? n.intValue() : fallback;
+        return value instanceof Number ? ((Number) value).intValue() : fallback;
     }
 
     private BigDecimal decimalValue(Object value) {
         if (value == null) return null;
-        if (value instanceof BigDecimal decimal) return decimal;
-        if (value instanceof Number number) return new BigDecimal(number.toString());
+        if (value instanceof BigDecimal) return (BigDecimal) value;
+        if (value instanceof Number) return new BigDecimal(value.toString());
         try { return new BigDecimal(value.toString()); } catch (NumberFormatException ignored) { return null; }
     }
 
     private Long nullableLong(JsonNode value) {
-        if (value == null || value.isNull() || value.asText().isBlank()) return null;
+        if (value == null || value.isNull() || Java8Compat.isBlank(value.asText())) return null;
         try { return Long.valueOf(value.asText()); } catch (NumberFormatException ignored) { return null; }
     }
 }

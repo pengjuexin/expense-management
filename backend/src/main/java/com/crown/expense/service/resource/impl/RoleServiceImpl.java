@@ -3,6 +3,10 @@
  */
 package com.crown.expense.service.resource.impl;
 
+
+
+import java.util.stream.Collectors;
+import com.crown.expense.common.Java8Compat;
 import com.crown.expense.common.ApiException;
 import com.crown.expense.common.Jsons;
 import com.crown.expense.common.PageResult;
@@ -60,14 +64,14 @@ public class RoleServiceImpl implements RoleService {
     private void attachMembers(List<Role> roles, String organizationId) {
         if (roles == null || roles.isEmpty()) return;
         List<String> roleIds = roles.stream().map(Role::getId)
-                .filter(id -> id != null && !id.isBlank()).distinct().toList();
+                .filter(id -> id != null && !Java8Compat.isBlank(id)).distinct().collect(Collectors.toList());
         Map<String, List<RoleMember>> membersByRole = new HashMap<>();
         if (!roleIds.isEmpty()) {
             for (RoleMember member : mapper.selectMembersByRoles(organizationId, roleIds)) {
                 membersByRole.computeIfAbsent(member.getRoleId(), ignored -> new ArrayList<>()).add(member);
             }
         }
-        for (Role role : roles) role.setMembers(membersByRole.getOrDefault(role.getId(), List.of()));
+        for (Role role : roles) role.setMembers(membersByRole.getOrDefault(role.getId(), Java8Compat.listOf()));
     }
 
     @Override
@@ -81,7 +85,7 @@ public class RoleServiceImpl implements RoleService {
     public Role save(String id, Role body, Actor actor) {
         Role role = body == null ? new Role() : body;
         String requested = id != null ? id : role.getId();
-        role.setId(requested == null || requested.isBlank() ? UUID.randomUUID().toString() : requested);
+        role.setId(requested == null || Java8Compat.isBlank(requested) ? UUID.randomUUID().toString() : requested);
         role.setName(emptyIfNull(role.getName()));
         role.setDescription(emptyIfNull(role.getDescription()));
         role.setCode(normalizeCode(role.getCode(), role.getId()));
@@ -121,7 +125,7 @@ public class RoleServiceImpl implements RoleService {
         if (ids != null && ids.isArray()) {
             for (JsonNode userIdNode : ids) {
                 String userId = userIdNode.asText();
-                if (userId == null || userId.isBlank()) continue;
+                if (userId == null || Java8Compat.isBlank(userId)) continue;
                 RoleMember member = buildMember(roleId, userId, scope, actor);
                 mapper.upsertMember(member, actor.organizationId(), actor.id());
                 saved.add(mapper.selectMember(actor.organizationId(), roleId, member.getId()));
@@ -150,7 +154,7 @@ public class RoleServiceImpl implements RoleService {
         if (ids == null || !ids.isArray()) return;
         for (JsonNode item : ids) {
             String value = item.isObject() ? jsons.text(item, "id", "") : item.asText();
-            if (value == null || value.isBlank()) continue;
+            if (value == null || Java8Compat.isBlank(value)) continue;
             mapper.deleteMember(actor.organizationId(), roleId, value);
         }
     }
@@ -208,14 +212,14 @@ public class RoleServiceImpl implements RoleService {
 
     /** 角色编码缺省时以角色标识生成。 */
     private static String normalizeCode(String code, String id) {
-        if (code != null && !code.isBlank()) return code.trim();
+        if (code != null && !Java8Compat.isBlank(code)) return code.trim();
         String generated = "ROLE_" + (id == null ? UUID.randomUUID() : id);
         return generated.length() > 64 ? generated.substring(0, 64) : generated;
     }
 
     /** 空字符串过滤条件转为 null，表示不限制。 */
     private static String filterValue(String value) {
-        if (value == null || value.isBlank()) return null;
+        if (value == null || Java8Compat.isBlank(value)) return null;
         return value.trim();
     }
 

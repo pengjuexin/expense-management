@@ -6,6 +6,10 @@
  */
 package com.crown.expense.service.lease;
 
+
+
+import java.util.stream.Collectors;
+import com.crown.expense.common.Java8Compat;
 import com.crown.expense.common.ApiException;
 import com.crown.expense.common.PageResult;
 import com.crown.expense.common.Jsons;
@@ -51,7 +55,7 @@ public class LeaseServiceImpl implements LeaseService {
     public void syncApprovedPreapproval(JsonNode document, Actor actor) {
         String status = document.path("status").asText();
         if (!"PREAPPROVAL".equals(document.path("documentType").asText())
-                || !List.of("EFFECTIVE", "CHANGED").contains(status)
+                || !Java8Compat.listOf("EFFECTIVE", "CHANGED").contains(status)
                 || !("rent-preapproval".equals(document.path("formId").asText())
                     || "rent-preapproval".equals(document.path("businessTypeId").asText()))) return;
 
@@ -65,35 +69,35 @@ public class LeaseServiceImpl implements LeaseService {
 
         JsonNode data = document.path("formData");
         String summary = document.path("summary").asText();
-        LocalDate startDate = date(leaseField(document, List.of("rentStartDate", "startDate", "businessStartDate"),
-                List.of("交接及租金起计日", "租赁开始日期", "合同起始日期", "起租日期")));
-        LocalDate endDate = date(leaseField(document, List.of("rentEndDate", "endDate", "businessEndDate"),
-                List.of("合同到期日", "合同结束日期", "租赁结束日期", "租赁到期日")));
+        LocalDate startDate = date(leaseField(document, Java8Compat.listOf("rentStartDate", "startDate", "businessStartDate"),
+                Java8Compat.listOf("交接及租金起计日", "租赁开始日期", "合同起始日期", "起租日期")));
+        LocalDate endDate = date(leaseField(document, Java8Compat.listOf("rentEndDate", "endDate", "businessEndDate"),
+                Java8Compat.listOf("合同到期日", "合同结束日期", "租赁结束日期", "租赁到期日")));
         if (endDate == null && startDate != null) {
-            int months = contractMonths(leaseField(document, List.of("contractYears", "rentTerm", "contractTerm"),
-                    List.of("合同年限", "租赁期限", "合同期限")));
+            int months = contractMonths(leaseField(document, Java8Compat.listOf("contractYears", "rentTerm", "contractTerm"),
+                    Java8Compat.listOf("合同年限", "租赁期限", "合同期限")));
             if (months > 0) endDate = startDate.plusMonths(months).minusDays(1);
         }
 
         Map<String, Object> lease = new LinkedHashMap<>();
         lease.put("leaseId", leaseId);
         lease.put("organizationId", actor.organizationId());
-        String store = leaseField(document, List.of("storeName", "projectName", "rentStore"), List.of("所属门店", "门店名称"));
-        if (store.isBlank()) store = document.path("department").asText("").trim();
+        String store = leaseField(document, Java8Compat.listOf("storeName", "projectName", "rentStore"), Java8Compat.listOf("所属门店", "门店名称"));
+        if (Java8Compat.isBlank(store)) store = document.path("department").asText("").trim();
         lease.put("storeName", limit(store, 255));
-        lease.put("lessor", limit(leaseField(document, List.of("lessor", "counterpartyName"), List.of("出租方名称", "出租方")), 255));
-        lease.put("address", limit(leaseField(document, List.of("rentAddress", "address"), List.of("租赁地址", "房屋地址", "地址")), 255));
-        lease.put("contractNo", limit(leaseField(document, List.of("contractNo"), List.of("合同编号")), 64));
+        lease.put("lessor", limit(leaseField(document, Java8Compat.listOf("lessor", "counterpartyName"), Java8Compat.listOf("出租方名称", "出租方")), 255));
+        lease.put("address", limit(leaseField(document, Java8Compat.listOf("rentAddress", "address"), Java8Compat.listOf("租赁地址", "房屋地址", "地址")), 255));
+        lease.put("contractNo", limit(leaseField(document, Java8Compat.listOf("contractNo"), Java8Compat.listOf("合同编号")), 64));
         lease.put("startDate", startDate);
         lease.put("endDate", endDate);
-        lease.put("monthlyRent", decimalField(document, List.of("monthlyRent", "dormMonthlyRent"), List.of("月租金")));
+        lease.put("monthlyRent", decimalField(document, Java8Compat.listOf("monthlyRent", "dormMonthlyRent"), Java8Compat.listOf("月租金")));
         lease.put("propertyFee", jsons.decimal(data, "monthlyPropertyFee", BigDecimal.ZERO));
         lease.put("area", jsons.decimal(data, "rentArea", null));
         lease.put("deposit", jsons.decimal(data, "deposit", BigDecimal.ZERO));
         lease.put("unitRent", jsons.decimal(data, "unitRent", null));
         lease.put("rentIncrease", limit(formText(data, "rentIncrease"), 64));
-        lease.put("paymentMethod", limit(leaseField(document, List.of("paymentMethod", "rentPaymentMethod", "paymentCycle"),
-                List.of("租金支付方式", "付款周期", "支付周期")), 32));
+        lease.put("paymentMethod", limit(leaseField(document, Java8Compat.listOf("paymentMethod", "rentPaymentMethod", "paymentCycle"),
+                Java8Compat.listOf("租金支付方式", "付款周期", "支付周期")), 32));
         lease.put("meterPower", limit(formText(data, "meterPower"), 64));
         lease.put("rentNature", limit(formText(data, "rentNature"), 32));
         lease.put("rentInvoice", limit(formText(data, "rentInvoice"), 32));
@@ -103,7 +107,7 @@ public class LeaseServiceImpl implements LeaseService {
         lease.put("preapprovalSummary", limit(summary, 255));
         lease.put("accountSetCode", document.path("accountSetCode").asText());
         String department = formText(data, "rentDepartment", "department");
-        lease.put("department", limit(department.isBlank() ? document.path("department").asText("").trim() : department, 160));
+        lease.put("department", limit(Java8Compat.isBlank(department) ? document.path("department").asText("").trim() : department, 160));
         lease.put("negotiator", limit(formText(data, "negotiator"), 128));
         lease.put("departmentManager", limit(formText(data, "departmentManager"), 128));
         lease.put("signDate", date(formText(data, "contractSignDate", "signDate")));
@@ -127,11 +131,11 @@ public class LeaseServiceImpl implements LeaseService {
         JsonNode business = document.path("business");
         for (String key : keys) {
             String value = textValue(formData.path(key));
-            if (!value.isBlank()) return value;
+            if (!Java8Compat.isBlank(value)) return value;
             value = textValue(business.path(key));
-            if (!value.isBlank()) return value;
+            if (!Java8Compat.isBlank(value)) return value;
             value = textValue(document.path(key));
-            if (!value.isBlank()) return value;
+            if (!Java8Compat.isBlank(value)) return value;
         }
         JsonNode groups = formData.path("selectedFormGroups");
         if (groups.isArray()) {
@@ -143,7 +147,7 @@ public class LeaseServiceImpl implements LeaseService {
                     if (labelHints.stream().noneMatch(label::contains)) continue;
                     String key = field.path("key").asText(field.path("fieldKey").asText("")).trim();
                     String value = textValue(formData.path(key));
-                    if (!value.isBlank()) return value;
+                    if (!Java8Compat.isBlank(value)) return value;
                 }
             }
         }
@@ -156,7 +160,7 @@ public class LeaseServiceImpl implements LeaseService {
 
     private BigDecimal decimalField(JsonNode document, List<String> keys, List<String> labelHints) {
         String value = leaseField(document, keys, labelHints).replace(",", "");
-        if (value.isBlank()) return BigDecimal.ZERO;
+        if (Java8Compat.isBlank(value)) return BigDecimal.ZERO;
         try { return new BigDecimal(value); }
         catch (NumberFormatException ignored) { return BigDecimal.ZERO; }
     }
@@ -179,13 +183,13 @@ public class LeaseServiceImpl implements LeaseService {
 
     private int contractMonths(String years) {
         String normalized = years == null ? "" : years.trim().replace(" ", "");
-        return switch (normalized) {
-            case "半年", "6个月", "0.5", "0.5年" -> 6;
-            case "一年", "1", "1年" -> 12;
-            case "两年", "二年", "2", "2年" -> 24;
-            case "三年", "3", "3年" -> 36;
-            default -> 0;
-        };
+        switch (normalized) {
+            case "半年": case "6个月": case "0.5": case "0.5年": return 6;
+            case "一年": case "1": case "1年": return 12;
+            case "两年": case "二年": case "2": case "2年": return 24;
+            case "三年": case "3": case "3年": return 36;
+            default: return 0;
+        }
     }
 
     /** 查询数据；关键参数：actor。 */
@@ -201,7 +205,7 @@ public class LeaseServiceImpl implements LeaseService {
         List<Map<String, Object>> records = mapper.page(actor.organizationId(), store, lessor, invoice, contractNo,
                 status, range, safeSize, offset);
         long total = records.isEmpty() ? 0 : ((Number) records.get(0).get("totalCount")).longValue();
-        List<JsonNode> rows = records.stream().map(this::toListJson).toList();
+        List<JsonNode> rows = records.stream().map(this::toListJson).collect(Collectors.toList());
         return new PageResult<>(safePage, safeSize, total, rows);
     }
 
@@ -221,7 +225,7 @@ public class LeaseServiceImpl implements LeaseService {
         Map<String, Object> row = mapper.selectOne(actor.organizationId(), id);
         if (row == null) throw ApiException.notFound("租赁记录不存在");
         String preapprovalNo = text(row.get("preapprovalNo"));
-        if (!preapprovalNo.isBlank()) {
+        if (!Java8Compat.isBlank(preapprovalNo)) {
             try {
                 JsonNode source = documents.findByDocumentNo("PREAPPROVAL", preapprovalNo, actor.organizationId());
                 fillLeaseGapsFromPreapproval(row, source);
@@ -233,33 +237,34 @@ public class LeaseServiceImpl implements LeaseService {
                 log.warn("租赁记录 {} 关联的事前审批单 {} 不存在，详情使用台账快照展示", id, preapprovalNo);
             }
         }
-        return toJsonList(List.of(row), actor.organizationId()).get(0);
+        return toJsonList(Java8Compat.listOf(row), actor.organizationId()).get(0);
     }
 
     private void fillLeaseGapsFromPreapproval(Map<String, Object> lease, JsonNode source) {
-        putIfMissing(lease, "startDate", leaseField(source, List.of("rentStartDate", "startDate", "businessStartDate"),
-                List.of("交接及租金起计日", "租赁开始日期", "合同起始日期", "起租日期")));
-        String end = leaseField(source, List.of("rentEndDate", "endDate", "businessEndDate"),
-                List.of("合同到期日", "合同结束日期", "租赁结束日期", "租赁到期日"));
-        if (end.isBlank()) {
+        putIfMissing(lease, "startDate", leaseField(source, Java8Compat.listOf("rentStartDate", "startDate", "businessStartDate"),
+                Java8Compat.listOf("交接及租金起计日", "租赁开始日期", "合同起始日期", "起租日期")));
+        String end = leaseField(source, Java8Compat.listOf("rentEndDate", "endDate", "businessEndDate"),
+                Java8Compat.listOf("合同到期日", "合同结束日期", "租赁结束日期", "租赁到期日"));
+        if (Java8Compat.isBlank(end)) {
             LocalDate startDate = date(text(lease.get("startDate")));
-            int months = contractMonths(leaseField(source, List.of("contractYears", "rentTerm", "contractTerm"),
-                    List.of("合同年限", "租赁期限", "合同期限")));
+            int months = contractMonths(leaseField(source, Java8Compat.listOf("contractYears", "rentTerm", "contractTerm"),
+                    Java8Compat.listOf("合同年限", "租赁期限", "合同期限")));
             if (startDate != null && months > 0) end = startDate.plusMonths(months).minusDays(1).toString();
         }
         putIfMissing(lease, "endDate", end);
-        putIfMissing(lease, "monthlyRent", decimalField(source, List.of("monthlyRent", "dormMonthlyRent"), List.of("月租金")));
-        putIfMissing(lease, "paymentMethod", leaseField(source, List.of("paymentMethod", "rentPaymentMethod", "paymentCycle"),
-                List.of("租金支付方式", "付款周期", "支付周期")));
-        putIfMissing(lease, "lessor", leaseField(source, List.of("lessor", "counterpartyName"), List.of("出租方名称", "出租方")));
-        putIfMissing(lease, "address", leaseField(source, List.of("rentAddress", "address"), List.of("租赁地址", "房屋地址", "地址")));
-        putIfMissing(lease, "contractNo", leaseField(source, List.of("contractNo"), List.of("合同编号")));
+        putIfMissing(lease, "monthlyRent", decimalField(source, Java8Compat.listOf("monthlyRent", "dormMonthlyRent"), Java8Compat.listOf("月租金")));
+        putIfMissing(lease, "paymentMethod", leaseField(source, Java8Compat.listOf("paymentMethod", "rentPaymentMethod", "paymentCycle"),
+                Java8Compat.listOf("租金支付方式", "付款周期", "支付周期")));
+        putIfMissing(lease, "lessor", leaseField(source, Java8Compat.listOf("lessor", "counterpartyName"), Java8Compat.listOf("出租方名称", "出租方")));
+        putIfMissing(lease, "address", leaseField(source, Java8Compat.listOf("rentAddress", "address"), Java8Compat.listOf("租赁地址", "房屋地址", "地址")));
+        putIfMissing(lease, "contractNo", leaseField(source, Java8Compat.listOf("contractNo"), Java8Compat.listOf("合同编号")));
     }
 
     private void putIfMissing(Map<String, Object> target, String key, Object value) {
         Object current = target.get(key);
-        if (current != null && !current.toString().isBlank() && !(current instanceof Number number && number.doubleValue() == 0d)) return;
-        if (value != null && !value.toString().isBlank()) target.put(key, value);
+        if (current != null && !Java8Compat.isBlank(current.toString())
+                && !(current instanceof Number && ((Number) current).doubleValue() == 0d)) return;
+        if (value != null && !Java8Compat.isBlank(value.toString())) target.put(key, value);
     }
 
     @Override
@@ -270,9 +275,9 @@ public class LeaseServiceImpl implements LeaseService {
     @Override
     public List<JsonNode> paymentReminders(Actor actor) {
         List<Map<String, Object>> leases = mapper.selectAll(actor.organizationId());
-        if (leases.isEmpty()) return List.of();
+        if (leases.isEmpty()) return Java8Compat.listOf();
         List<String> preapprovalNos = leases.stream().map(row -> text(row.get("preapprovalNo")))
-                .filter(value -> !value.isBlank()).distinct().toList();
+                .filter(value -> !Java8Compat.isBlank(value)).distinct().collect(Collectors.toList());
         Map<String, JsonNode> progressByPreapproval = new HashMap<>();
         if (!preapprovalNos.isEmpty()) {
             for (Map<String, Object> row : mapper.advanceProgressByPreapprovals(actor.organizationId(), preapprovalNos)) {
@@ -285,7 +290,7 @@ public class LeaseServiceImpl implements LeaseService {
         for (Map<String, Object> leaseRow : leases) {
             if ("已结清".equals(text(leaseRow.get("contractStatus")))) continue;
             String preapprovalNo = text(leaseRow.get("preapprovalNo"));
-            if (preapprovalNo.isBlank()) continue;
+            if (Java8Compat.isBlank(preapprovalNo)) continue;
             JsonNode progress = progressByPreapproval.getOrDefault(preapprovalNo, jsons.mapper().createObjectNode());
             if (progress.path("draftCount").asLong() > 0) continue;
 
@@ -378,25 +383,25 @@ public class LeaseServiceImpl implements LeaseService {
         if (sourceNo.isEmpty()) throw ApiException.badRequest("该租赁记录未关联原事前审批单");
         JsonNode source = documents.findByDocumentNo("PREAPPROVAL", sourceNo, actor.organizationId());
         if (!"rent-preapproval".equals(source.path("formId").asText())
-                || !List.of("EFFECTIVE", "CHANGED", "APPROVED").contains(source.path("status").asText())) {
+                || !Java8Compat.listOf("EFFECTIVE", "CHANGED", "APPROVED").contains(source.path("status").asText())) {
             throw ApiException.conflict("原租房事前审批单尚未生效，无法发起预付款");
         }
         LocalDate start = date(firstText(lease.path("startDate").asText(""),
-                leaseField(source, List.of("rentStartDate", "startDate", "businessStartDate"),
-                        List.of("交接及租金起计日", "租赁开始日期", "合同起始日期", "起租日期"))));
+                leaseField(source, Java8Compat.listOf("rentStartDate", "startDate", "businessStartDate"),
+                        Java8Compat.listOf("交接及租金起计日", "租赁开始日期", "合同起始日期", "起租日期"))));
         LocalDate end = date(firstText(lease.path("endDate").asText(""),
-                leaseField(source, List.of("rentEndDate", "endDate", "businessEndDate"),
-                        List.of("合同到期日", "合同结束日期", "租赁结束日期", "租赁到期日"))));
+                leaseField(source, Java8Compat.listOf("rentEndDate", "endDate", "businessEndDate"),
+                        Java8Compat.listOf("合同到期日", "合同结束日期", "租赁结束日期", "租赁到期日"))));
         if (end == null && start != null) {
-            int months = contractMonths(leaseField(source, List.of("contractYears", "rentTerm", "contractTerm"),
-                    List.of("合同年限", "租赁期限", "合同期限")));
+            int months = contractMonths(leaseField(source, Java8Compat.listOf("contractYears", "rentTerm", "contractTerm"),
+                    Java8Compat.listOf("合同年限", "租赁期限", "合同期限")));
             if (months > 0) end = start.plusMonths(months).minusDays(1);
         }
         BigDecimal rent = jsons.decimal(lease, "monthlyRent", BigDecimal.ZERO);
-        if (rent.signum() <= 0) rent = decimalField(source, List.of("monthlyRent", "dormMonthlyRent"), List.of("月租金"));
+        if (rent.signum() <= 0) rent = decimalField(source, Java8Compat.listOf("monthlyRent", "dormMonthlyRent"), Java8Compat.listOf("月租金"));
         String paymentMethod = firstText(lease.path("paymentMethod").asText(""),
-                leaseField(source, List.of("paymentMethod", "rentPaymentMethod", "paymentCycle"),
-                        List.of("租金支付方式", "付款周期", "支付周期")));
+                leaseField(source, Java8Compat.listOf("paymentMethod", "rentPaymentMethod", "paymentCycle"),
+                        Java8Compat.listOf("租金支付方式", "付款周期", "支付周期")));
         int cycle = paymentCycleMonths(paymentMethod);
         if (start == null || end == null || end.isBefore(start) || rent.signum() <= 0 || cycle <= 0) {
             throw ApiException.badRequest("请先补齐合同起止日期、月租金和付款周期");
@@ -438,13 +443,13 @@ public class LeaseServiceImpl implements LeaseService {
     }
 
     private int paymentCycleMonths(String method) {
-        return switch (method) {
-            case "月付", "每月一付" -> 1;
-            case "季付", "季度付", "按季付", "每季一付" -> 3;
-            case "半年付", "半年一付" -> 6;
-            case "年付", "按年付", "一年一付" -> 12;
-            default -> paymentCycleFromText(method);
-        };
+        switch (method) {
+            case "月付": case "每月一付": return 1;
+            case "季付": case "季度付": case "按季付": case "每季一付": return 3;
+            case "半年付": case "半年一付": return 6;
+            case "年付": case "按年付": case "一年一付": return 12;
+            default: return paymentCycleFromText(method);
+        }
     }
 
     private int paymentCycleFromText(String method) {
@@ -453,17 +458,21 @@ public class LeaseServiceImpl implements LeaseService {
         if (normalized.contains("半年")) return 6;
         if (normalized.contains("年度") || normalized.contains("年付") || normalized.contains("每年") || normalized.contains("按年")) return 12;
         if (normalized.equals("每月") || normalized.equals("按月") || normalized.contains("月付")) return 1;
-        var match = java.util.regex.Pattern.compile("^(?:每)?([0-9]{1,2}|一|二|两|三|四|六|十二)个?月(?:一付|付一次|付|付款|支付|支付一次)?$").matcher(normalized);
+        java.util.regex.Matcher match = java.util.regex.Pattern.compile("^(?:每)?([0-9]{1,2}|一|二|两|三|四|六|十二)个?月(?:一付|付一次|付|付款|支付|支付一次)?$").matcher(normalized);
         if (!match.matches()) return 0;
-        return switch (match.group(1)) {
-            case "一" -> 1; case "二", "两" -> 2; case "三" -> 3; case "四" -> 4;
-            case "六" -> 6; case "十二" -> 12;
-            default -> Integer.parseInt(match.group(1));
-        };
+        switch (match.group(1)) {
+            case "一": return 1;
+            case "二": case "两": return 2;
+            case "三": return 3;
+            case "四": return 4;
+            case "六": return 6;
+            case "十二": return 12;
+            default: return Integer.parseInt(match.group(1));
+        }
     }
 
     private String firstText(String first, String second) {
-        return first == null || first.isBlank() ? (second == null ? "" : second.trim()) : first.trim();
+        return first == null || Java8Compat.isBlank(first) ? (second == null ? "" : second.trim()) : first.trim();
     }
 
     @Override
@@ -487,7 +496,7 @@ public class LeaseServiceImpl implements LeaseService {
         sourceData.fields().forEachRemaining(entry -> {
             String key = entry.getKey();
             JsonNode value = entry.getValue();
-            if (value.isValueNode() && !List.of("selectedFormGroupIds", "selectedFormGroupNames", "summary", "amount",
+            if (value.isValueNode() && !Java8Compat.listOf("selectedFormGroupIds", "selectedFormGroupNames", "summary", "amount",
                     "sourcePreapprovalId", "businessTypeName").contains(key)) formData.set(key, value.deepCopy());
         });
         formData.put("summary", summary);
@@ -516,11 +525,11 @@ public class LeaseServiceImpl implements LeaseService {
             throw ApiException.conflict("该租赁记录没有待回收的发票");
         }
         String prepaymentNo = jsons.text(body, "prepaymentDocumentNo", "");
-        if (prepaymentNo.isBlank()) throw ApiException.badRequest("请选择关联预付款单");
+        if (Java8Compat.isBlank(prepaymentNo)) throw ApiException.badRequest("请选择关联预付款单");
         boolean eligible = false;
         for (JsonNode payment : lease.path("prepayments")) {
             if (prepaymentNo.equals(payment.path("documentNo").asText())
-                    && List.of("已付款", "已核销", "APPROVED", "PAID", "COMPLETED", "ACCOUNTED")
+                    && Java8Compat.listOf("已付款", "已核销", "APPROVED", "PAID", "COMPLETED", "ACCOUNTED")
                            .contains(payment.path("status").asText())) {
                 eligible = true;
                 break;
@@ -546,8 +555,8 @@ public class LeaseServiceImpl implements LeaseService {
 
     /** 批量查询明细并组装为前端原 JSON 结构。 */
     private List<JsonNode> toJsonList(List<Map<String, Object>> rows, String organizationId) {
-        if (rows.isEmpty()) return List.of();
-        List<String> leaseIds = rows.stream().map(row -> text(row.get("id"))).toList();
+        if (rows.isEmpty()) return Java8Compat.listOf();
+        List<String> leaseIds = rows.stream().map(row -> text(row.get("id"))).collect(Collectors.toList());
         List<Map<String, Object>> prepaymentRows;
         boolean legacyPrepaymentUnavailable = false;
         try {
@@ -564,7 +573,7 @@ public class LeaseServiceImpl implements LeaseService {
             historyRows = mapper.selectHistoryContracts(organizationId, leaseIds);
         } catch (RuntimeException historyQueryFailure) {
             log.warn("Lease history query failed. Returning current contracts without history for {} leases.", leaseIds.size(), historyQueryFailure);
-            historyRows = List.of();
+            historyRows = Java8Compat.listOf();
             historyUnavailable = true;
         }
         Map<String, List<Map<String, Object>>> historyContracts = groupByLease(historyRows);

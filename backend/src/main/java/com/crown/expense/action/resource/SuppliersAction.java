@@ -3,11 +3,14 @@
  */
 package com.crown.expense.action.resource;
 
+
+import com.crown.expense.common.Java8Compat;
 import com.crown.expense.common.ApiEnvelope;
 import com.crown.expense.pojo.resource.Supplier;
+import com.crown.expense.security.Actor;
 import com.crown.expense.security.ActorProvider;
 import com.crown.expense.service.resource.SupplierService;
-import jakarta.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,7 +40,7 @@ public class SuppliersAction {
                                     @RequestParam(required = false) String region, @RequestParam(required = false) String industry,
                                     @RequestParam(required = false) String address, @RequestParam(required = false) String language,
                                     HttpServletRequest request) {
-        var actor = actors.current(request);
+        Actor actor = actors.current(request);
         return ApiEnvelope.ok(supplierService.page(pageNum == null ? 1 : pageNum, pageSize == null ? 10 : pageSize,
                 code, name, shortName, category, region, industry, address, language, actor));
     }
@@ -55,7 +58,7 @@ public class SuppliersAction {
 
     @PostMapping("/settings/suppliers/batch")
     public ApiEnvelope<?> importSuppliers(@RequestBody List<Supplier> suppliers, HttpServletRequest request) {
-        return ApiEnvelope.ok(java.util.Map.of("imported", supplierService.importBatch(suppliers, actors.current(request))));
+        return ApiEnvelope.ok(Java8Compat.mapOf("imported", supplierService.importBatch(suppliers, actors.current(request))));
     }
 
     @PutMapping("/settings/suppliers/{id}")

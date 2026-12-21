@@ -18,5 +18,21 @@ public interface AttachmentService {
     Download download(String id, Actor actor);
 
     /** 执行业务处理；关键参数：file、name、contentType。 */
-    record Download(Path file, String name, String contentType) { }
+    final class Download {
+        private final Path file;
+        private final String name;
+        private final String contentType;
+
+        public Download(Path file, String name, String contentType) {
+            this.file = file;
+            this.name = name;
+            this.contentType = contentType;
+        }
+
+        public Path file() { return file; }
+
+        public String name() { return name; }
+
+        public String contentType() { return contentType; }
+    }
 }

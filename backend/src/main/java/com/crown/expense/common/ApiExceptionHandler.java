@@ -11,7 +11,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.validation.BindException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.springframework.web.servlet.NoHandlerFoundException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -38,9 +38,9 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiEnvelope.error("编码或单据号已存在"));
     }
 
-    @ExceptionHandler(NoResourceFoundException.class)
+    @ExceptionHandler(NoHandlerFoundException.class)
     /** 未匹配到任何接口时返回 404，而不是落到通用 500。 */
-    public ResponseEntity<ApiEnvelope<Void>> handleNotFound(NoResourceFoundException exception) {
+    public ResponseEntity<ApiEnvelope<Void>> handleNotFound(NoHandlerFoundException exception) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiEnvelope.error("接口不存在"));
     }
 
@@ -48,6 +48,6 @@ public class ApiExceptionHandler {
     /** 执行业务处理；关键参数：exception。 */
     public ResponseEntity<ApiEnvelope<Void>> handleUnexpected(Exception exception) {
         log.error("服务器处理失败", exception);
-        return ResponseEntity.internalServerError().body(ApiEnvelope.error("服务器处理失败"));
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ApiEnvelope.error("服务器处理失败"));
     }
 }

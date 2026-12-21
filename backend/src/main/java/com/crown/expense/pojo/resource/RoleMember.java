@@ -3,6 +3,8 @@
  */
 package com.crown.expense.pojo.resource;
 
+
+import com.crown.expense.common.Java8Compat;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.util.ArrayList;
 import java.util.List;
@@ -41,7 +43,7 @@ public class RoleMember {
     /** 由持久化列组装管理范围对象。 */
     public RoleMemberScope getScope() {
         RoleMemberScope scope = new RoleMemberScope();
-        scope.setType(scopeType == null || scopeType.isBlank() ? "department" : scopeType);
+        scope.setType(scopeType == null || Java8Compat.isBlank(scopeType) ? "department" : scopeType);
         scope.setDepartments(parseDepartments(scopeDepartments));
         return scope;
     }
@@ -53,7 +55,7 @@ public class RoleMember {
             this.scopeDepartments = "";
             return;
         }
-        this.scopeType = scope.getType() == null || scope.getType().isBlank() ? "department" : scope.getType();
+        this.scopeType = scope.getType() == null || Java8Compat.isBlank(scope.getType()) ? "department" : scope.getType();
         this.scopeDepartments = scope.getDepartments() == null ? "" : String.join(",", scope.getDepartments());
     }
 
@@ -62,7 +64,7 @@ public class RoleMember {
 
     private static List<String> parseDepartments(String value) {
         List<String> departments = new ArrayList<>();
-        if (value == null || value.isBlank()) return departments;
+        if (value == null || Java8Compat.isBlank(value)) return departments;
         for (String part : value.split(",")) {
             String trimmed = part.trim();
             if (!trimmed.isEmpty()) departments.add(trimmed);

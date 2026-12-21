@@ -3,6 +3,8 @@
  */
 package com.crown.expense.service.finance.impl;
 
+
+import com.crown.expense.common.Java8Compat;
 import com.crown.expense.dao.finance.FinanceMapper;
 import com.crown.expense.common.ApiException;
 import com.crown.expense.security.Actor;
@@ -14,6 +16,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -27,7 +30,7 @@ public class AttachmentServiceImpl implements AttachmentService {
     public AttachmentServiceImpl(FinanceMapper mapper,
                                  @Value("${app.storage.local-directory:./data/attachments}") String storageDirectory) {
         this.mapper = mapper;
-        this.storageDirectory = Path.of(storageDirectory).toAbsolutePath().normalize();
+        this.storageDirectory = Paths.get(storageDirectory).toAbsolutePath().normalize();
     }
 
     /** 执行业务处理；关键参数：file、actor。 */
@@ -35,7 +38,7 @@ public class AttachmentServiceImpl implements AttachmentService {
     public Map<String, Object> upload(MultipartFile file, Actor actor) throws IOException {
         if (file.isEmpty()) throw ApiException.badRequest("请选择要上传的文件");
         String id = UUID.randomUUID().toString();
-        String originalName = Path.of(file.getOriginalFilename() == null ? "attachment" : file.getOriginalFilename()).getFileName().toString();
+        String originalName = Paths.get(file.getOriginalFilename() == null ? "attachment" : file.getOriginalFilename()).getFileName().toString();
         String suffix = originalName.contains(".") ? originalName.substring(originalName.lastIndexOf('.')) : "";
         String storageKey = id + suffix;
         Files.createDirectories(storageDirectory);
@@ -43,7 +46,7 @@ public class AttachmentServiceImpl implements AttachmentService {
         if (!destination.startsWith(storageDirectory)) throw ApiException.badRequest("非法文件名");
         file.transferTo(destination);
         mapper.insertAttachment(id, actor.organizationId(), originalName, file.getContentType(), file.getSize(), storageKey, actor.id());
-        return Map.of("attachmentId", id, "id", id, "name", originalName, "size", file.getSize(),
+        return Java8Compat.mapOf("attachmentId", id, "id", id, "name", originalName, "size", file.getSize(),
                 "type", file.getContentType() == null ? "application/octet-stream" : file.getContentType(), "url", "/api/attachments/" + id);
     }
 

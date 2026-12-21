@@ -3,6 +3,7 @@
  */
 package com.crown.expense.common;
 
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -50,7 +51,7 @@ public class Jsons {
     /** 执行业务处理；关键参数：node、field、fallback。 */
     public String text(JsonNode node, String field, String fallback) {
         JsonNode value = node == null ? null : node.get(field);
-        return value == null || value.isNull() || value.asText().isBlank() ? fallback : value.asText();
+        return value == null || value.isNull() || Java8Compat.isBlank(value.asText()) ? fallback : value.asText();
     }
 
     /** 执行业务处理；关键参数：node、field、fallback。 */
@@ -62,7 +63,7 @@ public class Jsons {
     /** 执行业务处理；关键参数：node、field、fallback。 */
     public BigDecimal decimal(JsonNode node, String field, BigDecimal fallback) {
         JsonNode value = node == null ? null : node.get(field);
-        if (value == null || value.isNull() || value.asText().isBlank()) return fallback;
+        if (value == null || value.isNull() || Java8Compat.isBlank(value.asText())) return fallback;
         try { return new BigDecimal(value.asText().replace(",", "")); }
         catch (NumberFormatException ignored) { return fallback; }
     }

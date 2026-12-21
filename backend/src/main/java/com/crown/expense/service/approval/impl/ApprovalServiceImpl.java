@@ -3,6 +3,10 @@
  */
 package com.crown.expense.service.approval.impl;
 
+
+
+import java.util.stream.Collectors;
+import com.crown.expense.common.Java8Compat;
 import com.crown.expense.dao.approval.ApprovalMapper;
 import com.crown.expense.common.ApiException;
 import com.crown.expense.common.PageResult;
@@ -53,10 +57,10 @@ public class ApprovalServiceImpl implements ApprovalService {
         List<Map<String, Object>> conditions = new ArrayList<>();
         for (ApprovalStep step : steps) {
             for (ApprovalStep.Role role : step.getRoles()) {
-                roles.add(Map.of("stepId", step.getStepId(), "role", role));
+                roles.add(Java8Compat.mapOf("stepId", step.getStepId(), "role", role));
             }
             for (ApprovalStep.Condition condition : step.getConditions()) {
-                conditions.add(Map.of("stepId", step.getStepId(), "condition", condition));
+                conditions.add(Java8Compat.mapOf("stepId", step.getStepId(), "condition", condition));
             }
         }
         if (!roles.isEmpty()) mapper.insertStepRoles(roles);
@@ -89,10 +93,10 @@ public class ApprovalServiceImpl implements ApprovalService {
     /** 批量查询多个实例的步骤快照。 */
     @Override
     public Map<String, List<ApprovalStep>> stepsByInstanceIds(List<String> instanceIds) {
-        if (instanceIds == null || instanceIds.isEmpty()) return Map.of();
+        if (instanceIds == null || instanceIds.isEmpty()) return Java8Compat.mapOf();
         List<Map<String, Object>> stepRows = mapper.selectStepsByInstanceIds(instanceIds);
-        if (stepRows.isEmpty()) return Map.of();
-        List<String> stepIds = stepRows.stream().map(row -> string(row, "stepId", "step_id")).toList();
+        if (stepRows.isEmpty()) return Java8Compat.mapOf();
+        List<String> stepIds = stepRows.stream().map(row -> string(row, "stepId", "step_id")).collect(Collectors.toList());
         Map<String, ApprovalStep> byStepId = assembleStepMap(stepRows, mapper.selectStepRolesByStepIds(stepIds),
                 mapper.selectStepConditionsByStepIds(stepIds));
         Map<String, List<ApprovalStep>> result = new LinkedHashMap<>();
@@ -106,8 +110,8 @@ public class ApprovalServiceImpl implements ApprovalService {
 
     /** 查询单实例步骤并组装角色和条件。 */
     private List<ApprovalStep> assembleSteps(List<Map<String, Object>> stepRows) {
-        if (stepRows.isEmpty()) return List.of();
-        List<String> stepIds = stepRows.stream().map(row -> string(row, "stepId", "step_id")).toList();
+        if (stepRows.isEmpty()) return Java8Compat.listOf();
+        List<String> stepIds = stepRows.stream().map(row -> string(row, "stepId", "step_id")).collect(Collectors.toList());
         Map<String, ApprovalStep> byStepId = assembleStepMap(stepRows, mapper.selectStepRolesByStepIds(stepIds),
                 mapper.selectStepConditionsByStepIds(stepIds));
         List<ApprovalStep> result = new ArrayList<>();
@@ -242,21 +246,21 @@ public class ApprovalServiceImpl implements ApprovalService {
 
     /** 批量补齐任务的实例步骤快照，避免逐条查询。 */
     private List<JsonNode> taskRows(List<Map<String, Object>> rows, boolean includeFlow) {
-        if (rows.isEmpty()) return List.of();
-        if (!includeFlow) return rows.stream().map(row -> taskRow(row, null)).toList();
+        if (rows.isEmpty()) return Java8Compat.listOf();
+        if (!includeFlow) return rows.stream().map(row -> taskRow(row, null)).collect(Collectors.toList());
         List<String> instanceIds = rows.stream()
                 .map(row -> string(row, "instanceId", "instance_id"))
-                .filter(id -> id != null && !id.isBlank())
+                .filter(id -> id != null && !Java8Compat.isBlank(id))
                 .distinct()
-                .toList();
-        if (instanceIds.isEmpty()) return rows.stream().map(row -> taskRow(row, null)).toList();
+                .collect(Collectors.toList());
+        if (instanceIds.isEmpty()) return rows.stream().map(row -> taskRow(row, null)).collect(Collectors.toList());
         Map<String, List<Map<String, Object>>> stepsByInstance = new LinkedHashMap<>();
         for (Map<String, Object> step : mapper.selectStepsByInstanceIds(instanceIds)) {
             stepsByInstance.computeIfAbsent(string(step, "instanceId", "instance_id"), ignored -> new ArrayList<>()).add(step);
         }
         return rows.stream()
                 .map(row -> taskRow(row, stepsByInstance.get(string(row, "instanceId", "instance_id"))))
-                .toList();
+                .collect(Collectors.toList());
     }
 
     /** 查询指定审批页；支持待办和已办列表。 */
@@ -285,7 +289,7 @@ public class ApprovalServiceImpl implements ApprovalService {
         Map<String, Object> result = new LinkedHashMap<>();
         Map<String, Object> instance = mapper.selectInstanceByDocument(organizationId, type, documentId);
         String instanceId = instance == null ? null : string(instance, "instanceId", "instance_id");
-        List<ApprovalStep> steps = instanceId == null || instanceId.isBlank() ? List.of() : steps(instanceId);
+        List<ApprovalStep> steps = instanceId == null || Java8Compat.isBlank(instanceId) ? Java8Compat.listOf() : steps(instanceId);
         ArrayNode flow = approvalFlow(steps);
         ScopeContext context = roleResolver.context(actor);
         List<Role> roles = context.getRoles();
@@ -298,7 +302,7 @@ public class ApprovalServiceImpl implements ApprovalService {
             String assignedRole = string(row, "assignedRole", "assigned_role");
             String assignedUserName = string(row, "assignedUserName", "assigned_user_name");
             List<String> candidates = new ArrayList<>(roleResolver.scopedCandidateNames(context, documentDepartmentId, assignedRole));
-            if (candidates.isEmpty() && assignedUserName != null && !assignedUserName.isBlank()) {
+            if (candidates.isEmpty() && assignedUserName != null && !Java8Compat.isBlank(assignedUserName)) {
                 candidates.add(assignedUserName);
             }
             ObjectNode task = pendingTasks.addObject();
@@ -320,7 +324,8 @@ public class ApprovalServiceImpl implements ApprovalService {
         // 已到达节点取待办任务角色对应的在职候选人；尚未到达的节点同样按配置角色动态展示完整候选范围。
         for (int i = 0; i < steps.size(); i++) {
             ApprovalStep step = steps.get(i);
-            if (i >= flow.size() || !(flow.get(i) instanceof ObjectNode item)) continue;
+            if (i >= flow.size() || !(flow.get(i) instanceof ObjectNode)) continue;
+            ObjectNode item = (ObjectNode) flow.get(i);
             ArrayNode approvers = item.putArray("approvers");
             List<String> names = new ArrayList<>();
             List<String> pending = pendingNames.get(step.getStepIndex());
@@ -351,7 +356,7 @@ public class ApprovalServiceImpl implements ApprovalService {
     /** 当前操作者是否可按角色管理范围或历史审批记录查看该单据的审批信息。 */
     @Override
     public boolean hasApprovalAccess(String type, String documentId, Actor actor) {
-        if (actor == null || actor.id() == null || actor.id().isBlank()) return false;
+        if (actor == null || actor.id() == null || Java8Compat.isBlank(actor.id())) return false;
         String organizationId = actor.organizationId();
         ScopeContext context = roleResolver.context(actor);
         List<String> actorIds = roleResolver.actorIds(context, actor);
@@ -359,11 +364,11 @@ public class ApprovalServiceImpl implements ApprovalService {
         if (accessRows.isEmpty()) return false;
         if (booleanValue(value(accessRows.get(0), "directAccess", "direct_access"))) return true;
         List<String> taskRoles = accessRows.stream().map(row -> string(row, "assignedRole", "assigned_role"))
-                .filter(role -> role != null && !role.isBlank()).distinct().toList();
+                .filter(role -> role != null && !Java8Compat.isBlank(role)).distinct().collect(Collectors.toList());
         if (taskRoles == null || taskRoles.isEmpty()) return false;
         String documentDepartmentId = roleResolver.documentDepartmentId(organizationId, type, documentId);
         for (String role : taskRoles) {
-            if (role == null || role.isBlank()) continue;
+            if (role == null || Java8Compat.isBlank(role)) continue;
             if (roleResolver.hasScopedMember(context, actor, documentDepartmentId, role)) return true;
         }
         return false;
@@ -376,7 +381,7 @@ public class ApprovalServiceImpl implements ApprovalService {
         putIfPresent(row, "stepIndex", record, "stepIndex", "step_index");
         put(row, "nodeCode", value(record, "currentNode", "current_node"));
         Object assignedRoleName = value(record, "assignedRoleName", "assigned_role_name");
-        if (assignedRoleName != null && !assignedRoleName.toString().isBlank()) row.put("assignedRole", assignedRoleName.toString());
+        if (assignedRoleName != null && !Java8Compat.isBlank(assignedRoleName.toString())) row.put("assignedRole", assignedRoleName.toString());
         else putIfPresent(row, "assignedRole", record, "assignedRole", "assigned_role");
         putIfPresent(row, "action", record, "actionLabel", "action_label");
         if (has(record, "handledAt", "handled_at") && value(record, "handledAt", "handled_at") != null)
@@ -439,7 +444,7 @@ public class ApprovalServiceImpl implements ApprovalService {
         put(row, "applicantName", value(record, "applicantName", "applicant_name"));
         put(row, "department", value(record, "department", "department"));
         Object amount = value(record, "totalAmount", "total_amount");
-        if (amount instanceof BigDecimal decimal) row.put("totalAmount", decimal);
+        if (amount instanceof BigDecimal) row.put("totalAmount", (BigDecimal) amount);
         else row.putNull("totalAmount");
         Object createdAt = value(record, "createdAt", "created_at");
         if (createdAt != null) put(row, "createdAt", format(createdAt));
@@ -473,7 +478,7 @@ public class ApprovalServiceImpl implements ApprovalService {
     /** 执行业务处理；关键参数：String、map、camel、snake。 */
     private Number number(Map<String, Object> map, String camel, String snake) {
         Object found = value(map, camel, snake);
-        return found instanceof Number number ? number : null;
+        return found instanceof Number ? (Number) found : null;
     }
 
     /** 数据库布尔列兼容 Boolean、0/1 和字符串。 */
@@ -493,10 +498,11 @@ public class ApprovalServiceImpl implements ApprovalService {
     /** 执行业务处理；关键参数：value、pattern。 */
     private String format(Object value, String pattern) {
         if (value == null) return null;
-        java.time.LocalDateTime time = value instanceof java.sql.Timestamp timestamp ? timestamp.toLocalDateTime()
-                : value instanceof java.time.LocalDateTime local ? local
-                : value instanceof java.util.Date date ? java.time.LocalDateTime.ofInstant(date.toInstant(), java.time.ZoneId.systemDefault())
-                : java.time.LocalDateTime.parse(value.toString().replace(' ', 'T'));
+        java.time.LocalDateTime time;
+        if (value instanceof java.sql.Timestamp) time = ((java.sql.Timestamp) value).toLocalDateTime();
+        else if (value instanceof java.time.LocalDateTime) time = (java.time.LocalDateTime) value;
+        else if (value instanceof java.util.Date) time = java.time.LocalDateTime.ofInstant(((java.util.Date) value).toInstant(), java.time.ZoneId.systemDefault());
+        else time = java.time.LocalDateTime.parse(value.toString().replace(' ', 'T'));
         return time.format(DateTimeFormatter.ofPattern(pattern));
     }
 }

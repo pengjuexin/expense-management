@@ -3,8 +3,10 @@
  */
 package com.crown.expense.security;
 
+
+import com.crown.expense.common.Java8Compat;
 import com.crown.expense.common.ApiException;
-import jakarta.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -28,7 +30,8 @@ public class ActorProvider {
     public Actor current(HttpServletRequest request) {
         Principal principal = request.getUserPrincipal();
         if (principal != null) {
-            if (principal instanceof ActorIdentity identity) {
+            if (principal instanceof ActorIdentity) {
+                ActorIdentity identity = (ActorIdentity) principal;
                 return new Actor(identity.getName(), identity.displayName(), identity.organizationId());
             }
             String id = principal.getName();
@@ -36,16 +39,16 @@ public class ActorProvider {
         }
         if (allowDevelopmentHeaders) {
             String id = request.getHeader("X-User-Id");
-            if (id == null || id.isBlank()) id = "demo.applicant";
+            if (id == null || Java8Compat.isBlank(id)) id = "demo.applicant";
             String name = request.getHeader("X-User-Name");
-            if (name != null && !name.isBlank()) {
+            if (name != null && !Java8Compat.isBlank(name)) {
                 // 浏览器请求头不能直接携带中文，前端以 URL 编码传递姓名。
-                try { name = URLDecoder.decode(name, StandardCharsets.UTF_8); }
-                catch (IllegalArgumentException ignored) { /* 非法转义时按原值使用 */ }
+                try { name = URLDecoder.decode(name, StandardCharsets.UTF_8.name()); }
+                catch (IllegalArgumentException | java.io.UnsupportedEncodingException ignored) { /* 非法转义时按原值使用 */ }
             }
-            if (name == null || name.isBlank()) name = id;
+            if (name == null || Java8Compat.isBlank(name)) name = id;
             String organization = request.getHeader("X-Org-Id");
-            return new Actor(id, name, organization == null || organization.isBlank() ? defaultOrganizationId : organization);
+            return new Actor(id, name, organization == null || Java8Compat.isBlank(organization) ? defaultOrganizationId : organization);
         }
         throw new ApiException(HttpStatus.UNAUTHORIZED, "登录已过期，请重新登录");
     }

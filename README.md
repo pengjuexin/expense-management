@@ -7,7 +7,7 @@ React 前端、Spring Boot 后端和 OceanBase/MySQL 数据库脚本放在同一
 ```text
 expense-management/
 ├── frontend/   React 18、Dva 2、Ant Design 4、Webpack 5
-├── backend/    Java 17、Spring Boot 3、Gradle
+├── backend/    Java 8、Spring Boot 2.2、Gradle 5.2.1
 ├── sql/        数据库建表、标准配置和本地演示数据脚本
 ├── .gitignore  前后端通用忽略规则
 └── README.md
@@ -16,8 +16,8 @@ expense-management/
 ## 环境准备
 
 - Node.js 和 npm
-- Java 17
-- Gradle 8.14.3（后端已提供 Gradle Wrapper）
+- Java 8（OpenJDK 1.8）
+- Gradle 5.2.1（后端已提供 Gradle Wrapper）
 - OceanBase MySQL 模式或兼容 MySQL 8 的数据库
 
 默认数据库配置为 `127.0.0.1:3306/my_app`，用户名和密码均为 `root`。可通过后端环境变量覆盖连接信息。

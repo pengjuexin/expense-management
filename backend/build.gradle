@@ -1,18 +1,16 @@
+// 构建环境：OpenJDK 1.8 + Gradle 5.2.1
 plugins {
     id 'java'
-    id 'org.springframework.boot' version '3.5.16'
-    id 'io.spring.dependency-management' version '1.1.7'
+    id 'org.springframework.boot' version '2.2.13.RELEASE'
+    id 'io.spring.dependency-management' version '1.0.11.RELEASE'
 }
 
 group = 'com.crown.expense'
 version = '1.0.0'
 description = '费控报销系统后端 API（OceanBase MySQL 模式）'
 
-java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(17)
-    }
-}
+sourceCompatibility = JavaVersion.VERSION_1_8
+targetCompatibility = JavaVersion.VERSION_1_8
 
 // Spring MVC 需要保留方法参数名，@RequestParam/@PathVariable 未显式写 name 时才能绑定。
 tasks.withType(JavaCompile).configureEach {
@@ -29,8 +27,8 @@ dependencies {
 
     // 数据库：连接池（HikariCP）与 MySQL/OceanBase 驱动
     implementation 'org.springframework.boot:spring-boot-starter-jdbc'
-    runtimeOnly 'com.mysql:mysql-connector-j'
+    runtimeOnly 'mysql:mysql-connector-java'
 
     // 持久层：MyBatis 与 Spring Boot 集成
-    implementation 'org.mybatis.spring.boot:mybatis-spring-boot-starter:3.0.4'
+    implementation 'org.mybatis.spring.boot:mybatis-spring-boot-starter:2.1.4'
 }

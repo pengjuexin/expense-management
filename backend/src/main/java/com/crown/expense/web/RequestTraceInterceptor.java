@@ -3,8 +3,8 @@
  */
 package com.crown.expense.web;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -37,7 +37,7 @@ public class RequestTraceInterceptor implements HandlerInterceptor {
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception exception) {
         try {
             Object started = request.getAttribute(START_TIME_KEY);
-            long costMillis = started instanceof Long startTime ? System.currentTimeMillis() - startTime : -1;
+            long costMillis = started instanceof Long ? System.currentTimeMillis() - (Long) started : -1;
             int status = response.getStatus();
             String summary = request.getMethod() + " " + request.getRequestURI() + " -> " + status + " (" + costMillis + "ms) requestId=" + MDC.get(MDC_KEY);
             if (exception != null || status >= 500) {
