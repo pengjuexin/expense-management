@@ -17,6 +17,9 @@ node_modules/
 **/.gradle/
 **/target/
 **/data/
+# Java source package with this name is application code, not generated data.
+!backend/src/main/java/com/crown/expense/data/
+!backend/src/main/java/com/crown/expense/data/**
 **/bin/
 **/*.class
 
