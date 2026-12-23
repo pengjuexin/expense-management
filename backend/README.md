@@ -82,8 +82,6 @@ SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 
 服务端不会自动执行 DDL。全新数据库执行更新后的 schema 即可。附件默认写入 `./data/attachments`；可用 `ATTACHMENT_DIR` 指向持久化卷。探活地址为 `GET /api/health`。
 
-清理旧库中未被应用使用的 `feikong_resource_lease_file` 和 `feikong_outbox_event` 时，执行 `../sql/migrate-drop-unused-tables.sql`。应用前请确认这两张旧表没有需要保留的数据。
-
 前端开发服务器已有 `/api` 代理，默认转发到 `http://localhost:8080`。开发和生产界面均从后端读取数据；标准组织架构、人员、租房和单据演示数据由 `../sql/insert-all-data.sql` 提供。本地通过 `http://localhost:3000` 访问时，前端会发送 `X-User-Id` 开发身份头。
 
 ## 数据模型
