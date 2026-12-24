@@ -837,7 +837,6 @@ INSERT IGNORE INTO feikong_form_field(form_field_id,form_version_id,form_group_i
 INSERT IGNORE INTO feikong_form_field(form_field_id,form_version_id,form_group_id,field_key,field_label,component_type,value_type,is_required,grid_width,placeholder,data_source,dictionary_key,show_when_linked,sort_order,max_length,min_value,max_value,default_value) VALUES(567,160,76,'taxRate','约定税率','select',NULL,0,12,NULL,'static',NULL,0,3,NULL,NULL,NULL,NULL);
 INSERT IGNORE INTO feikong_form_field_option(form_field_option_id,form_field_id,option_value,option_label,sort_order) VALUES(100,566,'增值税专用发票','增值税专用发票',0);
 INSERT IGNORE INTO feikong_form_field_option(form_field_option_id,form_field_id,option_value,option_label,sort_order) VALUES(101,566,'增值税普通发票','增值税普通发票',1);
-INSERT IGNORE INTO feikong_form_field_option(form_field_option_id,form_field_id,option_value,option_label,sort_order) VALUES(102,566,'税务代开（我方承担税费）','税务代开（我方承担税费）',2);
 INSERT IGNORE INTO feikong_form_field_option(form_field_option_id,form_field_id,option_value,option_label,sort_order) VALUES(103,567,'3%','3%',0);
 INSERT IGNORE INTO feikong_form_field_option(form_field_option_id,form_field_id,option_value,option_label,sort_order) VALUES(104,567,'6%','6%',1);
 INSERT IGNORE INTO feikong_form_field_option(form_field_option_id,form_field_id,option_value,option_label,sort_order) VALUES(105,567,'9%','9%',2);
