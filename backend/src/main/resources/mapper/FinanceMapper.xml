@@ -28,8 +28,9 @@
     <if test="department != null and department != ''">AND v.department LIKE CONCAT('%',#{department},'%')</if>
     <if test="status == '未付款'">AND v.payment_status='UNPAID'</if>
     <if test="status == '已付款'">AND v.payment_status='PAID' AND v.push_status IN ('GENERATED','PENDING')</if>
-    <if test="status == '已推送'">AND v.payment_status='PAID' AND v.push_status IN ('PUSHED','SUCCESS','COMPLETED')</if>
-    <if test="status == '推送失败'">AND v.payment_status='PAID' AND v.push_status IN ('FAILED','PUSH_FAILED','ERROR')</if>
+    <if test="status == '无需付款'">AND v.payment_status='NOT_REQUIRED' AND v.push_status IN ('GENERATED','PENDING')</if>
+    <if test="status == '已推送'">AND v.payment_status IN ('PAID','NOT_REQUIRED') AND v.push_status IN ('PUSHED','SUCCESS','COMPLETED')</if>
+    <if test="status == '推送失败'">AND v.payment_status IN ('PAID','NOT_REQUIRED') AND v.push_status IN ('FAILED','PUSH_FAILED','ERROR')</if>
     <if test="status == '已生成'">AND v.payment_status='PAID' AND v.push_status IN ('GENERATED','PENDING')</if>
   </sql>
   <select id="pageVouchers" resultType="map">SELECT <include refid="voucherColumns"/>,COUNT(*) OVER() AS totalCount <include refid="approvedVoucherSource"/><include refid="voucherFilters"/> ORDER BY v.created_at DESC LIMIT #{limit} OFFSET #{offset}</select>
@@ -66,7 +67,7 @@
       #{voucher.accountSetCode},#{voucher.accountBookCode},#{voucher.voucherTypeCode},#{voucher.amount},
       #{voucher.debitTotal},#{voucher.creditTotal},#{voucher.payeeName},#{voucher.bankAccount},#{voucher.ukeyReviewer},
       #{voucher.attachmentCount},#{voucher.preparer},#{voucher.reviewer},#{voucher.wireFeeConfirmed},
-      CAST(#{voucher.entriesJson} AS JSON),'GENERATED','UNPAID'
+      CAST(#{voucher.entriesJson} AS JSON),'GENERATED',#{voucher.paymentStatus}
     ) ON DUPLICATE KEY UPDATE
       document_no=VALUES(document_no),document_type_name=VALUES(document_type_name),
       summary=VALUES(summary),department=VALUES(department),
@@ -75,7 +76,7 @@
       credit_total=VALUES(credit_total),payee_name=VALUES(payee_name),bank_account=VALUES(bank_account),
       ukey_reviewer=VALUES(ukey_reviewer),attachment_count=VALUES(attachment_count),preparer=VALUES(preparer),
       reviewer=VALUES(reviewer),wire_fee_confirmed=VALUES(wire_fee_confirmed),entries_json=VALUES(entries_json),
-      payment_status=IF(payment_status='PAID',payment_status,'UNPAID'),
+      payment_status=IF(payment_status='PAID' OR push_status='PUSHED',payment_status,VALUES(payment_status)),
       push_status=IF(push_status='PUSHED',push_status,'GENERATED')
   </insert>
   <insert id="insertAttachment">INSERT INTO feikong_attachment(attachment_id,organization_id,original_name,content_type,size_bytes,storage_key,uploaded_by) VALUES(#{id},#{organizationId},#{name},#{contentType},#{size},#{storageKey},#{actorId})</insert>

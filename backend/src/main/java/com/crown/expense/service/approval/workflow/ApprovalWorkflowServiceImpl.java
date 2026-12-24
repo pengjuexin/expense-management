@@ -190,8 +190,9 @@ public class ApprovalWorkflowServiceImpl implements ApprovalWorkflowService {
                 leases.syncApprovedPreapproval(approved, actor);
                 return approved;
             }
-            if (cashierPayment) {
-                finance.generateForApprovedDocument(type, id, body.path("paymentMethodId").asText(""), actor);
+            if (!"PREAPPROVAL".equals(type)) {
+                String paymentMethodId = cashierPayment ? body.path("paymentMethodId").asText("") : "";
+                finance.generateForApprovedDocument(type, id, paymentMethodId, actor);
             }
         } else {
             queries.setInstanceStep(nextIndex, task.instanceId());

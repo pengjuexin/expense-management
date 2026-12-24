@@ -174,7 +174,10 @@ public class FinanceServiceImpl implements FinanceService {
         if (rows.isEmpty()) throw ApiException.notFound("凭证不存在");
         java.util.Map<String,Object> row = rows.get(0);
         if ("PUSHED".equals(row.get("pushStatus").toString())) throw ApiException.conflict("凭证已推送");
-        if (!"PAID".equals(String.valueOf(row.get("paymentStatus")))) throw ApiException.conflict("单据尚未付款，暂不能推送 U9");
+        String paymentStatus = String.valueOf(row.get("paymentStatus"));
+        if (!"PAID".equalsIgnoreCase(paymentStatus) && !"NOT_REQUIRED".equalsIgnoreCase(paymentStatus)) {
+            throw ApiException.conflict("单据尚未付款，暂不能推送 U9");
+        }
         JsonNode voucher = voucherFromRecord(row);
         if (!voucher.path("wireFeeConfirmed").asBoolean(false) && !allowWithoutWireFee) {
             throw ApiException.conflict("电汇手续费尚未确认，请先确认或选择直接推送 U9");
@@ -516,10 +519,18 @@ public class FinanceServiceImpl implements FinanceService {
                 formData.path("auxiliaryBusinessPersonId").asText(""));
         String supplierCode = formData.path("auxiliarySupplierCode").asText("");
         String projectCode = formData.path("auxiliaryProjectCode").asText("");
-        String nodeId = firstNonBlank(document.path("businessTypeId").asText(""),
-                document.path("formId").asText(""), type);
+        String nodeId = firstNonBlank(document.path("formId").asText(""),
+                document.path("businessTypeId").asText(""), type);
         boolean rentAdvance = "ADVANCE".equalsIgnoreCase(type) && "rent-advance".equals(nodeId);
         boolean rentInvoice = "REIMBURSEMENT".equalsIgnoreCase(type) && "rent-invoice".equals(nodeId);
+        JsonNode documentOptions = configs.documentOptions(nodeId, false);
+        boolean paymentRequired = documentOptions != null && documentOptions.path("needDetail").asBoolean(false);
+        if (rentInvoice && paymentRequired) {
+            throw ApiException.badRequest("租金回票不应开启关联付款；该单据按待抵扣进项税转回规则生成非付款凭证");
+        }
+        if (!paymentRequired && !rentInvoice) {
+            throw ApiException.badRequest("该单据已关闭关联付款，但未配置非付款贷方科目规则；目前仅租金回票支持关闭关联付款");
+        }
         JsonNode catalog = configs.catalog(true);
         JsonNode catalogNode = findCatalogNode(catalog, nodeId);
         JsonNode mappings = catalogNode == null ? null : catalogNode.path("accountMappings");
@@ -531,7 +542,7 @@ public class FinanceServiceImpl implements FinanceService {
         String paymentSubjectName = "";
         String paymentChannelName = "";
         String paymentAuxiliaryAccount = "";
-        if (!rentInvoice) {
+        if (paymentRequired) {
             Map<String, Object> paymentMethod = accountSets.paymentMethod(accountSetCode, paymentMethodId, actor);
             if (paymentMethod == null) throw ApiException.badRequest("请选择当前账套已配置的支付方式");
             paymentSubjectCode = text(paymentMethod.get("subjectCode"));
@@ -617,7 +628,7 @@ public class FinanceServiceImpl implements FinanceService {
             throw ApiException.badRequest("没有可生成的凭证借方分录");
         }
 
-        if (!rentInvoice) {
+        if (paymentRequired) {
             lines.add(bankLine(formData.path("summary").asText(document.path("summary").asText("")),
                     paymentSubjectCode, paymentSubjectName, paymentChannelName, paymentAuxiliaryAccount, debitTotal,
                     cashFlowName(engineeringExpense)));
@@ -634,6 +645,7 @@ public class FinanceServiceImpl implements FinanceService {
         voucher.put("bankAccount", rentInvoice ? "" : paymentAuxiliaryAccount);
         voucher.put("accountBookCode", "001");
         voucher.put("voucherTypeCode", "01");
+        voucher.put("paymentStatus", paymentRequired ? "UNPAID" : "NOT_REQUIRED");
         voucher.put("amount", debitTotal);
         voucher.put("wireFeeConfirmed", false);
         voucher.put("debitTotal", debitTotal);
@@ -712,6 +724,7 @@ public class FinanceServiceImpl implements FinanceService {
         values.put("amount", decimal(voucher, "amount"));
         values.put("debitTotal", decimal(voucher, "debitTotal"));
         values.put("creditTotal", decimal(voucher, "creditTotal"));
+        values.put("paymentStatus", jsons.text(voucher, "paymentStatus", "UNPAID"));
         values.put("payeeName", jsons.text(voucher, "payeeName", ""));
         values.put("bankAccount", jsons.text(voucher, "bankAccount", ""));
         values.put("ukeyReviewer", jsons.text(voucher, "ukeyReviewer", ""));
@@ -1101,8 +1114,12 @@ public class FinanceServiceImpl implements FinanceService {
         switch (status) {
             case "PUSHED": case "SUCCESS": case "COMPLETED": return "已推送";
             case "FAILED": case "PUSH_FAILED": case "ERROR": return "推送失败";
-            case "GENERATED": case "PENDING": return "PAID".equalsIgnoreCase(paymentStatus) ? "已付款" : "已生成";
-            default: return status;
+            default: break;
         }
+        if ("NOT_REQUIRED".equalsIgnoreCase(paymentStatus)) return "无需付款";
+        if ("GENERATED".equalsIgnoreCase(status) || "PENDING".equalsIgnoreCase(status)) {
+            return "PAID".equalsIgnoreCase(paymentStatus) ? "已付款" : "已生成";
+        }
+        return status;
     }
 }

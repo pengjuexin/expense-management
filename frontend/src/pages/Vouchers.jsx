@@ -31,13 +31,15 @@ function statusOf(row) {
   const value = row.pushStatus || row.state || row.status || '';
   if (['PUSHED', 'SUCCESS', 'COMPLETED'].includes(value)) return '已推送';
   if (['FAILED', 'PUSH_FAILED', 'ERROR'].includes(value)) return '推送失败';
+  if (paymentStatus === 'NOT_REQUIRED') return '无需付款';
   if (paymentStatus === 'PAID') return '已付款';
   if (['GENERATED', 'PENDING', '待推送', '待推送 U9'].includes(value)) return '已生成';
   return value || '已生成';
 }
 
 function accountingPeriodOf(row) {
-  const value = row.paidAt;
+  const value = String(row.paymentStatus || '').toUpperCase() === 'NOT_REQUIRED'
+    ? row.voucherCreatedAt || row.createdAt || row.generatedAt : row.paidAt;
   return value ? String(value).replace('T', ' ').slice(0, 7) : '—';
 }
 
@@ -271,6 +273,9 @@ export default function Vouchers() {
   };
 
   const pushVoucher = (row) => {
+    if (String(row.paymentStatus || '').toUpperCase() === 'NOT_REQUIRED') {
+      return pushVoucherNow(row, true);
+    }
     if (row.wireFeeConfirmed === true) return pushVoucherNow(row);
     Modal.confirm({
       title: '电汇手续费尚未确认',
@@ -397,7 +402,7 @@ export default function Vouchers() {
           <Button onClick={() => { setDraftFilters(EMPTY_FILTERS); setFilters(EMPTY_FILTERS); load(1, page.pageSize, EMPTY_FILTERS); }}>重置</Button>
         </Space>
         {showMoreFilters && <label>状态<Select value={draftFilters.status || undefined} placeholder="请选择状态" allowClear onChange={(value) => setDraftFilters((current) => ({ ...current, status: value || '' }))}>
-          {['未付款', '已付款', '已生成', '已推送', '推送失败'].map((value) => <Option key={value} value={value}>{value}</Option>)}
+          {['未付款', '无需付款', '已付款', '已生成', '已推送', '推送失败'].map((value) => <Option key={value} value={value}>{value}</Option>)}
         </Select></label>}
       </div>
     </Card>
